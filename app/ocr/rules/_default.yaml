@@ -1,0 +1,38 @@
+# Generic fallback defaults used when no supplier-specific YAML matches.
+name: default
+gstin: null
+bill_no_labels:
+  - "Invoice No"
+  - "Inv No"
+  - "Inv. No"
+  - "Bill No"
+  - "Bill NO"
+  - "Invoice Number"
+  - "Memo No"
+date_labels:
+  - "Invoice Date"
+  - "Inv Date"
+  - "Bill Date"
+  - "Dated"
+  - "Date"
+total_labels:
+  - "Net Payable Amt"
+  - "Net Payable"
+  - "Bill Amount"
+  - "Grand Total"
+  - "Net Amt"
+  - "Net Amount"
+  - "Invoice Value"
+  - "Total Payable"
+  - "This Bill Amount"
+taxable_labels:
+  - "Taxable Amt"
+  - "Taxable Value"
+  - "Taxable"
+  - "Assessable Value"
+tax_labels:
+  - "Total GST"
+  - "Tax Amt"
+  - "TaxAmt"
+  - "GST Amt"
+  - "Total Tax"

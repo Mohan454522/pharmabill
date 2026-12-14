@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block title %}{{ t("bank.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card stack">
+  <div class="section-head">
+    <div>
+      <h1>{{ t("bank.title") }}</h1>
+      <p class="muted">{{ t("bank.subtitle") }}</p>
+    </div>
+    <div class="toolbar-actions no-print">
+      {% if selected %}
+      <a href="/reports?report=bank&bank_account_id={{ selected.account.id }}" class="btn btn-secondary">{{ t("reports.export_btn") }}</a>
+      <button type="button" class="btn btn-secondary" onclick="window.print()">{{ t("bank.print_btn") }}</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <details class="collapsible no-print">
+    <summary class="btn btn-primary">+ {{ t("bank.add_account_btn") }}</summary>
+    <div class="collapsible-body stack" style="margin-top:0.5rem;">
+      <form method="post" action="/bank/accounts" class="stack">
+        <label class="field">
+          <span>Account Name *</span>
+          <input type="text" name="name" value="Bank of Baroda Current A/c" required>
+        </label>
+        <div class="two-col">
+          <label class="field">
+            <span>Bank Name *</span>
+            <input type="text" name="bank_name" value="Bank of Baroda" required>
+          </label>
+          <label class="field">
+            <span>Account No.</span>
+            <input type="text" name="account_number" value="20390200000408" maxlength="40">
+          </label>
+          <label class="field">
+            <span>IFSC Code</span>
+            <input type="text" name="ifsc" value="BARB0KARCOI" maxlength="20">
+          </label>
+          <label class="field">
+            <span>Opening Balance (₹) *</span>
+            <input type="text" inputmode="decimal" name="opening_balance_rupees" placeholder="0.00" required>
+          </label>
+          <label class="field">
+            <span>Opening Date</span>
+            <input type="date" name="opening_balance_date" value="{{ default_date }}">
+          </label>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" name="is_default" value="1" checked>
+          <span>Use as default bank for UPI / Cheque / Transfer payments</span>
+        </label>
+        <label class="field">
+          <span>Notes (optional)</span>
+          <input type="text" name="notes" placeholder="Current account">
+        </label>
+        <button type="submit" class="btn btn-primary">{{ t("bank.save_account_btn") }}</button>
+      </form>
+    </div>
+  </details>
+
+  {% if banner %}
+  <div class="alert alert-info">{{ banner }}</div>
+  {% endif %}
+  {% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  {% if not summaries %}
+  <div class="card stack" style="background:var(--info-bg); border-color:var(--info-border);">
+    <h2>{{ t("bank.quick_setup_title") }}</h2>
+    <p class="muted">{{ t("bank.quick_setup_help") }}</p>
+    <form method="post" action="/bank/accounts" class="two-col" style="align-items:end;">
+      <label class="field">
+        <span>Account Name</span>
+        <input type="text" name="name" value="Bank of Baroda Current A/c" required>
+      </label>
+      <label class="field">
+        <span>Bank Name</span>
+        <input type="text" name="bank_name" value="Bank of Baroda" required>
+      </label>
+      <label class="field">
+        <span>Account No.</span>
+        <input type="text" name="account_number" value="20390200000408">
+      </label>
+      <label class="field">
+        <span>IFSC</span>
+        <input type="text" name="ifsc" value="BARB0KARCOI">
+      </label>
+      <label class="field">
+        <span>Current Starting Balance (₹) *</span>
+        <input type="text" inputmode="decimal" name="opening_balance_rupees" placeholder="e.g., 50000.00" required>
+      </label>
+      <label class="field">
+        <span>Starting Date</span>
+        <input type="date" name="opening_balance_date" value="{{ default_date }}">
+      </label>
+      <input type="hidden" name="is_default" value="1">
+      <button type="submit" class="btn btn-primary btn-lg">{{ t("bank.quick_setup_cta") }}</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="suppliers-layout">
+    <aside class="suppliers-sidebar no-print" aria-label="Bank Accounts">
+      {% for item in summaries %}
+      <a href="/bank?account_id={{ item.account.id }}"
+         class="supplier-list-item {% if selected and selected.account.id == item.account.id %}active{% endif %}">
+        <div class="supplier-list-top">
+          <strong>{{ item.account.name }}</strong>
+          <strong>&#8377;{{ format_minor(item.current_balance_minor) }}</strong>
+        </div>
+        <div class="supplier-list-sub muted">
+          <span>{{ item.account.bank_name }}</span>
+          {% if item.account.account_number %}<span>...{{ item.account.account_number[-4:] }}</span>{% endif %}
+          {% if item.account.is_default %}<span class="badge badge-info">Default</span>{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </aside>
+
+    {% if selected %}
+    <div class="suppliers-detail stack">
+      <div class="section-head">
+        <div>
+          <h2 style="margin:0;">{{ selected.account.name }}</h2>
+          <p class="muted" style="margin:0.2rem 0 0 0;">
+            {{ selected.account.bank_name }}
+            {% if selected.account.account_number %} &middot; A/c: {{ selected.account.account_number }}{% endif %}
+            {% if selected.account.ifsc %} &middot; IFSC: {{ selected.account.ifsc }}{% endif %}
+          </p>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">{{ t("bank.metric_balance") }}</div>
+          <div class="stat-value" style="font-size:1.3rem;">&#8377;{{ format_minor(selected.current_balance_minor) }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">{{ t("bank.metric_opening") }}</div>
+          <div class="stat-value" style="font-size:1.25rem;">&#8377;{{ format_minor(selected.opening_balance_minor) }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">{{ t("bank.metric_deposits") }}</div>
+          <div class="stat-value" style="font-size:1.25rem;">+&#8377;{{ format_minor(selected.deposits_minor) }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">{{ t("bank.metric_outflows") }}</div>
+          <div class="stat-value" style="font-size:1.25rem;">-&#8377;{{ format_minor(selected.supplier_outflows_minor + selected.withdrawals_minor) }}</div>
+        </div>
+      </div>
+
+      <!-- Deposit / Withdrawal / Adjustment + Deposit Slip OCR -->
+      <div class="card stack no-print" style="margin:0;">
+        <div class="section-head">
+          <h3 style="margin:0;">{{ t("bank.record_tx_title") }}</h3>
+          <form method="post" action="/bank/{{ selected.account.id }}/read-slip" enctype="multipart/form-data" class="inline-action-form">
+            <input type="file" name="slip_file" accept="image/*,.pdf" required aria-label="Deposit Slip or Cheque photo">
+            <button type="submit" class="btn btn-secondary btn-sm">{{ t("bank.read_slip_btn") }}</button>
+          </form>
+        </div>
+
+        {% if slip_prefill.preview_url %}
+        <div class="proof-box">
+          <img src="{{ slip_prefill.preview_url }}" alt="Uploaded slip preview" class="proof-thumb">
+          <div class="stack" style="gap:0.25rem;">
+            <strong>{{ t("bank.slip_attached_label") }}</strong>
+            <span class="muted">Review extracted date, amount, and reference below before saving.</span>
+          </div>
+        </div>
+        {% endif %}
+
+        <form method="post" action="/bank/{{ selected.account.id }}/tx" enctype="multipart/form-data" class="stack">
+          <input type="hidden" name="request_id" value="{{ request_id }}">
+          {% if slip_prefill.document_id %}
+          <input type="hidden" name="slip_document_id" value="{{ slip_prefill.document_id }}">
+          {% endif %}
+          <div class="two-col">
+            <label class="field">
+              <span>Entry Type *</span>
+              <select name="kind" required>
+                <option value="deposit" {% if slip_prefill.kind == 'deposit' or not slip_prefill.kind %}selected{% endif %}>Cash / Cheque Deposit (+)</option>
+                <option value="withdrawal">Cash Withdrawal / Transfer Out (-)</option>
+                <option value="adjustment">Bank Adjustment (+/- ₹200 / ₹350 / Charges / Interest)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Date *</span>
+              <input type="date" name="tx_date" value="{{ slip_prefill.tx_date or default_date }}" required>
+            </label>
+            <label class="field">
+              <span>Amount (&#8377;) *</span>
+              <input type="text" inputmode="decimal" name="amount_rupees" value="{{ slip_prefill.amount_rupees or '' }}" placeholder="0.00" required>
+            </label>
+            <label class="field">
+              <span>Adjustment Sign (only for Adjustments)</span>
+              <select name="adj_sign">
+                <option value="+">+ Credit (Bank Interest / Refund / Add)</option>
+                <option value="-">- Debit (Bank Charge / Deduction / Minus)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Reference / Slip No. / Cheque No.</span>
+              <input type="text" name="reference" value="{{ slip_prefill.reference or '' }}" maxlength="120" placeholder="Optional slip or UTR ref">
+            </label>
+            <label class="field">
+              <span>Attach Deposit Slip / Proof (optional)</span>
+              <input type="file" name="slip_file" accept="image/*,.pdf">
+            </label>
+          </div>
+          <label class="field">
+            <span>Notes (optional)</span>
+            <input type="text" name="notes" value="{{ slip_prefill.notes or '' }}" placeholder="e.g., Counter cash deposit / SMS charges">
+          </label>
+          <div>
+            <button type="submit" class="btn btn-primary">{{ t("bank.save_tx_btn") }}</button>
+          </div>
+        </form>
+      </div>
+
+      <details class="collapsible no-print">
+        <summary>{{ t("bank.edit_account_toggle") }}</summary>
+        <div class="collapsible-body">
+          <form method="post" action="/bank/accounts/{{ selected.account.id }}/edit" class="stack">
+            <input type="hidden" name="expected_version" value="{{ selected.account.version }}">
+            <div class="two-col">
+              <label class="field">
+                <span>Account Name</span>
+                <input type="text" name="name" value="{{ selected.account.name }}" required>
+              </label>
+              <label class="field">
+                <span>Bank Name</span>
+                <input type="text" name="bank_name" value="{{ selected.account.bank_name }}" required>
+              </label>
+              <label class="field">
+                <span>Account Number</span>
+                <input type="text" name="account_number" value="{{ selected.account.account_number or '' }}">
+              </label>
+              <label class="field">
+                <span>IFSC</span>
+                <input type="text" name="ifsc" value="{{ selected.account.ifsc or '' }}">
+              </label>
+              <label class="field">
+                <span>Opening Balance (₹)</span>
+                <input type="text" inputmode="decimal" name="opening_balance_rupees" value="{{ format_minor(selected.account.opening_balance_minor) }}">
+              </label>
+              <label class="field">
+                <span>Opening Balance Date</span>
+                <input type="date" name="opening_balance_date" value="{{ selected.account.opening_balance_date or default_date }}">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="is_default" value="1" {% if selected.account.is_default %}checked{% endif %}>
+              <span>Default account for supplier bank payments</span>
+            </label>
+            <label class="field">
+              <span>Notes</span>
+              <input type="text" name="notes" value="{{ selected.account.notes or '' }}">
+            </label>
+            <button type="submit" class="btn btn-secondary">{{ t("bank.save_account_btn") }}</button>
+          </form>
+        </div>
+      </details>
+
+      <!-- Passbook Register & Date Filter -->
+      <div class="stack">
+        <div class="section-head">
+          <h3 style="margin:0;">{{ t("bank.passbook_heading") }}</h3>
+          <form method="get" action="/bank" class="inline-action-form no-print">
+            <input type="hidden" name="account_id" value="{{ selected.account.id }}">
+            <button type="submit" name="preset" value="today" class="btn btn-secondary btn-sm">{{ t("register.preset_today") }}</button>
+            <button type="submit" name="preset" value="week" class="btn btn-secondary btn-sm">{{ t("register.preset_week") }}</button>
+            <button type="submit" name="preset" value="month" class="btn btn-secondary btn-sm">{{ t("register.preset_month") }}</button>
+            <input type="date" name="date_from" value="{{ date_from }}" aria-label="From date">
+            <input type="date" name="date_to" value="{{ date_to }}" aria-label="To date">
+            <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+          </form>
+        </div>
+
+        {% if passbook %}
+        <div class="totals-bar">
+          <strong>
+            Period Opening: &#8377;{{ format_minor(passbook.period_opening_minor) }} &middot;
+            Closing Balance: &#8377;{{ format_minor(passbook.closing_minor) }}
+          </strong>
+        </div>
+
+        <div class="table-scroll">
+          <table class="register-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type / Details</th>
+                <th>Reference</th>
+                <th>Proof</th>
+                <th class="num">In (+)</th>
+                <th class="num">Out (-)</th>
+                <th class="num">Balance</th>
+                <th class="no-print">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in passbook.rows %}
+              {% set tx = row.tx %}
+              {% set sup_link = sup_by_tx_id.get(tx.id) %}
+              <tr>
+                <td>{{ tx.tx_date }}</td>
+                <td>
+                  <strong>{{ tx.kind | replace('_', ' ') | title }}</strong>
+                  {% if sup_link %}
+                  <div class="muted"><a href="/suppliers?supplier_id={{ sup_link[0] }}">{{ sup_link[1] }}</a></div>
+                  {% endif %}
+                  {% if tx.notes %}
+                  <div class="muted">{{ tx.notes }}</div>
+                  {% endif %}
+                </td>
+                <td>{{ tx.reference or "-" }}</td>
+                <td>
+                  {% if tx.document_id %}
+                  <a href="/documents/{{ tx.document_id }}/preview?page=1" target="_blank" class="btn btn-secondary btn-sm">View Pic</a>
+                  {% else %}-{% endif %}
+                </td>
+                <td class="num">{% if tx.signed_amount_minor > 0 %}&#8377;{{ format_minor(tx.signed_amount_minor) }}{% else %}-{% endif %}</td>
+                <td class="num">{% if tx.signed_amount_minor < 0 %}&#8377;{{ format_minor(-tx.signed_amount_minor) }}{% else %}-{% endif %}</td>
+                <td class="num">
+                  {% if tx.status == 'void' %}
+                  <span class="badge badge-warn">Void</span>
+                  {% else %}
+                  <strong>&#8377;{{ format_minor(row.running_minor) }}</strong>
+                  {% endif %}
+                </td>
+                <td class="no-print">
+                  {% if tx.status == 'confirmed' and tx.kind != 'supplier_payment' %}
+                  <form method="post" action="/bank/tx/{{ tx.id }}/void" class="inline-action-form">
+                    <input type="hidden" name="account_id" value="{{ selected.account.id }}">
+                    <input type="text" name="reason" placeholder="Reason" required style="width:95px; min-height:30px;">
+                    <button type="submit" class="btn btn-danger btn-sm">Void</button>
+                  </form>
+                  {% elif tx.kind == 'supplier_payment' %}
+                  <span class="muted">Auto</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,29 @@
+# AGENTS.md: start here (the only file to read before working)
+
+PharmaBill: purchase-bill OCR entry, supplier ledger and bank passbook for one Indian retail pharmacy.
+Python 3.11+ FastAPI, Jinja2, SQLite (WAL), SQLAlchemy 2.x, Alembic, RapidOCR. Runs on one Windows PC, port 8090.
+Folder: `C:\Users\mohan\Desktop\pharmabill\`. Current state and next work: [`STATUS.md`](STATUS.md).
+
+Read more only when the task needs it:
+- Product rules for what is being built: `docs/prd-phase1.md` (open the section you need, not the whole file).
+- Future phases: `docs/prd-later.md`. Do not build them without the owner's approval.
+- Module maps: `app/<module>/README.md`. Past work log: `docs/history/TIMELINE.md`. Decisions: `docs/adr/`.
+
+## Rules
+1. **Data is production.** `data/` holds the live database and real bill photos. Never edit them by hand. Schema changes only through Alembic (`migrations/versions/`). Before risky work, back up `data/`.
+2. **Money and records.** Money is integer paise (use `app/core/money.py`). Dates ISO 8601, IDs ULID, expiry = last day of month (shown MM/YY). Confirmed bills and payments are never overwritten or deleted: edits make a `BillRevision`, voids keep the row, and every change writes an `AuditLog`. Every write that changes money calls `acquire_write_lock(db)` first.
+3. **One place for each thing.** Parse money with `to_paise`/`fmt_rupees`; normalise bill and batch numbers with `app/core/keys.py`; UI text in `locales/en.json`; styles in `app/web/static/css/app.css`; supplier quirks in `app/ocr/rules/*.yaml` (never `if supplier == ...`); settings in `app/core/config.py`. Before writing a helper, search for an existing one.
+4. **Layers.** `core` imports nothing from other modules. `web` routes stay thin: business logic lives in `ledger/*_service.py`, OCR logic in `ocr/`.
+5. **No dead code.** Remove unused code, locale keys, CSS and JS in the same change.
+6. **Scope.** Build only what `STATUS.md` lists as current or what the owner asked for. If something is unclear, ask.
+
+## Done means
+- New behaviour has a test, and `.\.venv\Scripts\python.exe -m pytest` passes.
+- If OCR or parser code changed: `.\.venv\Scripts\python.exe -m app.ocr.eval --folder tests\golden` and `--folder sample` keep 100.0% on header fields.
+- One short entry in `CHANGELOG.md` (shown in the app's version badge; bump `app_version` in `app/core/config.py` for a release), `STATUS.md` updated, and the module README if files moved.
+
+## Commands (Windows)
+Always call tools as `.\.venv\Scripts\python.exe -m ...` (plain `.exe` wrappers can be blocked by Windows, WinError 4551).
+- `Start-PharmaBill.bat` menu, or `run.bat start | stop | restart | status | open | run`
+- `run.bat migrate` (also runs automatically at start) · `run.bat test` · `run.bat eval-ocr sample` · `run.bat prefill sample` · `run.bat learn --write-rules`
+- After changing code, run `run.bat restart`: a running server keeps the old code.

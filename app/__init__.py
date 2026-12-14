@@ -1,0 +1,1 @@
+"""PharmaBill application package."""

@@ -1,0 +1,577 @@
+{% extends "base.html" %}
+{% block title %}
+  {% if bill.status == 'void' %}
+    {{ t("review.title_void") }} - {{ t("app.name") }}
+  {% elif bill.status == 'confirmed' and edit_mode %}
+    {{ t("review.edit_bill_heading") }} - {{ t("app.name") }}
+  {% elif bill.status == 'confirmed' %}
+    {{ t("review.title_confirmed") }} - {{ t("app.name") }}
+  {% else %}
+    {{ t("review.title_draft") }} - {{ t("app.name") }}
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="review-header">
+  <div>
+    <h1>
+      {% if bill.status == 'void' %}
+        {{ t("review.title_void") }}
+        <span class="badge badge-warn">{{ t("review.void_badge") }}</span>
+      {% elif bill.status == 'confirmed' and edit_mode %}
+        {{ t("review.edit_bill_heading") }}
+        <span class="badge badge-ok">{{ t("review.confirmed_badge") }}</span>
+      {% elif bill.status == 'confirmed' %}
+        {{ t("review.title_confirmed") }}
+        <span class="badge badge-ok">{{ t("review.confirmed_badge") }}</span>
+        {% if settlement %}
+        <span class="badge {% if settlement.computed_status == 'paid' %}badge-ok{% elif settlement.computed_status == 'overdue' %}badge-warn{% else %}badge-info{% endif %}">
+          {{ settlement.computed_status | replace('_', ' ') }}
+        </span>
+        {% endif %}
+      {% else %}
+        {{ t("review.title_draft") }}
+      {% endif %}
+    </h1>
+    {% if bill.status in ('confirmed', 'void') and bill.confirmed_at %}
+    <p class="muted">
+      {{ t("review.confirmed_meta", at=bill.confirmed_at) }}{% if confirmed_staff_name %} ({{ confirmed_staff_name }}){% endif %} &middot; v{{ bill.version }}
+      {% if settlement and bill.status == 'confirmed' %}
+      &middot; {{ t("review.paid_summary", paid=format_minor(settlement.settled_minor), pending=format_minor(settlement.pending_minor)) }}
+      {% endif %}
+    </p>
+    {% endif %}
+  </div>
+  <div class="review-header-actions">
+    {% if bill.status == 'confirmed' and bill.supplier_id and settlement and settlement.pending_minor > 0 %}
+    <a href="/payments/new?supplier_id={{ bill.supplier_id }}&bill_id={{ bill.id }}" class="btn btn-primary">{{ t("review.record_payment_btn") }}</a>
+    {% endif %}
+    <a href="/bills" class="btn btn-secondary">{{ t("nav.register") }}</a>
+    <a href="/bills/new" class="btn btn-secondary">+ {{ t("nav.add_bill") }}</a>
+  </div>
+</div>
+
+{% if banner %}
+<div class="alert alert-info">{{ banner }}</div>
+{% endif %}
+
+{% if moved_warning %}
+<div class="alert alert-warn">{{ moved_warning }}</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+{% if hash_dups %}
+<div class="alert alert-warn">
+  {{ t("capture.hash_duplicate_warning") }}
+  {% for dup in hash_dups %}
+    <a href="/bills/{{ dup.other_bill_id }}">{{ t("capture.view_existing_bill") }}</a>{% if not loop.last %}, {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<div id="ocr-warnings-slot">
+  {% if biz_dup %}
+  <div class="alert alert-warn" id="biz-dup-banner">
+    {{ t("review.dup_business_warning") }}
+    <a href="/bills/{{ biz_dup.id }}">{{ t("capture.view_existing_bill") }}</a>
+  </div>
+  {% endif %}
+  {% if total_mismatch %}
+  <div class="alert alert-warn" id="total-mismatch-banner">
+    {{ t("review.total_mismatch_badge", diff=total_mismatch_diff) }}
+  </div>
+  {% endif %}
+</div>
+
+{% if bill.status == 'draft' %}
+<div id="ocr-status-banner"
+     class="alert {% if ocr_status.state == 'failed' or ocr_draft.get('ocr_failed') %}alert-warn{% else %}alert-info{% endif %}"
+     data-bill-id="{{ bill.id }}"
+     data-ocr-running="{{ '1' if ocr_status.running else '0' }}"
+     data-msg-running="{{ t('review.ocr_running_banner', done='{done}', total='{total}') }}"
+     data-msg-done="{{ t('review.ocr_done_banner') }}"
+     data-msg-failed="{{ t('review.ocr_failed_banner') }}"
+     data-msg-low-conf="{{ t('review.low_conf_badge', pct='{pct}') }}"
+     data-msg-line-items="{{ t('review.line_items_toggle', count='{count}') }}"
+     data-msg-gstin-valid="{{ t('review.gstin_valid_suffix') }}"
+     data-msg-gstin-invalid="{{ t('review.gstin_invalid_suffix') }}"
+     data-msg-view-bill="{{ t('capture.view_existing_bill') }}"
+     {% if ocr_status.state == 'none' and not ocr_draft %}hidden{% endif %}>
+  <span id="ocr-status-text">
+    {% if ocr_status.state == 'running' %}
+      {{ t("review.ocr_running_banner", done=ocr_status.done_pages, total=ocr_status.total_pages) }}
+    {% elif ocr_status.state == 'queued' %}
+      {{ t("review.ocr_queued_banner", done=ocr_status.done_pages, total=ocr_status.total_pages) }}
+    {% elif ocr_status.state == 'pending_start' %}
+      {{ t("review.ocr_pending_start_banner") }}
+    {% elif ocr_status.state == 'failed' or ocr_draft.get('ocr_failed') %}
+      {{ t("review.ocr_failed_banner") }}
+    {% elif ocr_status.state == 'done' %}
+      {{ t("review.ocr_done_banner") }}
+    {% endif %}
+  </span>
+  <div id="ocr-apply-box" class="ocr-apply-box" {% if not ocr_draft.get('ocr_pending_apply') %}hidden{% endif %}>
+    <span>{{ t("review.ocr_pending_apply_banner") }}</span>
+    <form method="post" action="/bills/{{ bill.id }}/apply-ocr">
+      <button type="submit" class="btn btn-primary btn-sm">{{ t("review.apply_ocr_btn") }}</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="review-split">
+  <!-- LEFT / TOP: Image Viewer -->
+  <section class="card viewer-pane">
+    <div class="viewer-toolbar">
+      <strong>{{ t("review.pages_heading") }} ({{ pages_view|length }})</strong>
+      {% if pages_view %}
+      <div class="viewer-controls">
+        <button type="button" class="btn btn-secondary btn-sm" id="zoom-out">{{ t("review.zoom_out") }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="zoom-reset">{{ t("review.zoom_reset") }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="zoom-in">{{ t("review.zoom_in") }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="rotate-view">{{ t("review.rotate_view") }}</button>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if not pages_view %}
+    <p class="muted">{{ t("review.no_images") }}</p>
+    {% else %}
+    <div class="page-tabs" id="page-tabs">
+      {% for pv in pages_view %}
+      <button type="button"
+              class="btn btn-sm {% if loop.first %}btn-primary{% else %}btn-secondary{% endif %} page-tab-btn"
+              data-preview-url="{{ pv.preview_url }}"
+              data-doc-id="{{ pv.doc_id }}"
+              data-original-url="{{ pv.original_url }}">
+        {{ pv.display_no }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="viewer-canvas" id="viewer-canvas">
+      <img id="bill-preview-img"
+           src="{{ pages_view[0].preview_url }}"
+           alt="Bill page preview"
+           class="viewer-img">
+    </div>
+    {% endif %}
+
+    {% if bill.status == 'draft' %}
+    <div id="upload-retry-banner" class="alert alert-warn retry-banner"
+         data-msg-queued="{{ t('capture.retry_queue_banner', count='{count}') }}"
+         hidden>
+      <span id="upload-retry-text"></span>
+      <div class="retry-banner-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="upload-retry-now">{{ t("capture.retry_queue_btn") }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="upload-retry-clear">{{ t("capture.retry_queue_clear") }}</button>
+      </div>
+    </div>
+
+    <div class="viewer-footer-actions">
+      <form method="post" action="/bills/{{ bill.id }}/pages" enctype="multipart/form-data" data-upload-queue="1" class="inline-upload">
+        <input type="hidden" name="source_channel" value="file_upload">
+        <input type="hidden" name="next_view" value="review">
+        <label class="btn btn-secondary btn-sm file-trigger">
+          <span>{{ t("review.add_page_btn") }}</span>
+          <input type="file" name="files" accept=".jpg,.jpeg,.png,.webp,.pdf,image/*" multiple data-auto-submit="1" class="sr-file">
+        </label>
+      </form>
+
+      {% if active_docs %}
+      <form method="post" action="/bills/{{ bill.id }}/pages/{{ active_docs[0].id }}/rotate" id="rotate-active-page-form">
+        <input type="hidden" name="angle_deg" value="90">
+        <input type="hidden" name="next_view" value="review">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("review.rotate_save_btn") }}</button>
+      </form>
+      {% if active_docs|length > 1 %}
+      <form method="post" action="/bills/{{ bill.id }}/pages/{{ active_docs[0].id }}/move" id="move-page-left-form">
+        <input type="hidden" name="direction" value="left">
+        <input type="hidden" name="next_view" value="review">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("capture.move_left_btn") }}</button>
+      </form>
+      <form method="post" action="/bills/{{ bill.id }}/pages/{{ active_docs[0].id }}/move" id="move-page-right-form">
+        <input type="hidden" name="direction" value="right">
+        <input type="hidden" name="next_view" value="review">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("capture.move_right_btn") }}</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/bills/{{ bill.id }}/rerun-ocr">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("review.rerun_ocr") }}</button>
+      </form>
+      <form method="post" action="/bills/{{ bill.id }}/pages/{{ active_docs[0].id }}/delete" id="delete-active-page-form">
+        <input type="hidden" name="next_view" value="review">
+        <button type="submit" class="btn btn-danger btn-sm">{{ t("capture.delete_page") }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- RIGHT / BOTTOM: Form & Actions -->
+  <section class="card form-pane">
+    {% if bill.status == 'draft' or (bill.status == 'confirmed' and edit_mode) %}
+    <form method="post"
+          action="{% if edit_mode %}/bills/{{ bill.id }}/edit{% else %}/bills/{{ bill.id }}/confirm{% endif %}"
+          id="review-form"
+          class="stack">
+      <input type="hidden" name="request_id" value="{{ request_id }}">
+      <input type="hidden" name="expected_version" value="{{ bill.version }}">
+      <input type="hidden" name="touched_fields_csv" id="touched-fields-csv" value="">
+
+      <h2>{% if edit_mode %}{{ t("review.edit_bill_heading") }}{% else %}{{ t("review.required_heading") }}{% endif %}</h2>
+
+      {% set sup_conf = field_confidences.get('supplier') %}
+      <div class="field {% if not edit_mode and sup_conf is not none and sup_conf < 80 %}field-low-conf{% endif %}" data-field-wrap="supplier">
+        <div class="field-label-row">
+          <label for="supplier_id">{{ t("review.supplier_label") }}</label>
+          {% if not edit_mode and sup_conf is not none and sup_conf < 80 %}
+          <span class="conf-badge">{{ t("review.low_conf_badge", pct=sup_conf) }}</span>
+          {% endif %}
+        </div>
+        <select name="supplier_id" id="supplier_id" data-field-name="supplier_id">
+          <option value="">{{ t("review.supplier_choose") }}</option>
+          {% for s in suppliers %}
+          <option
+            value="{{ s.id }}"
+            data-name="{{ s.name }}"
+            data-gstin="{{ s.gstin or '' }}"
+            data-phone="{{ s.phone or '' }}"
+            data-credit-days="{{ s.credit_days }}"
+            {% if form_values['supplier_id'] == s.id %}selected{% endif %}
+          >
+            {{ s.name }}{% if s.gstin %} ({{ s.gstin }}){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+
+        <div class="inline-toggle-row">
+          <button type="button" class="btn-link btn-inline-toggle" id="toggle-inline-supplier">
+            {{ t("review.add_supplier_toggle") }}
+          </button>
+          <button type="button" class="btn-link btn-inline-toggle" id="toggle-edit-supplier" {% if not form_values['supplier_id'] %}hidden{% endif %}>
+            {{ t("review.edit_supplier_toggle") }}
+          </button>
+        </div>
+      </div>
+
+      {% set bno_conf = field_confidences.get('bill_no') %}
+      <div class="field {% if not edit_mode and bno_conf is not none and bno_conf < 80 %}field-low-conf{% endif %}" data-field-wrap="bill_no">
+        <div class="field-label-row">
+          <label for="bill_no">{{ t("review.bill_no_label") }}</label>
+          {% if not edit_mode and bno_conf is not none and bno_conf < 80 %}
+          <span class="conf-badge">{{ t("review.low_conf_badge", pct=bno_conf) }}</span>
+          {% endif %}
+        </div>
+        <input type="text" name="bill_no" id="bill_no" data-field-name="bill_no" maxlength="80" value="{{ form_values['bill_no'] }}">
+      </div>
+
+      {% set bdate_conf = field_confidences.get('bill_date') %}
+      <div class="field {% if not edit_mode and bdate_conf is not none and bdate_conf < 80 %}field-low-conf{% endif %}" data-field-wrap="bill_date">
+        <div class="field-label-row">
+          <label for="bill_date">{{ t("review.bill_date_label") }}</label>
+          {% if not edit_mode and bdate_conf is not none and bdate_conf < 80 %}
+          <span class="conf-badge">{{ t("review.low_conf_badge", pct=bdate_conf) }}</span>
+          {% endif %}
+        </div>
+        <input type="date" name="bill_date" id="bill_date" data-field-name="bill_date" value="{{ form_values['bill_date'] }}">
+      </div>
+
+      {% set tot_conf = field_confidences.get('total') %}
+      <div class="field {% if not edit_mode and tot_conf is not none and tot_conf < 80 %}field-low-conf{% endif %}" data-field-wrap="total">
+        <div class="field-label-row">
+          <label for="total_rupees">{{ t("review.total_label") }}</label>
+          {% if not edit_mode and tot_conf is not none and tot_conf < 80 %}
+          <span class="conf-badge">{{ t("review.low_conf_badge", pct=tot_conf) }}</span>
+          {% endif %}
+        </div>
+        <input type="text" inputmode="decimal" name="total_rupees" id="total_rupees" data-field-name="total_minor" value="{{ form_values['total_rupees'] }}">
+      </div>
+
+      <details class="collapsible" id="more-header-details" {% if form_values['paper_file_no'] or form_values['taxable_rupees'] %}open{% endif %}>
+        <summary id="more-header-summary">{{ t("review.more_header_toggle") }}</summary>
+        <div class="collapsible-body stack">
+          <div class="two-col">
+            <label class="field">
+              <span>{{ t("review.paper_file_no_label") }}</span>
+              <input type="text" name="paper_file_no" id="paper_file_no" data-field-name="paper_file_no" value="{{ form_values['paper_file_no'] }}">
+            </label>
+            <label class="field">
+              <span>{{ t("review.received_date_label") }}</span>
+              <input type="date" name="received_date" id="received_date" data-field-name="received_date" value="{{ form_values['received_date'] }}">
+            </label>
+          </div>
+
+          <div class="two-col">
+            {% set tax_b_conf = field_confidences.get('taxable') %}
+            <div class="field {% if not edit_mode and tax_b_conf is not none and tax_b_conf < 80 %}field-low-conf{% endif %}" data-field-wrap="taxable">
+              <div class="field-label-row">
+                <label for="taxable_rupees">{{ t("review.taxable_label") }}</label>
+                {% if not edit_mode and tax_b_conf is not none and tax_b_conf < 80 %}
+                <span class="conf-badge">{{ t("review.low_conf_badge", pct=tax_b_conf) }}</span>
+                {% endif %}
+              </div>
+              <input type="text" inputmode="decimal" name="taxable_rupees" id="taxable_rupees" data-field-name="taxable_minor" value="{{ form_values['taxable_rupees'] }}">
+            </div>
+
+            {% set tx_conf = field_confidences.get('tax') %}
+            <div class="field {% if not edit_mode and tx_conf is not none and tx_conf < 80 %}field-low-conf{% endif %}" data-field-wrap="tax">
+              <div class="field-label-row">
+                <label for="tax_total_rupees">{{ t("review.tax_total_label") }}</label>
+                {% if not edit_mode and tx_conf is not none and tx_conf < 80 %}
+                <span class="conf-badge">{{ t("review.low_conf_badge", pct=tx_conf) }}</span>
+                {% endif %}
+              </div>
+              <input type="text" inputmode="decimal" name="tax_total_rupees" id="tax_total_rupees" data-field-name="tax_total_minor" value="{{ form_values['tax_total_rupees'] }}">
+            </div>
+          </div>
+
+          <div class="two-col">
+            <label class="field">
+              <span>{{ t("review.discount_label") }}</span>
+              <input type="text" inputmode="decimal" name="discount_rupees" id="discount_rupees" data-field-name="discount_minor" value="{{ form_values['discount_rupees'] }}">
+            </label>
+            <label class="field">
+              <span>{{ t("review.round_off_label") }}</span>
+              <input type="text" inputmode="decimal" name="round_off_rupees" id="round_off_rupees" data-field-name="round_off_minor" value="{{ form_values['round_off_rupees'] }}">
+            </label>
+          </div>
+
+          <div class="two-col">
+            <label class="field">
+              <span>{{ t("review.subtotal_label") }}</span>
+              <input type="text" inputmode="decimal" name="subtotal_rupees" id="subtotal_rupees" data-field-name="subtotal_minor" value="{{ form_values['subtotal_rupees'] }}">
+            </label>
+            <label class="field">
+              <span>{{ t("review.due_date_label") }}</span>
+              <input type="date" name="due_date" id="due_date" data-field-name="due_date" value="{{ form_values['due_date'] }}">
+            </label>
+          </div>
+
+          <p class="muted" id="ocr-gstin-note-row" {% if not ocr_draft.get("supplier_gstin") %}hidden{% endif %}>
+            {{ t("review.ocr_gstin_note") }}:
+            <code id="ocr-gstin-code">{{ ocr_draft.get("supplier_gstin") or "" }}</code>
+            (<span id="ocr-gstin-validity">{% if ocr_draft.get("supplier_gstin") %}{{ t("review.gstin_valid_suffix") if ocr_draft.get("gstin_valid") else t("review.gstin_invalid_suffix") }}{% endif %}</span>)
+          </p>
+        </div>
+      </details>
+
+      <details class="collapsible" id="line-items-details" {% if lines %}open{% endif %}>
+        <summary id="line-items-summary">{{ t("review.line_items_toggle", count=lines|length) }}</summary>
+        <div class="collapsible-body" id="line-items-body">
+          {% with editable=True %}{% include "_lines_table.html" %}{% endwith %}
+        </div>
+      </details>
+
+      <details class="collapsible" id="ocr-raw-details" {% if not bill.ocr_raw_text %}hidden{% endif %}>
+        <summary>{{ t("review.ocr_raw_text_toggle") }}</summary>
+        <div class="collapsible-body">
+          <pre class="ocr-raw-pre" id="ocr-raw-pre">{{ bill.ocr_raw_text or "" }}</pre>
+        </div>
+      </details>
+
+      {% if duplicate_error_bill_id %}
+      <div class="dup-override-box stack" id="duplicate-override-box">
+        <strong>{{ t("review.duplicate_override_heading") }}</strong>
+        {% if duplicate_error_bill_id != "override" and duplicate_error_bill_id != "duplicate" %}
+        <a href="/bills/{{ duplicate_error_bill_id }}">{{ t("capture.view_existing_bill") }}</a>
+        {% endif %}
+        <label class="radio-row">
+          <input type="checkbox" name="is_duplicate_override" value="1">
+          <span>{{ t("review.duplicate_override_check") }}</span>
+        </label>
+        <label class="field">
+          <span>{{ t("review.duplicate_override_reason") }}</span>
+          <input type="text" name="duplicate_override_reason" maxlength="200" placeholder="{{ t('review.reopen_reason_placeholder') }}">
+        </label>
+        <button type="submit"
+                formaction="{% if edit_mode %}/bills/{{ bill.id }}/edit{% else %}/bills/{{ bill.id }}/confirm{% endif %}"
+                class="btn btn-primary">
+          {{ t("review.duplicate_override_btn") }}
+        </button>
+      </div>
+      {% endif %}
+
+      {% if edit_mode %}
+      <label class="field">
+        <span>{{ t("review.edit_reason_label") }}</span>
+        <input type="text" name="reason" maxlength="200" value="{{ edit_reason }}" placeholder="{{ t('review.edit_reason_placeholder') }}">
+      </label>
+      <div class="form-actions-bar">
+        <a href="/bills/{{ bill.id }}" class="btn btn-secondary">{{ t("review.edit_cancel_btn") }}</a>
+        <button type="submit" class="btn btn-primary btn-lg" data-primary-submit="1">{{ t("review.edit_save_btn") }}</button>
+      </div>
+      {% else %}
+      <div class="form-actions-bar">
+        <button type="submit" formaction="/bills/{{ bill.id }}/save" class="btn btn-secondary">
+          {{ t("review.save_draft_btn") }}
+        </button>
+        <button type="submit" formaction="/bills/{{ bill.id }}/confirm" class="btn btn-primary btn-lg" data-primary-submit="1">
+          {{ t("review.confirm_btn") }}
+        </button>
+      </div>
+      {% endif %}
+      <p class="muted shortcuts-hint">{{ t("review.shortcuts_hint") }}</p>
+    </form>
+
+    <!-- Inline Add Supplier Panel (outside main form so nested forms don't conflict) -->
+    <div id="inline-supplier-panel" class="inline-panel" hidden>
+      <h3>{{ t("review.add_supplier_toggle") }}</h3>
+      <form method="post" action="/bills/{{ bill.id }}/suppliers/inline" id="inline-supplier-form" class="stack">
+        <label class="field">
+          <span>{{ t("review.new_supplier_name") }}</span>
+          <input type="text" name="name" id="inline-sup-name" required value="{{ ocr_draft.get('supplier_name') or '' }}">
+        </label>
+        <label class="field">
+          <span>{{ t("review.new_supplier_gstin") }}</span>
+          <input type="text" name="gstin" id="inline-sup-gstin" maxlength="15" value="{{ ocr_draft.get('supplier_gstin') or '' }}">
+        </label>
+        <div class="two-col">
+          <label class="field">
+            <span>{{ t("review.new_supplier_phone") }}</span>
+            <input type="text" name="phone" maxlength="40">
+          </label>
+          <label class="field">
+            <span>{{ t("review.new_supplier_credit_days") }}</span>
+            <input type="number" name="credit_days" min="0" value="0">
+          </label>
+        </div>
+        <div id="inline-sup-error" class="alert alert-error" hidden></div>
+        <button type="submit" class="btn btn-primary">{{ t("review.new_supplier_save") }}</button>
+      </form>
+    </div>
+
+    <!-- Inline Edit Supplier Panel -->
+    <div id="inline-edit-supplier-panel" class="inline-panel" hidden>
+      <h3>{{ t("review.edit_supplier_heading") }}</h3>
+      <form method="post" action="/bills/{{ bill.id }}/suppliers/inline-edit" id="inline-edit-supplier-form" class="stack">
+        <input type="hidden" name="supplier_id" id="edit-sup-id" value="{{ current_supplier.id if current_supplier else '' }}">
+        <label class="field">
+          <span>{{ t("review.new_supplier_name") }}</span>
+          <input type="text" name="name" id="edit-sup-name" required value="{{ current_supplier.name if current_supplier else '' }}">
+        </label>
+        <label class="field">
+          <span>{{ t("review.new_supplier_gstin") }}</span>
+          <input type="text" name="gstin" id="edit-sup-gstin" maxlength="15" value="{{ (current_supplier.gstin or '') if current_supplier else '' }}">
+        </label>
+        <div class="two-col">
+          <label class="field">
+            <span>{{ t("review.new_supplier_phone") }}</span>
+            <input type="text" name="phone" id="edit-sup-phone" maxlength="40" value="{{ (current_supplier.phone or '') if current_supplier else '' }}">
+          </label>
+          <label class="field">
+            <span>{{ t("review.new_supplier_credit_days") }}</span>
+            <input type="number" name="credit_days" id="edit-sup-credit-days" min="0" value="{{ current_supplier.credit_days if current_supplier else 0 }}">
+          </label>
+        </div>
+        <div id="edit-sup-error" class="alert alert-error" hidden></div>
+        <button type="submit" class="btn btn-primary">{{ t("review.edit_supplier_save") }}</button>
+      </form>
+    </div>
+
+    {% else %}
+    <!-- Confirmed Bill Read-Only View + FR-REV-12 Reopen as Draft -->
+    <div class="stack">
+      <dl class="readonly-grid">
+        <div>
+          <dt>{{ t("review.supplier_label") }}</dt>
+          <dd><strong>{{ current_supplier.name if current_supplier else "-" }}</strong></dd>
+        </div>
+        <div>
+          <dt>{{ t("review.bill_no_label") }}</dt>
+          <dd><strong>{{ bill.bill_no }}</strong></dd>
+        </div>
+        <div>
+          <dt>{{ t("review.bill_date_label") }}</dt>
+          <dd>{{ bill.bill_date }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("review.total_label") }}</dt>
+          <dd><strong>&#8377;{{ format_minor(bill.total_minor) }}</strong></dd>
+        </div>
+        <div>
+          <dt>{{ t("review.paper_file_no_label") }}</dt>
+          <dd>{{ bill.paper_file_no or "-" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("review.taxable_label") }}</dt>
+          <dd>{% if bill.taxable_minor is not none %}&#8377;{{ format_minor(bill.taxable_minor) }}{% else %}-{% endif %}</dd>
+        </div>
+        <div>
+          <dt>{{ t("review.tax_total_label") }}</dt>
+          <dd>{% if bill.tax_total_minor is not none %}&#8377;{{ format_minor(bill.tax_total_minor) }}{% else %}-{% endif %}</dd>
+        </div>
+        <div>
+          <dt>{{ t("review.round_off_label") }}</dt>
+          <dd>{% if bill.round_off_minor is not none %}&#8377;{{ format_minor(bill.round_off_minor) }}{% else %}-{% endif %}</dd>
+        </div>
+      </dl>
+
+      <details class="collapsible">
+        <summary>{{ t("review.line_items_toggle", count=lines|length) }}</summary>
+        <div class="collapsible-body">
+          {% with editable=False %}{% include "_lines_table.html" %}{% endwith %}
+        </div>
+      </details>
+
+      <hr class="divider">
+
+      <details class="collapsible" id="revisions-details">
+        <summary>{{ t("review.revisions_heading", count=revisions|length) }}</summary>
+        <div class="collapsible-body stack">
+          {% if not revisions %}
+          <p class="muted">{{ t("review.no_revisions") }}</p>
+          {% else %}
+          {% for rev in revisions %}
+          <div class="rev-card">
+            <div><strong>Rev #{{ rev.revision_no }}</strong> &middot; {{ rev.changed_at[:19] }} &middot; {{ rev.changed_by }}</div>
+            <div class="muted">Before: {{ rev.prev_status }} &middot; {{ rev.prev_bill_no }} &middot; {{ rev.prev_bill_date }} &middot; &#8377;{{ rev.prev_total_rupees }}</div>
+            <div class="muted">Reason: {{ rev.reason }}</div>
+          </div>
+          {% endfor %}
+          {% endif %}
+        </div>
+      </details>
+
+      {% if bill.status == 'confirmed' %}
+      <div class="form-actions-bar">
+        <a href="/bills/{{ bill.id }}?edit=1" class="btn btn-primary btn-lg" id="edit-confirmed-btn">{{ t("review.edit_bill_btn") }}</a>
+      </div>
+
+      <details class="collapsible void-box" id="void-bill-details">
+        <summary>{{ t("review.void_toggle_btn") }}</summary>
+        <div class="collapsible-body">
+          <form method="post" action="/bills/{{ bill.id }}/void" class="stack" id="void-bill-form">
+            <input type="hidden" name="expected_version" value="{{ bill.version }}">
+            <p class="muted">{{ t("review.void_warning") }}</p>
+            <label class="field">
+              <span>{{ t("review.void_reason_label") }}</span>
+              <input type="text" name="reason" required maxlength="200" placeholder="{{ t('review.void_reason_placeholder') }}">
+            </label>
+            <label class="radio-row">
+              <input type="checkbox" name="confirm_void" value="1" required>
+              <span>{{ t("review.void_confirm_check") }}</span>
+            </label>
+            <button type="submit" class="btn btn-danger">{{ t("review.void_submit_btn") }}</button>
+          </form>
+        </div>
+      </details>
+
+      <details class="collapsible" id="reopen-draft-details">
+        <summary>{{ t("review.reopen_btn") }}</summary>
+        <div class="collapsible-body">
+          <form method="post" action="/bills/{{ bill.id }}/reopen" class="stack">
+            <input type="text" name="reason" maxlength="200" placeholder="{{ t('review.reopen_reason_placeholder') }}">
+            <button type="submit" class="btn btn-secondary">{{ t("review.reopen_btn") }}</button>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

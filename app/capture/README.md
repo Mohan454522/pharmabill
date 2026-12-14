@@ -1,0 +1,3 @@
+# Capture Module
+
+Owns uploaded document pages (`Document` model with `page_role`, `copy_label`, `capture_ts_ms`), Smart batch uploads (`SmartBatch`, `SmartBatchItem`, `GroupingLog`, `batch_service.py`), magic-byte validation (`JPG`, `PNG`, `WEBP`, `PDF`, friendly `HEIC` rejection), SHA-256 original preservation & external duplicate detection, multi-page PDF PNG preview generation & lossless single-page PDF splitting (`pypdfium2` `import_pages`), derived server-side page rotation (`rotate_document` keeping originals untouched), page reordering (`reorder_bill_documents` / `move_bill_document`), and soft-delete with sequential page re-numbering.

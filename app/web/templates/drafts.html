@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ t("drafts.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card" data-drafts-poll="{{ '1' if any_running else '0' }}">
+  <div class="section-head">
+    <div>
+      <h1>{{ t("drafts.title") }}</h1>
+      <p class="muted">{{ t("drafts.subtitle") }}</p>
+    </div>
+    <div class="toolbar-actions">
+      <a href="/batches/report" class="btn btn-secondary btn-sm">{{ t("drafts.grouping_report_link") }}</a>
+      <a href="/bills/new" class="btn btn-primary">+ {{ t("nav.add_bill") }}</a>
+    </div>
+  </div>
+
+  {% if banner %}
+  <div class="alert alert-info">{{ banner }}</div>
+  {% endif %}
+
+  {% if not draft_cards %}
+  <p class="muted">{{ t("drafts.empty") }}</p>
+  {% else %}
+  <div class="drafts-list">
+    {% for item in draft_cards %}
+    <article class="draft-row" data-bill-id="{{ item.bill.id }}">
+      <div class="draft-thumb-wrap">
+        {% if item.first_preview_url %}
+        <img src="{{ item.first_preview_url }}" alt="Preview" class="mini-thumb">
+        {% else %}
+        <span class="badge badge-muted">{{ t("drafts.manual_badge") }}</span>
+        {% endif %}
+      </div>
+
+      <div class="draft-main">
+        <div class="draft-title">
+          <strong data-role="supplier-name">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</strong>
+          <span class="muted" data-role="bill-no">{{ item.bill.bill_no or t("drafts.untitled") }}</span>
+        </div>
+        <div class="draft-meta">
+          <span class="badge {% if item.ocr_status.running %}badge-info{% elif item.ocr_status.state == 'failed' %}badge-warn{% else %}badge-ok{% endif %}" data-role="ocr-label">
+            {{ t("drafts.status_" ~ item.ocr_status.state) }}
+          </span>
+          <span class="muted">{{ t("drafts.pages_count", count=item.pages_count) }}</span>
+          <strong data-role="total" {% if item.bill.total_minor is none %}hidden{% endif %}>
+            {% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% endif %}
+          </strong>
+          {% if item.has_dup %}
+          <span class="badge badge-warn">Duplicate file</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="draft-action">
+        <a href="/bills/{{ item.bill.id }}" class="btn btn-secondary">{{ t("drafts.open_button") }}</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

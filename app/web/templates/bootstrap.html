@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ t("bootstrap.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>{{ t("bootstrap.title") }}</h1>
+  <p class="muted">{{ t("bootstrap.subtitle") }}</p>
+
+  {% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/bootstrap" class="stack">
+    <label class="field">
+      <span>{{ t("bootstrap.shop_name_label") }}</span>
+      <input type="text" name="shop_name" required maxlength="120"
+             placeholder="{{ t('bootstrap.shop_name_placeholder') }}"
+             value="{{ shop_name_input or '' }}">
+    </label>
+
+    <label class="field">
+      <span>{{ t("bootstrap.staff_name_label") }}</span>
+      <input type="text" name="staff_name" required maxlength="80"
+             placeholder="{{ t('bootstrap.staff_name_placeholder') }}"
+             value="{{ staff_name_input or '' }}">
+    </label>
+
+    <button type="submit" class="btn btn-primary">{{ t("bootstrap.submit") }}</button>
+  </form>
+</section>
+{% endblock %}

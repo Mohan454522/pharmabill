@@ -1,0 +1,14 @@
+name: Eswari Pharmaceuticals
+gstin: 33AEPPV3624J1Z3
+aliases:
+  - ESWARIPHARMACEUTICALS
+  - ESWARI PHARMACEUTICALS
+supplier_name_override: ESWARI PHARMACEUTICALS
+taxable_labels:
+  - "Taxable"
+total_labels:
+  - "Total"
+exclude_total_labels:
+  - "Category"
+  - "Gross"
+min_total_y: 0.78

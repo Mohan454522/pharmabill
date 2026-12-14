@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment & Local Data (PRD Rule 7: Never commit real shop data)
+.env
+*.db
+*.db-wal
+*.db-shm
+data/
+sample/
+holdout/
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Test & build artifacts
+dist/
+build/
+*.egg-info/
+htmlcov/
+.coverage
+
+# Runtime files and local tool settings
+*.log
+*.pid
+.claude/settings.local.json

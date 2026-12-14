@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ t("app.name") }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/app.css?v={{ static_version }}">
+  <script src="/static/js/app.js?v={{ static_version }}" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand" href="/">{{ shop_name or t("app.name") }}</a>
+        {% if current_staff %}
+        <nav class="nav-links" aria-label="Main navigation">
+          <a class="nav-pill nav-pill-primary" href="/bills/new">+ {{ t("nav.add_bill") }}</a>
+          <a class="nav-pill {% if active_path == '/drafts' %}active{% endif %}" href="/drafts">{{ t("nav.drafts") }}{% if drafts_count %} ({{ drafts_count }}){% endif %}</a>
+          <a class="nav-pill {% if active_path.startswith('/payments') or active_path.endswith('/pay') %}active{% endif %}" href="/payments/new">{{ t("nav.make_payment") }}</a>
+          <a class="nav-pill {% if active_path.startswith('/suppliers') and not active_path.endswith('/pay') %}active{% endif %}" href="/suppliers">{{ t("nav.suppliers") }}</a>
+          <a class="nav-pill {% if active_path.startswith('/bank') %}active{% endif %}" href="/bank">{{ t("nav.bank") }}</a>
+          <a class="nav-pill {% if active_path == '/bills' %}active{% endif %}" href="/bills">{{ t("nav.register") }}</a>
+          <a class="nav-pill {% if active_path == '/batch-search' %}active{% endif %}" href="/batch-search">{{ t("nav.batch_search") }}</a>
+          <a class="nav-pill {% if active_path.startswith('/reports') %}active{% endif %}" href="/reports">{{ t("nav.reports") }}</a>
+        </nav>
+        {% endif %}
+      </div>
+      <div class="topbar-right">
+        {% if current_staff %}
+        <div class="staff-badge">
+          <span>{{ t("nav.using_as") }}: <strong>{{ current_staff.name }}</strong></span>
+          <a class="btn-link" href="/staff/pick">{{ t("nav.switch_staff") }}</a>
+        </div>
+        {% endif %}
+        <div class="version-hover">
+          <button
+            type="button"
+            class="version-pill"
+            aria-label="{{ t('app.version_changes_title', version=app_version) }}"
+          >
+            v{{ app_version }}
+          </button>
+          <div class="version-card" role="region" aria-label="{{ t('app.version_changes_title', version=app_version) }}">
+            <div class="version-card-head">
+              <strong>{{ t("app.version_changes_title", version=app_version) }}</strong>
+              {% if release_notes and release_notes.release_date %}
+              <span class="version-card-date">{{ release_notes.release_date }}</span>
+              {% endif %}
+            </div>
+            {% if release_notes and release_notes.highlights %}
+            <ul class="version-card-list">
+              {% for item in release_notes.highlights %}
+              <li>{{ item }}</li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="version-card-empty">{{ t("app.version_changes_empty") }}</p>
+            {% endif %}
+            <div class="version-card-foot">
+              {% if release_notes and release_notes.extra_count %}
+              <span>{{ t("app.version_changes_more", count=release_notes.extra_count) }}</span>
+              {% else %}
+              <span>{{ t("app.version_changes_source") }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>{{ t("app.no_login_notice") }} &middot; v{{ app_version }}</p>
+  </footer>
+</body>
+</html>

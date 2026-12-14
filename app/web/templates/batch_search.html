@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ t("batch_search.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="section-head">
+    <div>
+      <h1>{{ t("batch_search.title") }}</h1>
+      <p class="muted">{{ t("batch_search.subtitle") }}</p>
+    </div>
+  </div>
+
+  <form method="get" action="/batch-search" class="toolbar-actions batch-search-form">
+    <input type="search" name="q" value="{{ query }}" placeholder="{{ t('batch_search.placeholder') }}" autofocus autocomplete="off" autocapitalize="characters">
+    <button type="submit" class="btn btn-primary">{{ t("batch_search.search_btn") }}</button>
+  </form>
+
+  {% if query and not results %}
+  <p class="muted">{{ t("batch_search.no_results", q=query) }}</p>
+  {% endif %}
+
+  {% if results %}
+  <p class="muted">{{ t("batch_search.count", count=results|length) }}</p>
+  <div class="register-table-wrap">
+  <table class="register-table">
+    <thead>
+      <tr>
+        <th>{{ t("lines.batch") }}</th>
+        <th>{{ t("lines.medicine") }}</th>
+        <th>{{ t("lines.expiry") }}</th>
+        <th class="num">{{ t("lines.mrp") }}</th>
+        <th class="num">{{ t("lines.rate") }}</th>
+        <th class="num">{{ t("lines.qty") }}</th>
+        <th>{{ t("batch_search.supplier") }}</th>
+        <th>{{ t("batch_search.bill") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in results %}
+      <tr {% if r.exact_batch %}class="is-selected-row"{% endif %}>
+        <td><strong>{{ r.line.batch_no or "-" }}</strong></td>
+        <td>{{ r.line.description or "" }}</td>
+        <td>{{ format_expiry(r.line.expiry_date, r.line.expiry_raw) }}</td>
+        <td class="num">{% if r.line.mrp_minor is not none %}&#8377;{{ format_minor(r.line.mrp_minor) }}{% endif %}</td>
+        <td class="num">{% if r.line.rate_minor is not none %}&#8377;{{ format_minor(r.line.rate_minor) }}{% endif %}</td>
+        <td class="num">{{ '%g'|format(r.line.qty) if r.line.qty is not none else '' }}</td>
+        <td>{{ r.supplier.name if r.supplier else "-" }}</td>
+        <td>
+          <a href="/bills/{{ r.bill.id }}" class="btn btn-secondary btn-sm">{{ r.bill.bill_no or t("batch_search.open_bill") }}</a>
+          <div class="muted">{{ r.bill.bill_date or "" }}{% if r.bill.status == 'draft' %} &middot; {{ t("batch_search.draft_badge") }}{% endif %}</div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

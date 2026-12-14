@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+{% block title %}
+  {% if batch.status == "reading" %}{{ t("batch.reading_title") }}{% else %}{{ t("batch.review_title") }}{% endif %} - {{ t("app.name") }}
+{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+{% if batch.status == "reading" %}
+<section class="card batch-progress"
+         data-batch-poll="1"
+         data-batch-id="{{ batch.id }}"
+         data-msg-progress="{{ t('batch.reading_progress', done='{done}', total='{total}') }}"
+         data-msg-current="{{ t('batch.reading_current', filename='{filename}') }}">
+  <h1>{{ t("batch.reading_title") }}</h1>
+  <p class="muted">{{ t("batch.reading_wait") }}</p>
+  <progress id="batch-progress-bar" value="{{ progress.done }}" max="{{ progress.total or 1 }}"></progress>
+  <p id="batch-progress-text" style="font-weight:600;">
+    {{ t("batch.reading_progress", done=progress.done, total=progress.total) }}
+  </p>
+  <p id="batch-current-file" class="muted" {% if not progress.current_filename %}hidden{% endif %}>
+    {% if progress.current_filename %}{{ t("batch.reading_current", filename=progress.current_filename) }}{% endif %}
+  </p>
+</section>
+
+{% elif batch.status == "created" %}
+<section class="card stack">
+  <h1>{{ t("batch.created_title") }}</h1>
+  <div class="alert alert-info">{{ t("batch.created_banner", count=created_bills | length) }}</div>
+  <div class="toolbar-actions">
+    <a href="/drafts?queued={{ created_bills | length }}" class="btn btn-primary">{{ t("batch.open_drafts_btn") }}</a>
+    <a href="/batches/report" class="btn btn-secondary">{{ t("drafts.grouping_report_link") }}</a>
+    <a href="/bills/new" class="btn btn-secondary">+ {{ t("nav.add_bill") }}</a>
+  </div>
+  {% if created_bills %}
+  <div class="toolbar-actions">
+    {% for item in created_bills %}
+    <a href="/bills/{{ item.bill_id }}" class="btn btn-secondary btn-sm">{{ t("batch.open_bill_btn") }} #{{ loop.index }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% else %}
+<section class="card">
+  <div class="section-head">
+    <div>
+      <h1>{{ t("batch.review_title") }}</h1>
+      <p class="muted">{{ t("batch.review_subtitle") }}</p>
+      <p class="muted" style="margin-bottom:0;">
+        {{ t("batch.summary_line", bills=total_groups_count, unsure=unsure_count, dups=(duplicates | length), nonbills=(non_bills | length)) }}
+      </p>
+    </div>
+    <form id="batch-create-form" method="post" action="/batches/{{ batch.id }}/create">
+      <button type="submit"
+              id="batch-create-btn"
+              class="btn btn-primary"
+              data-label-template="{{ t('batch.create_bills_btn', count='{count}') }}">
+        {{ t("batch.create_bills_btn", count=selected_groups_count) }}
+      </button>
+    </form>
+  </div>
+</section>
+
+{% for g in groups %}
+<section class="card batch-group-card {% if g.confidence == 'Not sure' %}batch-group-unsure{% endif %}" data-group-id="{{ g.group_id }}">
+  <div class="batch-group-head">
+    <label class="batch-check-label">
+      <input type="checkbox"
+             name="selected_group_ids"
+             value="{{ g.group_id }}"
+             form="batch-create-form"
+             class="batch-group-checkbox"
+             aria-label="{{ t('batch.include_label') }}"
+             {% if g.included %}checked{% endif %}>
+      <div>
+        <strong>{{ g.supplier_name or t("batch.supplier_unknown") }}</strong>
+        <span class="muted">
+          · {{ g.bill_no or t("batch.bill_no_unknown") }}
+          {% if g.bill_date %} · {{ g.bill_date }}{% endif %}
+          · {% if g.total_minor is not none %}&#8377;{{ format_minor(g.total_minor) }}{% else %}{{ t("batch.total_unknown") }}{% endif %}
+        </span>
+      </div>
+    </label>
+    <div class="toolbar-actions">
+      {% if g.confidence == "Sure" %}
+      <span class="badge badge-ok">{{ t("batch.confidence_sure") }}</span>
+      {% elif g.confidence == "Likely" %}
+      <span class="badge badge-info">{{ t("batch.confidence_likely") }}</span>
+      {% else %}
+      <span class="badge badge-warn">{{ t("batch.confidence_unsure") }}</span>
+      {% endif %}
+
+      {% if groups | length > 1 %}
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="merge_groups">
+        <input type="hidden" name="group_id" value="{{ g.group_id }}">
+        <select name="target_group_id" class="compact-select" aria-label="{{ t('batch.merge_label') }}">
+          {% for other in groups %}
+            {% if other.group_id != g.group_id %}
+            <option value="{{ other.group_id }}">
+              {{ other.bill_no or other.supplier_name or ("Bill #" ~ loop.index) }}
+            </option>
+            {% endif %}
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.merge_btn") }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if g.reasons %}
+  <div class="batch-reasons">
+    {% for r in g.reasons %}
+    <span class="badge badge-muted">{{ r }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% for w in g.warnings %}
+  <div class="alert alert-warn" style="margin:0.45rem 0;">{{ w }}</div>
+  {% endfor %}
+
+  <div class="batch-strip">
+    {% for p in g.pages %}
+    <article class="batch-page-tile">
+      <button type="button" class="batch-thumb-btn" data-zoom-preview="{{ p.preview_url }}" title="{{ p.filename }}">
+        <img src="{{ p.preview_url }}" alt="{{ p.filename }}" class="batch-thumb">
+      </button>
+      <div class="batch-page-meta">
+        <strong style="font-size:0.84rem; word-break:break-word;">{{ p.filename }}</strong>
+        <span class="muted" style="font-size:0.78rem;">
+          {{ p.page_role }}
+          {% if p.page_marker %} · p.{{ p.page_marker }}{% endif %}
+          {% if p.copy_label %} · {{ p.copy_label }}{% endif %}
+        </span>
+      </div>
+      <div class="batch-tile-actions">
+        {% if g.pages | length > 1 and not loop.first %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="move_left">
+          <input type="hidden" name="group_id" value="{{ g.group_id }}">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.left_btn") }}</button>
+        </form>
+        {% endif %}
+        {% if g.pages | length > 1 and not loop.last %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="move_right">
+          <input type="hidden" name="group_id" value="{{ g.group_id }}">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.right_btn") }}</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="rotate_page">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.rotate_btn") }}</button>
+        </form>
+        {% if not loop.first %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="split_here">
+          <input type="hidden" name="group_id" value="{{ g.group_id }}">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.split_here_btn") }}</button>
+        </form>
+        {% endif %}
+        {% if g.pages | length > 1 %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="separate_bill">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.separate_btn") }}</button>
+        </form>
+        {% endif %}
+        {% if groups | length > 1 %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="move_page">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <select name="target_group_id" class="compact-select" aria-label="{{ t('batch.move_to_label') }}">
+            {% for other in groups %}
+              {% if other.group_id != g.group_id %}
+              <option value="{{ other.group_id }}">{{ other.bill_no or other.supplier_name or ("Bill #" ~ loop.index) }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.move_btn") }}</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="delete_page">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-danger btn-sm">{{ t("batch.delete_btn") }}</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if g.extra_pages %}
+  <hr class="divider">
+  <p class="muted" style="margin:0 0 0.5rem 0; font-size:0.86rem;">{{ t("batch.extra_pages_heading") }}</p>
+  <div class="batch-strip">
+    {% for p in g.extra_pages %}
+    <article class="batch-page-tile">
+      <button type="button" class="batch-thumb-btn" data-zoom-preview="{{ p.preview_url }}">
+        <img src="{{ p.preview_url }}" alt="{{ p.filename }}" class="batch-thumb">
+      </button>
+      <div class="batch-page-meta">
+        <strong style="font-size:0.84rem;">{{ p.filename }}</strong>
+        <span class="muted" style="font-size:0.78rem;">extra · {{ p.copy_label or p.doc_type }}</span>
+      </div>
+      <div class="batch-tile-actions">
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="separate_bill">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.separate_btn") }}</button>
+        </form>
+        <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+          <input type="hidden" name="action" value="delete_page">
+          <input type="hidden" name="page_id" value="{{ p.page_id }}">
+          <button type="submit" class="btn btn-danger btn-sm">{{ t("batch.delete_btn") }}</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if duplicates %}
+<section class="card stack">
+  <h2>{{ t("batch.duplicates_heading", count=(duplicates | length)) }}</h2>
+  {% for dup in duplicates %}
+  <div class="rev-card batch-extra-row">
+    <button type="button" class="batch-thumb-btn" data-zoom-preview="{{ dup.page.preview_url }}">
+      <img src="{{ dup.page.preview_url }}" alt="{{ dup.page.filename }}" class="mini-thumb">
+    </button>
+    <div style="flex:1; min-width:180px;">
+      <strong>{{ dup.page.filename }}</strong>
+      {% if dup.page.copy_label %}<span class="badge badge-warn">{{ dup.page.copy_label }}</span>{% endif %}
+      <p class="muted" style="margin:0.2rem 0 0 0;">{{ dup.reason }}{% if dup.target_group_label %} ({{ dup.target_group_label }}){% endif %}</p>
+    </div>
+    <div class="toolbar-actions">
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="dup_keep_both">
+        <input type="hidden" name="page_id" value="{{ dup.page_id }}">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.dup_keep_both") }}</button>
+      </form>
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="dup_attach_copy">
+        <input type="hidden" name="page_id" value="{{ dup.page_id }}">
+        {% if dup.target_group_id %}<input type="hidden" name="target_group_id" value="{{ dup.target_group_id }}">{% endif %}
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.dup_attach_copy") }}</button>
+      </form>
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="dup_ignore">
+        <input type="hidden" name="page_id" value="{{ dup.page_id }}">
+        <button type="submit" class="btn btn-danger btn-sm">{{ t("batch.dup_ignore") }}</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if non_bills %}
+<section class="card stack">
+  <h2>{{ t("batch.non_bills_heading", count=(non_bills | length)) }}</h2>
+  {% for nb in non_bills %}
+  <div class="rev-card batch-extra-row">
+    <button type="button" class="batch-thumb-btn" data-zoom-preview="{{ nb.page.preview_url }}">
+      <img src="{{ nb.page.preview_url }}" alt="{{ nb.page.filename }}" class="mini-thumb">
+    </button>
+    <div style="flex:1; min-width:180px;">
+      <strong>{{ nb.page.filename }}</strong>
+      <span class="badge badge-muted">{{ nb.doc_type }}</span>
+      <p class="muted" style="margin:0.2rem 0 0 0;">{{ nb.reason }}</p>
+    </div>
+    <div class="toolbar-actions">
+      {% if groups %}
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="non_bill_attach">
+        <input type="hidden" name="page_id" value="{{ nb.page_id }}">
+        <select name="target_group_id" class="compact-select">
+          {% for g in groups %}
+          <option value="{{ g.group_id }}">{{ g.bill_no or g.supplier_name or ("Bill #" ~ loop.index) }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.non_bill_attach_btn") }}</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="non_bill_make_bill">
+        <input type="hidden" name="page_id" value="{{ nb.page_id }}">
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("batch.non_bill_make_bill") }}</button>
+      </form>
+      <form method="post" action="/batches/{{ batch.id }}/action" class="inline-action-form">
+        <input type="hidden" name="action" value="non_bill_ignore">
+        <input type="hidden" name="page_id" value="{{ nb.page_id }}">
+        <button type="submit" class="btn btn-danger btn-sm">{{ t("batch.non_bill_ignore") }}</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div id="batch-zoom-modal" class="batch-modal" hidden>
+  <div class="batch-modal-inner">
+    <div class="section-head">
+      <strong>Preview</strong>
+      <button type="button" id="batch-zoom-close" class="btn btn-secondary btn-sm">{{ t("batch.close_preview_btn") }}</button>
+    </div>
+    <img id="batch-zoom-img" src="" alt="Full Preview" class="batch-zoom-img">
+  </div>
+</div>
+{% endif %}
+{% endblock %}

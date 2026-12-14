@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ t("capture.staging_title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>{{ t("capture.staging_title") }} ({{ active_docs|length }})</h1>
+  <p class="muted">{{ t("capture.staging_subtitle") }}</p>
+
+  {% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  {% if hash_dups %}
+  <div class="alert alert-warn">
+    {{ t("capture.hash_duplicate_warning") }}
+    {% for dup in hash_dups %}
+      <a href="/bills/{{ dup.other_bill_id }}">{{ t("capture.view_existing_bill") }}</a>{% if not loop.last %}, {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="thumbs-grid">
+    {% for doc in active_docs %}
+    <div class="thumb-card">
+      <div class="thumb-header">
+        <strong>{{ t("capture.page_label", page=doc.page_no) }}</strong>
+        <div class="retry-banner-actions">
+          {% if not loop.first %}
+          <form method="post" action="/bills/{{ bill.id }}/pages/{{ doc.id }}/move">
+            <input type="hidden" name="direction" value="left">
+            <input type="hidden" name="next_view" value="capture">
+            <button type="submit" class="btn btn-secondary btn-sm">{{ t("capture.move_left_btn") }}</button>
+          </form>
+          {% endif %}
+          {% if not loop.last %}
+          <form method="post" action="/bills/{{ bill.id }}/pages/{{ doc.id }}/move">
+            <input type="hidden" name="direction" value="right">
+            <input type="hidden" name="next_view" value="capture">
+            <button type="submit" class="btn btn-secondary btn-sm">{{ t("capture.move_right_btn") }}</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/bills/{{ bill.id }}/pages/{{ doc.id }}/rotate">
+            <input type="hidden" name="angle_deg" value="90">
+            <input type="hidden" name="next_view" value="capture">
+            <button type="submit" class="btn btn-secondary btn-sm">{{ t("review.rotate_view") }}</button>
+          </form>
+          <form method="post" action="/bills/{{ bill.id }}/pages/{{ doc.id }}/delete">
+            <input type="hidden" name="next_view" value="capture">
+            <button type="submit" class="btn btn-danger btn-sm">{{ t("capture.delete_page") }}</button>
+          </form>
+        </div>
+      </div>
+      <img src="/documents/{{ doc.id }}/preview?page=1&rot={{ doc.rotation_deg }}" alt="Page {{ doc.page_no }}" class="thumb-img">
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="staging-actions">
+    <form method="post" action="/bills/{{ bill.id }}/pages" enctype="multipart/form-data" class="inline-upload">
+      <input type="hidden" name="source_channel" value="phone_camera">
+      <input type="hidden" name="next_view" value="capture">
+      <label class="btn btn-secondary file-trigger">
+        <span>+ {{ t("capture.camera_label") }}</span>
+        <input type="file" name="files" accept="image/*" capture="environment" data-auto-submit="1" class="sr-file">
+      </label>
+    </form>
+
+    <form method="post" action="/bills/{{ bill.id }}/pages" enctype="multipart/form-data" class="inline-upload-row">
+      <input type="hidden" name="source_channel" value="file_upload">
+      <input type="hidden" name="next_view" value="capture">
+      <input type="file" name="files" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple required>
+      <button type="submit" class="btn btn-secondary">{{ t("capture.upload_button") }}</button>
+    </form>
+  </div>
+
+  <hr class="divider">
+
+  <div class="primary-bar">
+    <form method="post" action="/bills/{{ bill.id }}/read">
+      <button type="submit" class="btn btn-primary btn-lg" {% if not active_docs %}disabled{% endif %}>
+        {{ t("capture.save_and_read") }}
+      </button>
+    </form>
+    <a href="/bills/{{ bill.id }}" class="btn btn-secondary">{{ t("capture.open_without_ocr") }}</a>
+  </div>
+</section>
+{% endblock %}

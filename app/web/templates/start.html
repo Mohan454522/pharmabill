@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}{{ t("start.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card action-hero">
+  <div class="action-buttons">
+    <a href="/bills/new" class="btn btn-primary btn-lg">{{ t("start.add_bill_cta") }}</a>
+    <a href="/payments/new" class="btn btn-secondary">{{ t("nav.make_payment") }}</a>
+    <a href="/drafts" class="btn btn-secondary">{{ t("start.view_drafts_cta") }} ({{ summary.drafts_waiting }})</a>
+    <a href="/suppliers" class="btn btn-secondary">{{ t("start.view_suppliers_cta") }}</a>
+    <a href="/bank" class="btn btn-secondary">{{ t("start.view_bank_cta") }}</a>
+    <a href="/bills" class="btn btn-secondary">{{ t("start.view_register_cta") }}</a>
+    <a href="/reports" class="btn btn-secondary">{{ t("start.view_reports_cta") }}</a>
+  </div>
+</section>
+
+<section class="stats-grid">
+  <a href="/bank" class="stat-card stat-link">
+    <div class="stat-label">{% if default_bank_summary %}{{ default_bank_summary.account.name }}{% else %}{{ t("start.bank_balance") }}{% endif %}</div>
+    <div class="stat-value">{% if default_bank_summary %}&#8377;{{ format_minor(default_bank_summary.current_balance_minor) }}{% else %}{{ t("start.bank_setup_short") }}{% endif %}</div>
+  </a>
+  <a href="/reports?report=dues" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.total_pending") }}</div>
+    <div class="stat-value">&#8377;{{ format_minor(summary.total_pending_minor) }}</div>
+    <div class="stat-sub muted">View dues &amp; aging</div>
+  </a>
+  <a href="/reports?report=payments&preset=all" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.total_paid") }}</div>
+    <div class="stat-value">&#8377;{{ format_minor(summary.total_paid_minor) }}</div>
+    <div class="stat-sub muted">Payments &amp; exports</div>
+  </a>
+  <a href="/reports?report=bills&preset=month" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.confirmed_month_total") }}</div>
+    <div class="stat-value">&#8377;{{ format_minor(summary.confirmed_month_total_minor) }}</div>
+    <div class="stat-sub muted">{{ t("start.confirmed_month_count") }}: {{ summary.confirmed_month_count }}</div>
+  </a>
+  <a href="/drafts" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.drafts_waiting") }}</div>
+    <div class="stat-value">{{ summary.drafts_waiting }}</div>
+  </a>
+  <a href="/bills?preset=today&date_field=confirmed&status_filter=confirmed" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.confirmed_today") }}</div>
+    <div class="stat-value">{{ summary.confirmed_today }}</div>
+  </a>
+  <a href="/bills" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.total_bills") }}</div>
+    <div class="stat-value">{{ summary.total_bills }}</div>
+  </a>
+  <a href="/suppliers" class="stat-card stat-link">
+    <div class="stat-label">{{ t("start.suppliers_count") }}</div>
+    <div class="stat-value">{{ summary.suppliers_count }}</div>
+  </a>
+</section>
+
+<section class="card qr-section">
+  <h2>{{ t("start.connect_phone_title") }}</h2>
+  <p class="muted">{{ t("start.connect_phone_help") }}</p>
+  <div class="qr-layout">
+    <img src="/qr.png" alt="QR code for {{ lan_url }}" class="qr-image" width="180" height="180">
+    <div class="qr-details">
+      <div class="url-box">
+        <span class="muted">{{ t("start.lan_url_label") }}</span>
+        <code class="lan-url">{{ lan_url }}</code>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.local_url_label") }}</span>
+        <code>{{ local_url }}</code>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.ocr_status") }}</span>
+        <strong>{% if tesseract_found %}{{ t("start.ocr_ready") }} + Tesseract{% else %}{{ t("start.tesseract_missing") }}{% endif %}</strong>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.app_version_label") }}</span>
+        <code>v{{ app_version }}</code>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.server_started_label") }}</span>
+        <code>{{ server_started_at }}</code>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% if not is_mobile %}
+<section class="card">
+  <details class="collapsible">
+    <summary>{{ t("start.pc_commands_toggle") }}</summary>
+    <div class="collapsible-body stack">
+      <p class="muted" style="margin:0;">{{ t("start.pc_commands_intro") }}</p>
+      <ul style="margin:0; padding-left:1.25rem; line-height:1.7;">
+        <li><code>Start-PharmaBill.bat</code> &mdash; {{ t("start.pc_cmd_menu") }}</li>
+        <li><code>.\run.bat start</code> &mdash; {{ t("start.pc_cmd_start") }}</li>
+        <li><code>.\run.bat stop</code> &mdash; {{ t("start.pc_cmd_stop") }}</li>
+        <li><code>.\run.bat restart</code> &mdash; {{ t("start.pc_cmd_restart") }}</li>
+        <li><code>.\run.bat status</code> &mdash; {{ t("start.pc_cmd_status") }}</li>
+        <li><code>.\run.bat run</code> &mdash; {{ t("start.pc_cmd_run") }}</li>
+        <li><code>.\run.bat test</code> &mdash; {{ t("start.pc_cmd_test") }}</li>
+        <li><code>.\run.bat eval-ocr sample</code> &mdash; {{ t("start.pc_cmd_eval") }}</li>
+        <li><code>.\run.bat learn --write-rules</code> &mdash; {{ t("start.pc_cmd_learn") }}</li>
+      </ul>
+    </div>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

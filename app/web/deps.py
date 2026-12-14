@@ -1,0 +1,167 @@
+"""FastAPI web dependencies, templates, filters, and device/staff resolution."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fastapi import Depends, Request, UploadFile
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.db import get_db
+from app.core.i18n import t
+from app.core.release_notes import get_release_notes
+from app.ledger.bill_service import format_minor_rupees, get_dashboard_summary
+from app.ledger.models import Staff
+from app.ledger.settings_service import get_shop_name
+from app.ledger.staff_service import get_staff_by_id, has_any_staff
+
+if TYPE_CHECKING:
+    from app.ledger.models import Document
+    from app.ocr.bank_ocr import ParsedBankProof
+
+STAFF_COOKIE_NAME = "pharmabill_staff_id"
+WEB_DIR = Path(__file__).resolve().parent
+TEMPLATES_DIR = WEB_DIR / "templates"
+STATIC_DIR = WEB_DIR / "static"
+
+
+def format_expiry_mmyy(expiry_date: str | None, expiry_raw: str | None = None) -> str:
+    """Format ISO YYYY-MM-DD expiry date as MM/YY per PRD Rule 6."""
+    if expiry_date and len(expiry_date) >= 7 and expiry_date[4] == "-":
+        yyyy = expiry_date[:4]
+        mm = expiry_date[5:7]
+        return f"{mm}/{yyyy[2:]}"
+    return expiry_raw or ""
+
+
+def get_static_version(fallback: str) -> str:
+    """Return mtime-based asset cache key so browsers fetch updated CSS/JS immediately."""
+    try:
+        mtimes = [
+            int((STATIC_DIR / "css" / "app.css").stat().st_mtime),
+            int((STATIC_DIR / "js" / "app.js").stat().st_mtime),
+        ]
+        return f"{fallback}-{max(mtimes)}"
+    except OSError:
+        return fallback
+
+
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+templates.env.globals["t"] = t
+templates.env.globals["format_minor"] = format_minor_rupees
+templates.env.globals["format_expiry"] = format_expiry_mmyy
+
+
+def is_mobile_request(request: Request) -> bool:
+    """Return True for phone/tablet browsers where HTML capture='environment' opens the camera."""
+    ua_lower = request.headers.get("user-agent", "").lower()
+    return any(tok in ua_lower for tok in ("android", "iphone", "ipad", "ipod", "mobile"))
+
+
+def extract_device_label(request: Request) -> str:
+    """Derive a short readable device label from client IP and User-Agent."""
+    client_host = request.client.host if request.client else "local"
+    ua = request.headers.get("user-agent", "")
+    ua_lower = ua.lower()
+    if "android" in ua_lower:
+        kind = "Android"
+    elif "iphone" in ua_lower or "ipad" in ua_lower:
+        kind = "iOS"
+    elif "windows" in ua_lower:
+        kind = "Windows"
+    elif "macintosh" in ua_lower:
+        kind = "Mac"
+    else:
+        kind = "Browser"
+    return f"{kind}@{client_host}"[:128]
+
+
+def get_current_staff(request: Request, db: Session = Depends(get_db)) -> Staff | None:
+    """Resolve current staff member from device cookie."""
+    staff_id = request.cookies.get(STAFF_COOKIE_NAME)
+    return get_staff_by_id(db, staff_id)
+
+
+def build_base_context(
+    request: Request,
+    db: Session,
+    staff: Staff | None = None,
+) -> dict[str, object]:
+    """Build common Jinja2 template context."""
+    settings = get_settings()
+    drafts_count = get_dashboard_summary(db).drafts_waiting if staff is not None else 0
+    return {
+        "request": request,
+        "active_path": request.url.path,
+        "shop_name": get_shop_name(db),
+        "current_staff": staff,
+        "has_staff": has_any_staff(db),
+        "drafts_count": drafts_count,
+        "is_mobile": is_mobile_request(request),
+        "app_version": settings.app_version,
+        "static_version": get_static_version(settings.app_version),
+        "release_notes": get_release_notes(settings.app_version),
+    }
+
+
+def guard_staff(db: Session, staff: Staff | None) -> RedirectResponse | None:
+    """Redirect unauthenticated/unbootstrapped requests to staff selection or setup."""
+    if not has_any_staff(db):
+        return RedirectResponse(url="/bootstrap", status_code=303)
+    if staff is None:
+        return RedirectResponse(url="/staff/pick", status_code=303)
+    return None
+
+
+def resolve_date_preset(preset: str, date_from: str, date_to: str) -> tuple[str, str]:
+    """Resolve Today / Yesterday / Week / Month / FY filter presets cleanly alongside manual dates."""
+    from app.ledger.reports_service import resolve_period_dates
+
+    eff_from, eff_to, _ = resolve_period_dates(preset, date_from, date_to)
+    return eff_from, eff_to
+
+
+async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document", "ParsedBankProof"]:
+    """Save an uploaded GPay / Cheque / Deposit Slip photo and extract OCR metadata."""
+    from app.capture.service import get_storage, store_uploaded_file
+    from app.ocr.bank_ocr import extract_bank_proof
+
+    content = await file.read()
+    if not content:
+        raise ValueError("Uploaded proof image is empty.")
+    doc, _ = store_uploaded_file(
+        db,
+        filename=file.filename or "proof.jpg",
+        content=content,
+        bill_id=None,
+    )
+    orig_path = get_storage().resolve_path(doc.storage_path)
+    parsed = extract_bank_proof(orig_path)
+    return doc, parsed
+
+
+async def store_optional_proof_upload(
+    db: Session,
+    form,
+    field_name: str,
+    existing_doc_id: str | None = None,
+) -> str | None:
+    """Persist an optional uploaded proof file from multipart form data, returning Document ID."""
+    from app.capture.service import store_uploaded_file
+
+    upload = form.get(field_name)
+    if upload is not None and hasattr(upload, "filename") and getattr(upload, "filename", ""):
+        content = await upload.read()
+        if content:
+            doc, _ = store_uploaded_file(
+                db,
+                filename=upload.filename or "proof.jpg",
+                content=content,
+                bill_id=None,
+            )
+            return doc.id
+    return existing_doc_id

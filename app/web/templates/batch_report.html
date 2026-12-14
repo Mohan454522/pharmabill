@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ t("batch.report_title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="section-head">
+    <div>
+      <h1>{{ t("batch.report_title") }}</h1>
+      <p class="muted">{{ t("batch.report_subtitle") }}</p>
+    </div>
+    <a href="/drafts" class="btn btn-secondary">{{ t("batch.open_drafts_btn") }}</a>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">{{ t("batch.report_total_batches") }}</div>
+      <div class="stat-value">{{ report.total_batches }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">{{ t("batch.report_zero_edit") }}</div>
+      <div class="stat-value">{{ report.zero_edit_batches }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">{{ t("batch.report_zero_edit_pct") }}</div>
+      <div class="stat-value">{{ report.zero_edit_pct }}%</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">{{ t("batch.report_total_edits") }}</div>
+      <div class="stat-value">{{ report.total_edits }}</div>
+    </div>
+  </div>
+
+  {% if report.edit_type_counts %}
+  <h2>{{ t("batch.report_edit_breakdown") }}</h2>
+  <div class="batch-reasons" style="margin-bottom:1rem;">
+    {% for etype, cnt in report.edit_type_counts %}
+    <span class="badge badge-info">{{ etype }}: {{ cnt }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <h2>{{ t("batch.report_recent_logs") }}</h2>
+  {% if not report.recent_logs %}
+  <p class="muted">{{ t("batch.report_no_logs") }}</p>
+  {% else %}
+  <table class="register-table">
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Suggested Bills</th>
+        <th>Created Bills</th>
+        <th>Edits</th>
+        <th>Zero Edit</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in report.recent_logs %}
+      <tr>
+        <td>{{ row.created_at }}</td>
+        <td>{{ row.suggested_groups_count }}</td>
+        <td>{{ row.final_groups_count }}</td>
+        <td>{{ row.edits_count }}</td>
+        <td>
+          {% if row.zero_edit %}
+          <span class="badge badge-ok">Yes</span>
+          {% else %}
+          <span class="badge badge-warn">Edited</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

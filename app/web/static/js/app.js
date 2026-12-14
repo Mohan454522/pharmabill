@@ -1,0 +1,1221 @@
+(function () {
+  "use strict";
+
+  // 1. Offline-resilient IndexedDB upload queue + auto-submit (FR-CAP-09)
+  var retryBanner = document.getElementById("upload-retry-banner");
+  var retryText = document.getElementById("upload-retry-text");
+  var retryNowBtn = document.getElementById("upload-retry-now");
+  var retryClearBtn = document.getElementById("upload-retry-clear");
+  var DB_NAME = "pharmabill_upload_queue";
+  var STORE_NAME = "pending_uploads";
+
+  function openQueueDb() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) {
+        reject(new Error("no_indexeddb"));
+        return;
+      }
+      var req = window.indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error("idb_error")); };
+    });
+  }
+
+  function idbGetAll() {
+    return openQueueDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, "readonly");
+        var req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = function () { db.close(); resolve(req.result || []); };
+        req.onerror = function () { db.close(); reject(req.error); };
+      });
+    });
+  }
+
+  function idbPut(item) {
+    return openQueueDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(item);
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      });
+    });
+  }
+
+  function idbDelete(id) {
+    return openQueueDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      });
+    });
+  }
+
+  function idbClearAll() {
+    return openQueueDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = function () { db.close(); resolve(); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      });
+    });
+  }
+
+  function refreshRetryBanner() {
+    if (!retryBanner) return Promise.resolve();
+    return idbGetAll()
+      .then(function (items) {
+        if (!items || items.length === 0) {
+          retryBanner.hidden = true;
+          return;
+        }
+        var tpl = retryBanner.getAttribute("data-msg-queued") || "{count} upload(s) queued.";
+        if (retryText) retryText.textContent = tpl.replace("{count}", String(items.length));
+        retryBanner.hidden = false;
+      })
+      .catch(function () {});
+  }
+
+  function sendQueuedItem(item) {
+    var fd = new FormData();
+    (item.fields || []).forEach(function (pair) {
+      fd.append(pair[0], pair[1]);
+    });
+    (item.files || []).forEach(function (f) {
+      var blob = new Blob([f.bytes], { type: f.type || "application/octet-stream" });
+      fd.append("files", blob, f.name || "upload.bin");
+    });
+    return fetch(item.actionUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "x-pharmabill-ajax": "1" },
+      body: fd
+    }).then(function (resp) {
+      return resp.json().then(function (data) {
+        return { ok: resp.ok, status: resp.status, data: data };
+      });
+    });
+  }
+
+  function flushUploadQueue(redirectOnSuccess) {
+    return idbGetAll()
+      .then(function (items) {
+        if (!items || items.length === 0) {
+          return refreshRetryBanner();
+        }
+        var lastRedirect = null;
+        var chain = Promise.resolve();
+        items.forEach(function (item) {
+          chain = chain.then(function () {
+            return sendQueuedItem(item).then(function (res) {
+              if (res.ok) {
+                if (res.data && res.data.redirect_url) lastRedirect = res.data.redirect_url;
+                return idbDelete(item.id);
+              }
+              if (res.status >= 400 && res.status < 500) {
+                return idbDelete(item.id).then(function () {
+                  throw { validationError: (res.data && res.data.error) || "Upload rejected." };
+                });
+              }
+              throw new Error("server_error");
+            });
+          });
+        });
+        return chain
+          .then(function () {
+            return refreshRetryBanner();
+          })
+          .then(function () {
+            if (redirectOnSuccess && lastRedirect) {
+              window.location.href = lastRedirect;
+            }
+          });
+      })
+      .catch(function (err) {
+        refreshRetryBanner();
+        if (err && err.validationError) {
+          window.alert(err.validationError);
+        }
+      });
+  }
+
+  var userTouchedUploadMode = false;
+  document.querySelectorAll('fieldset[data-smart-mode-picker="1"] input[name="upload_mode"]').forEach(function (rad) {
+    rad.addEventListener("change", function () {
+      userTouchedUploadMode = true;
+    });
+  });
+
+  function serializeAndQueueForm(form) {
+    var rawFields = [];
+    var rawFiles = [];
+    var rawLastMod = [];
+    var fd = new FormData(form);
+    fd.forEach(function (val, key) {
+      if (val instanceof File) {
+        if (val.name) {
+          rawFiles.push(val);
+          rawLastMod.push(val.lastModified || 0);
+        }
+      } else if (key !== "last_modified_json") {
+        rawFields.push([key, String(val)]);
+      }
+    });
+    if (rawFiles.length === 0) {
+      return Promise.resolve(false);
+    }
+    rawFields.push(["last_modified_json", JSON.stringify(rawLastMod)]);
+    return Promise.all(
+      rawFiles.map(function (file) {
+        return file.arrayBuffer().then(function (buf) {
+          return { name: file.name, type: file.type, bytes: buf };
+        });
+      })
+    )
+      .then(function (serializedFiles) {
+        var entry = {
+          id: "q_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+          actionUrl: form.getAttribute("action") || "/bills/new",
+          fields: rawFields,
+          files: serializedFiles,
+          createdAt: Date.now()
+        };
+        return idbPut(entry).then(function () {
+          return flushUploadQueue(true);
+        });
+      })
+      .then(function () {
+        return true;
+      });
+  }
+
+  document.querySelectorAll('form[data-upload-queue="1"]').forEach(function (qForm) {
+    qForm.addEventListener("submit", function (evt) {
+      if (!window.indexedDB || !window.fetch) return;
+      evt.preventDefault();
+      serializeAndQueueForm(qForm).catch(function () {
+        qForm.submit();
+      });
+    });
+  });
+
+  document.querySelectorAll('input[type="file"][data-auto-submit="1"]').forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      if (inp.files && inp.files.length > 0 && inp.form) {
+        if (!userTouchedUploadMode && inp.files.length >= 2) {
+          var smartRadio = inp.form.querySelector('input[name="upload_mode"][value="smart_batch"]');
+          if (smartRadio) smartRadio.checked = true;
+        }
+        var tsInput = inp.form.querySelector('input[name="last_modified_json"]');
+        if (tsInput) {
+          tsInput.value = JSON.stringify(Array.prototype.map.call(inp.files, function (f) { return f.lastModified || 0; }));
+        }
+        if (inp.form.getAttribute("data-upload-queue") === "1" && window.indexedDB && window.fetch) {
+          serializeAndQueueForm(inp.form).catch(function () {
+            inp.form.submit();
+          });
+        } else {
+          inp.form.submit();
+        }
+      }
+    });
+  });
+
+  if (retryNowBtn) {
+    retryNowBtn.addEventListener("click", function () { flushUploadQueue(true); });
+  }
+  if (retryClearBtn) {
+    retryClearBtn.addEventListener("click", function () {
+      idbClearAll().then(refreshRetryBanner).catch(function () {});
+    });
+  }
+  window.addEventListener("online", function () { flushUploadQueue(true); });
+  refreshRetryBanner().then(function () {
+    if (navigator.onLine !== false) {
+      flushUploadQueue(false);
+    }
+  });
+
+  // 2. Image Viewer: page switching, zoom, pinch-zoom polish, and PC shortcuts (FR-REV-02 / FR-REV-07)
+  var previewImg = document.getElementById("bill-preview-img");
+  var viewerCanvas = document.getElementById("viewer-canvas");
+  if (previewImg) {
+    var zoomScale = 1.0;
+    var rotDeg = 0;
+
+    function applyTransform() {
+      previewImg.style.transform = "scale(" + zoomScale.toFixed(2) + ") rotate(" + rotDeg + "deg)";
+    }
+
+    var zoomIn = document.getElementById("zoom-in");
+    var zoomOut = document.getElementById("zoom-out");
+    var zoomReset = document.getElementById("zoom-reset");
+    var rotateBtn = document.getElementById("rotate-view");
+
+    if (zoomIn) zoomIn.addEventListener("click", function () { zoomScale = Math.min(4.0, zoomScale + 0.25); applyTransform(); });
+    if (zoomOut) zoomOut.addEventListener("click", function () { zoomScale = Math.max(0.5, zoomScale - 0.25); applyTransform(); });
+    if (zoomReset) zoomReset.addEventListener("click", function () { zoomScale = 1.0; rotDeg = 0; applyTransform(); });
+    if (rotateBtn) rotateBtn.addEventListener("click", function () { rotDeg = (rotDeg + 90) % 360; applyTransform(); });
+
+    if (viewerCanvas) {
+      var pinchStartDist = 0;
+      var pinchStartScale = 1.0;
+      var lastTapTime = 0;
+
+      function touchDist(t1, t2) {
+        var dx = t1.clientX - t2.clientX;
+        var dy = t1.clientY - t2.clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      viewerCanvas.addEventListener("touchstart", function (e) {
+        if (e.touches.length === 2) {
+          pinchStartDist = touchDist(e.touches[0], e.touches[1]);
+          pinchStartScale = zoomScale;
+        } else if (e.touches.length === 1) {
+          var now = Date.now();
+          if (now - lastTapTime < 280) {
+            zoomScale = zoomScale > 1.2 ? 1.0 : 2.0;
+            applyTransform();
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+          }
+        }
+      }, { passive: true });
+
+      viewerCanvas.addEventListener("touchmove", function (e) {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          var dist = touchDist(e.touches[0], e.touches[1]);
+          zoomScale = Math.max(0.5, Math.min(4.0, pinchStartScale * (dist / pinchStartDist)));
+          applyTransform();
+        }
+      }, { passive: false });
+    }
+
+    function updatePageActionForm(formId, docId, suffix) {
+      var fm = document.getElementById(formId);
+      if (!fm || !docId) return;
+      var parts = fm.action.split("/pages/");
+      if (parts.length === 2) {
+        fm.action = parts[0] + "/pages/" + docId + "/" + suffix;
+      }
+    }
+
+    document.querySelectorAll(".page-tab-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll(".page-tab-btn").forEach(function (b) {
+          b.classList.remove("btn-primary");
+          b.classList.add("btn-secondary");
+        });
+        btn.classList.remove("btn-secondary");
+        btn.classList.add("btn-primary");
+        previewImg.src = btn.getAttribute("data-preview-url");
+        rotDeg = 0;
+        applyTransform();
+
+        var docId = btn.getAttribute("data-doc-id");
+        updatePageActionForm("delete-active-page-form", docId, "delete");
+        updatePageActionForm("rotate-active-page-form", docId, "rotate");
+        updatePageActionForm("move-page-left-form", docId, "move");
+        updatePageActionForm("move-page-right-form", docId, "move");
+      });
+    });
+  }
+
+  // Keyboard shortcuts (FR-REV-07): Ctrl+Enter submits Confirm/Save Changes, Alt+R rotates view
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      var formEl = document.getElementById("review-form");
+      if (!formEl) return;
+      e.preventDefault();
+      var primaryBtn = formEl.querySelector('[data-primary-submit="1"]');
+      if (primaryBtn) {
+        primaryBtn.click();
+      } else {
+        formEl.requestSubmit ? formEl.requestSubmit() : formEl.submit();
+      }
+    } else if (e.altKey && (e.key === "r" || e.key === "R")) {
+      var rBtn = document.getElementById("rotate-view");
+      if (rBtn) {
+        e.preventDefault();
+        rBtn.click();
+      }
+    }
+  });
+
+  // 3. Track user-touched fields on Review form (never clobbered by polling)
+  var reviewForm = document.getElementById("review-form");
+  var touchedSet = new Set();
+  var touchedHidden = document.getElementById("touched-fields-csv");
+
+  if (reviewForm) {
+    reviewForm.querySelectorAll("[data-field-name]").forEach(function (el) {
+      function markTouched() {
+        el.dataset.touched = "1";
+        touchedSet.add(el.getAttribute("data-field-name"));
+        if (touchedHidden) {
+          touchedHidden.value = Array.from(touchedSet).join(",");
+        }
+      }
+      el.addEventListener("input", markTouched);
+      el.addEventListener("change", markTouched);
+    });
+  }
+
+  // 4. Inline Add & Edit Supplier toggles & AJAX submits (preserves typed form fields)
+  var supplierSel = document.getElementById("supplier_id");
+  var toggleSupBtn = document.getElementById("toggle-inline-supplier");
+  var inlineSupPanel = document.getElementById("inline-supplier-panel");
+  var inlineSupForm = document.getElementById("inline-supplier-form");
+  var toggleEditSupBtn = document.getElementById("toggle-edit-supplier");
+  var editSupPanel = document.getElementById("inline-edit-supplier-panel");
+  var editSupForm = document.getElementById("inline-edit-supplier-form");
+
+  function setOptionSupplierData(opt, data) {
+    opt.value = data.id;
+    opt.textContent = data.name + (data.gstin ? " (" + data.gstin + ")" : "");
+    opt.dataset.name = data.name || "";
+    opt.dataset.gstin = data.gstin || "";
+    opt.dataset.phone = data.phone || "";
+    opt.dataset.creditDays = String(data.credit_days != null ? data.credit_days : 0);
+  }
+
+  function syncEditSupplierToggle() {
+    if (!supplierSel || !toggleEditSupBtn) return;
+    var hasSelection = Boolean(supplierSel.value);
+    toggleEditSupBtn.hidden = !hasSelection;
+    if (!hasSelection && editSupPanel) editSupPanel.hidden = true;
+  }
+
+  function populateEditSupplierPanel() {
+    if (!supplierSel || !supplierSel.value) return;
+    var opt = supplierSel.options[supplierSel.selectedIndex];
+    if (!opt) return;
+    var idInp = document.getElementById("edit-sup-id");
+    var nameInp = document.getElementById("edit-sup-name");
+    var gstinInp = document.getElementById("edit-sup-gstin");
+    var phoneInp = document.getElementById("edit-sup-phone");
+    var daysInp = document.getElementById("edit-sup-credit-days");
+    if (idInp) idInp.value = opt.value;
+    if (nameInp) nameInp.value = opt.dataset.name || opt.textContent.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (gstinInp) gstinInp.value = opt.dataset.gstin || "";
+    if (phoneInp) phoneInp.value = opt.dataset.phone || "";
+    if (daysInp) daysInp.value = opt.dataset.creditDays || "0";
+  }
+
+  if (supplierSel) {
+    supplierSel.addEventListener("change", function () {
+      syncEditSupplierToggle();
+      if (editSupPanel && !editSupPanel.hidden) populateEditSupplierPanel();
+    });
+    syncEditSupplierToggle();
+  }
+
+  if (toggleSupBtn && inlineSupPanel) {
+    toggleSupBtn.addEventListener("click", function () {
+      inlineSupPanel.hidden = !inlineSupPanel.hidden;
+      if (!inlineSupPanel.hidden && editSupPanel) editSupPanel.hidden = true;
+    });
+  }
+  if (toggleEditSupBtn && editSupPanel) {
+    toggleEditSupBtn.addEventListener("click", function () {
+      var opening = editSupPanel.hidden;
+      editSupPanel.hidden = !opening;
+      if (opening) {
+        if (inlineSupPanel) inlineSupPanel.hidden = true;
+        populateEditSupplierPanel();
+      }
+    });
+  }
+
+  function bindAjaxSupplierForm(formEl, panelEl, errBoxId, fallbackMsg, isEdit) {
+    if (!formEl) return;
+    formEl.addEventListener("submit", function (evt) {
+      evt.preventDefault();
+      var errBox = document.getElementById(errBoxId);
+      if (errBox) errBox.hidden = true;
+      fetch(formEl.action, {
+        method: "POST",
+        headers: { "Accept": "application/json" },
+        body: new FormData(formEl)
+      })
+        .then(function (resp) { return resp.json().then(function (data) { return { ok: resp.ok, data: data }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            if (errBox) {
+              errBox.textContent = res.data.error || fallbackMsg;
+              errBox.hidden = false;
+            }
+            return;
+          }
+          if (supplierSel) {
+            var opt = null;
+            if (isEdit) {
+              for (var i = 0; i < supplierSel.options.length; i++) {
+                if (supplierSel.options[i].value === res.data.id) {
+                  opt = supplierSel.options[i];
+                  break;
+                }
+              }
+            }
+            if (!opt) {
+              opt = document.createElement("option");
+              supplierSel.appendChild(opt);
+            }
+            setOptionSupplierData(opt, res.data);
+            opt.selected = true;
+            supplierSel.dispatchEvent(new Event("change"));
+          }
+          if (panelEl) panelEl.hidden = true;
+        })
+        .catch(function () {
+          formEl.submit();
+        });
+    });
+  }
+
+  bindAjaxSupplierForm(inlineSupForm, inlineSupPanel, "inline-sup-error", "Could not add supplier.", false);
+  bindAjaxSupplierForm(editSupForm, editSupPanel, "edit-sup-error", "Could not update supplier.", true);
+
+  // 5. Non-destructive OCR polling on Review screen (D15 / FR-REV-09)
+  var statusBanner = document.getElementById("ocr-status-banner");
+  var moreHeaderDetails = document.getElementById("more-header-details");
+  var moreHeaderSummary = document.getElementById("more-header-summary");
+  if (moreHeaderDetails && moreHeaderSummary) {
+    moreHeaderSummary.addEventListener("click", function () {
+      moreHeaderDetails.dataset.userToggled = "1";
+    });
+  }
+
+  function updateFieldConfidence(wrapKey, confVal, lowConfTpl) {
+    var wrap = document.querySelector('[data-field-wrap="' + wrapKey + '"]');
+    if (!wrap) return;
+    var row = wrap.querySelector(".field-label-row");
+    var existingBadge = wrap.querySelector(".conf-badge");
+    if (confVal !== undefined && confVal !== null && Number(confVal) < 80) {
+      wrap.classList.add("field-low-conf");
+      if (row) {
+        if (!existingBadge) {
+          existingBadge = document.createElement("span");
+          existingBadge.className = "conf-badge";
+          row.appendChild(existingBadge);
+        }
+        existingBadge.textContent = (lowConfTpl || "Check OCR ({pct}%)").replace("{pct}", String(confVal));
+      }
+    } else {
+      wrap.classList.remove("field-low-conf");
+      if (existingBadge) existingBadge.remove();
+    }
+  }
+
+  // The server renders the lines table (same template as the page), so there is one layout.
+  function renderLineItems(lineCount, linesHtml, summaryTpl) {
+    var summary = document.getElementById("line-items-summary");
+    var body = document.getElementById("line-items-body");
+    if (summary) {
+      summary.textContent = (summaryTpl || "Expand line items ({count})").replace("{count}", String(lineCount));
+    }
+    if (body && typeof linesHtml === "string") {
+      body.innerHTML = linesHtml;
+    }
+  }
+
+  function updateWarnings(warnings) {
+    var slot = document.getElementById("ocr-warnings-slot");
+    if (!slot) return;
+    var existingDup = document.getElementById("biz-dup-banner");
+    if (warnings && warnings.biz_dup_message && warnings.biz_dup_url) {
+      if (!existingDup) {
+        existingDup = document.createElement("div");
+        existingDup.className = "alert alert-warn";
+        existingDup.id = "biz-dup-banner";
+        slot.appendChild(existingDup);
+      }
+      while (existingDup.firstChild) existingDup.removeChild(existingDup.firstChild);
+      existingDup.appendChild(document.createTextNode(warnings.biz_dup_message + " "));
+      var link = document.createElement("a");
+      link.href = warnings.biz_dup_url;
+      link.textContent = (statusBanner && statusBanner.getAttribute("data-msg-view-bill")) || "View existing bill";
+      existingDup.appendChild(link);
+    } else if (existingDup) {
+      existingDup.remove();
+    }
+
+    var existing = document.getElementById("total-mismatch-banner");
+    if (warnings && warnings.total_mismatch && warnings.total_mismatch_message) {
+      if (!existing) {
+        existing = document.createElement("div");
+        existing.className = "alert alert-warn";
+        existing.id = "total-mismatch-banner";
+        slot.appendChild(existing);
+      }
+      existing.textContent = warnings.total_mismatch_message;
+    } else if (existing) {
+      existing.remove();
+    }
+  }
+
+  if (statusBanner && statusBanner.getAttribute("data-ocr-running") === "1") {
+    var billId = statusBanner.getAttribute("data-bill-id");
+    var statusText = document.getElementById("ocr-status-text");
+    var applyBox = document.getElementById("ocr-apply-box");
+    var pollTimerId = null;
+    var pollInFlight = false;
+
+    function applyCompletedPayload(st, payload) {
+      var b = payload.bill || {};
+      var draft = payload.ocr_draft || {};
+      var warnings = payload.warnings || {};
+      var fieldMap = {
+        supplier_id: b.supplier_id,
+        bill_no: b.bill_no,
+        bill_date: b.bill_date,
+        subtotal_rupees: b.subtotal_rupees,
+        discount_rupees: b.discount_rupees,
+        taxable_rupees: b.taxable_rupees,
+        tax_total_rupees: b.tax_total_rupees,
+        round_off_rupees: b.round_off_rupees,
+        total_rupees: b.total_rupees
+      };
+      var hadTouchedConflict = false;
+      Object.keys(fieldMap).forEach(function (id) {
+        var el = document.getElementById(id);
+        var val = fieldMap[id];
+        if (!el || val === undefined || val === null || val === "") return;
+        if (el.dataset.touched === "1" || document.activeElement === el) {
+          if (el.value !== String(val)) hadTouchedConflict = true;
+        } else {
+          el.value = String(val);
+        }
+      });
+
+      var supNameInp = document.getElementById("inline-sup-name");
+      var supGstinInp = document.getElementById("inline-sup-gstin");
+      if (supNameInp && !supNameInp.value && draft.supplier_name) supNameInp.value = draft.supplier_name;
+      if (supGstinInp && !supGstinInp.value && draft.supplier_gstin) supGstinInp.value = draft.supplier_gstin;
+      syncEditSupplierToggle();
+
+      var confs = draft.field_confidences || {};
+      var lowConfTpl = statusBanner.getAttribute("data-msg-low-conf");
+      ["supplier", "bill_no", "bill_date", "total", "taxable", "tax"].forEach(function (k) {
+        updateFieldConfidence(k, confs[k], lowConfTpl);
+      });
+
+      updateWarnings(warnings);
+
+      if (moreHeaderDetails && warnings.has_taxable && moreHeaderDetails.dataset.userToggled !== "1") {
+        moreHeaderDetails.open = true;
+      }
+
+      var gstinRow = document.getElementById("ocr-gstin-note-row");
+      var gstinCode = document.getElementById("ocr-gstin-code");
+      var gstinValidity = document.getElementById("ocr-gstin-validity");
+      if (gstinRow && draft.supplier_gstin) {
+        if (gstinCode) gstinCode.textContent = draft.supplier_gstin;
+        if (gstinValidity) {
+          gstinValidity.textContent = draft.gstin_valid
+            ? (statusBanner.getAttribute("data-msg-gstin-valid") || "valid")
+            : (statusBanner.getAttribute("data-msg-gstin-invalid") || "check digit failed");
+        }
+        gstinRow.hidden = false;
+      }
+
+      renderLineItems(
+        payload.line_count || 0,
+        payload.lines_html,
+        statusBanner.getAttribute("data-msg-line-items")
+      );
+
+      var rawDetails = document.getElementById("ocr-raw-details");
+      var rawPre = document.getElementById("ocr-raw-pre");
+      if (rawDetails && rawPre) {
+        rawPre.textContent = b.ocr_raw_text || "";
+        rawDetails.hidden = !(b.ocr_raw_text && b.ocr_raw_text.length > 0);
+      }
+
+      statusBanner.setAttribute("data-ocr-running", "0");
+      if (st.state === "failed" || draft.ocr_failed) {
+        statusBanner.className = "alert alert-warn";
+        if (statusText) statusText.textContent = statusBanner.getAttribute("data-msg-failed") || "";
+        if (applyBox) applyBox.hidden = true;
+      } else {
+        statusBanner.className = "alert alert-info";
+        if (statusText) statusText.textContent = statusBanner.getAttribute("data-msg-done") || "";
+        if (applyBox) {
+          applyBox.hidden = !(draft.ocr_pending_apply || hadTouchedConflict);
+        }
+      }
+    }
+
+    function pollOcrOnce() {
+      if (pollInFlight) return;
+      pollInFlight = true;
+      fetch("/bills/" + billId + "/ocr-status", { credentials: "same-origin" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("status_http_" + r.status);
+          return r.json();
+        })
+        .then(function (st) {
+          if (st.running) {
+            if (statusText) {
+              var tpl = statusBanner.getAttribute("data-msg-running") || "Reading ({done}/{total})...";
+              statusText.textContent = tpl.replace("{done}", st.done_pages).replace("{total}", st.total_pages);
+            }
+            pollInFlight = false;
+            pollTimerId = window.setTimeout(pollOcrOnce, 1200);
+            return null;
+          }
+          return fetch("/bills/" + billId + "/ocr-data", { credentials: "same-origin" })
+            .then(function (r) {
+              if (!r.ok) throw new Error("data_http_" + r.status);
+              return r.json();
+            })
+            .then(function (payload) {
+              pollInFlight = false;
+              applyCompletedPayload(st, payload);
+            });
+        })
+        .catch(function () {
+          pollInFlight = false;
+          pollTimerId = window.setTimeout(pollOcrOnce, 2000);
+        });
+    }
+
+    pollTimerId = window.setTimeout(pollOcrOnce, 600);
+  }
+
+  // 6. Lightweight status polling on Drafts list while jobs are running
+  var draftsSection = document.querySelector("[data-drafts-poll='1']");
+  if (draftsSection) {
+    var draftsTimer = window.setInterval(function () {
+      fetch("/drafts/poll", { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          (data.items || []).forEach(function (item) {
+            var row = document.querySelector('.draft-row[data-bill-id="' + item.bill_id + '"]');
+            if (!row) return;
+            var lbl = row.querySelector('[data-role="ocr-label"]');
+            if (lbl) {
+              lbl.textContent = item.label;
+              lbl.className = "badge " + (item.running ? "badge-info" : (item.state === "failed" ? "badge-warn" : "badge-ok"));
+            }
+            var sup = row.querySelector('[data-role="supplier-name"]');
+            if (sup && item.supplier_name) sup.textContent = item.supplier_name;
+            var bno = row.querySelector('[data-role="bill-no"]');
+            if (bno && item.bill_no) bno.textContent = item.bill_no;
+            var tot = row.querySelector('[data-role="total"]');
+            if (tot && item.total) {
+              tot.textContent = "\u20B9" + item.total;
+              tot.hidden = false;
+            }
+          });
+          if (!data.any_running) {
+            window.clearInterval(draftsTimer);
+          }
+        })
+        .catch(function () {});
+    }, 1200);
+  }
+
+  // 7. Smart Batch progress polling & Group Review interactions (Slice 1C)
+  var batchPollBox = document.querySelector("[data-batch-poll='1']");
+  if (batchPollBox) {
+    var batchId = batchPollBox.getAttribute("data-batch-id");
+    var progBar = document.getElementById("batch-progress-bar");
+    var progText = document.getElementById("batch-progress-text");
+    var curFileEl = document.getElementById("batch-current-file");
+    var batchTimer = window.setInterval(function () {
+      fetch("/batches/" + batchId + "/status", { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (st) {
+          if (progBar) {
+            progBar.max = st.total || 1;
+            progBar.value = st.done || 0;
+          }
+          if (progText) {
+            var tpl = batchPollBox.getAttribute("data-msg-progress") || "Read {done} of {total}...";
+            progText.textContent = tpl.replace("{done}", String(st.done || 0)).replace("{total}", String(st.total || 0));
+          }
+          if (curFileEl) {
+            if (st.current_filename) {
+              var ctpl = batchPollBox.getAttribute("data-msg-current") || "Reading: {filename}";
+              curFileEl.textContent = ctpl.replace("{filename}", st.current_filename);
+              curFileEl.hidden = false;
+            } else {
+              curFileEl.hidden = true;
+            }
+          }
+          if (st.ready_for_review) {
+            window.clearInterval(batchTimer);
+            window.location.reload();
+          }
+        })
+        .catch(function () {});
+    }, 1200);
+  }
+
+  var createBillsBtn = document.getElementById("batch-create-btn");
+  var groupChecks = document.querySelectorAll(".batch-group-checkbox");
+  if (createBillsBtn && groupChecks.length > 0) {
+    var refreshCreateCount = function () {
+      var cnt = 0;
+      groupChecks.forEach(function (c) { if (c.checked) cnt += 1; });
+      var tpl = createBillsBtn.getAttribute("data-label-template") || "Create bills ({count})";
+      createBillsBtn.textContent = tpl.replace("{count}", String(cnt));
+      createBillsBtn.disabled = cnt === 0;
+    };
+    groupChecks.forEach(function (chk) { chk.addEventListener("change", refreshCreateCount); });
+    refreshCreateCount();
+  }
+
+  var zoomModal = document.getElementById("batch-zoom-modal");
+  var zoomImg = document.getElementById("batch-zoom-img");
+  var zoomClose = document.getElementById("batch-zoom-close");
+  if (zoomModal && zoomImg) {
+    document.querySelectorAll("[data-zoom-preview]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        zoomImg.src = btn.getAttribute("data-zoom-preview") || "";
+        zoomModal.hidden = false;
+      });
+    });
+    if (zoomClose) {
+      zoomClose.addEventListener("click", function () { zoomModal.hidden = true; zoomImg.src = ""; });
+    }
+    zoomModal.addEventListener("click", function (evt) {
+      if (evt.target === zoomModal) {
+        zoomModal.hidden = true;
+        zoomImg.src = "";
+      }
+    });
+    document.addEventListener("keydown", function (evt) {
+      if (evt.key === "Escape" && !zoomModal.hidden) {
+        zoomModal.hidden = true;
+        zoomImg.src = "";
+      }
+    });
+  }
+
+  // 8. Unified Make Payment: searchable supplier combobox, live bill load, +/- adjustment & waterfall
+  var payForm = document.getElementById("payment-form");
+  if (payForm) {
+    var amtInput = document.getElementById("pay-amount-input");
+    var adjInput = document.getElementById("pay-adj-input");
+    var modeSelect = document.getElementById("pay-mode-select");
+    var bankWrap = document.getElementById("pay-bank-wrap");
+    var bankSelect = document.getElementById("pay-bank-select");
+    var splitRadios = payForm.querySelectorAll('input[name="split_mode"]');
+    var onAcctPreview = document.getElementById("pay-on-account-preview");
+    var pickLatestBtn = document.getElementById("pay-pick-latest-btn");
+    var allocTbody = document.getElementById("pay-alloc-tbody");
+    var allocWrap = document.getElementById("pay-alloc-table-wrap");
+    var noBillsMsg = document.getElementById("pay-no-bills-msg");
+    var supWrap = payForm.querySelector(".combobox-wrap");
+    var supSearch = document.getElementById("pay-supplier-search");
+    var supSelect = document.getElementById("pay-supplier-select");
+    var supMenu = document.getElementById("pay-supplier-menu");
+    var supEmpty = document.getElementById("pay-supplier-empty");
+    var supClear = document.getElementById("pay-supplier-clear");
+
+    // Same rule as the server (app/core/money.py): "12,500.50" -> 1250050 paise.
+    function toPaise(raw) {
+      var txt = String(raw || "").replace(/[,\u20B9\s]/g, "");
+      var n = parseFloat(txt);
+      return isFinite(n) ? Math.round(n * 100) : 0;
+    }
+
+    function getAllocInputs() {
+      return payForm.querySelectorAll(".pay-alloc-input");
+    }
+
+    function currentSplitMode() {
+      var checked = payForm.querySelector('input[name="split_mode"]:checked');
+      return checked ? checked.value : "auto";
+    }
+
+    function effectiveSettledPaise() {
+      if (!amtInput) return 0;
+      var paid = toPaise(amtInput.value);
+      var adj = adjInput ? toPaise(adjInput.value) : 0;
+      return Math.max(0, paid - adj);
+    }
+
+    function syncBankVisibility() {
+      if (!modeSelect || !bankWrap || !bankSelect) return;
+      var isCash = (modeSelect.value || "").toLowerCase() === "cash";
+      bankWrap.style.opacity = isCash ? "0.55" : "1";
+      bankSelect.disabled = isCash;
+    }
+
+    function updateRowHighlights() {
+      getAllocInputs().forEach(function (inp) {
+        var tr = inp.closest("tr");
+        if (!tr) return;
+        var v = toPaise(inp.value);
+        if (v > 0) tr.classList.add("is-selected-row");
+        else tr.classList.remove("is-selected-row");
+      });
+    }
+
+    function updateOnAccountSummary() {
+      if (!onAcctPreview || !amtInput) return;
+      var effPaise = effectiveSettledPaise();
+      var usedPaise = 0;
+      getAllocInputs().forEach(function (inp) {
+        usedPaise += toPaise(inp.value);
+      });
+      var remPaise = Math.max(0, effPaise - usedPaise);
+      onAcctPreview.textContent =
+        "Settling: \u20B9" + (effPaise / 100).toFixed(2) +
+        " \u00B7 Allocated: \u20B9" + (usedPaise / 100).toFixed(2) +
+        " \u00B7 On Account remainder: \u20B9" + (remPaise / 100).toFixed(2);
+      updateRowHighlights();
+    }
+
+    function recalcOldestFirst() {
+      if (currentSplitMode() !== "auto" || !amtInput) {
+        updateOnAccountSummary();
+        return;
+      }
+      var rem = effectiveSettledPaise();
+      getAllocInputs().forEach(function (inp) {
+        var maxP = parseInt(inp.getAttribute("data-max-minor") || "0", 10);
+        var take = Math.max(0, Math.min(maxP, rem));
+        inp.value = take > 0 ? (take / 100).toFixed(2) : "";
+        rem -= take;
+      });
+      updateOnAccountSummary();
+    }
+
+    function pickSingleRow(targetKind, billId) {
+      var manRadio = payForm.querySelector('input[name="split_mode"][value="manual"]');
+      if (manRadio) manRadio.checked = true;
+      var chosenMinor = 0;
+      getAllocInputs().forEach(function (inp) {
+        var isTarget =
+          (targetKind === "opening" && inp.name === "opening_alloc_rupees") ||
+          (targetKind === "bill" && inp.getAttribute("data-bill-id") === billId);
+        if (isTarget) {
+          chosenMinor = parseInt(inp.getAttribute("data-max-minor") || "0", 10);
+          inp.value = chosenMinor > 0 ? (chosenMinor / 100).toFixed(2) : "";
+        } else {
+          inp.value = "";
+        }
+      });
+      if (amtInput && chosenMinor > 0) {
+        var adjP = adjInput ? toPaise(adjInput.value) : 0;
+        var payP = Math.max(100, chosenMinor + adjP);
+        amtInput.value = (payP / 100).toFixed(2);
+      }
+      updateOnAccountSummary();
+    }
+
+    function bindAllocTableEvents() {
+      getAllocInputs().forEach(function (inp) {
+        inp.addEventListener("input", function () {
+          var manRadio = payForm.querySelector('input[name="split_mode"][value="manual"]');
+          if (manRadio) manRadio.checked = true;
+          updateOnAccountSummary();
+        });
+      });
+      payForm.querySelectorAll(".pay-row-pick-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          pickSingleRow(
+            btn.getAttribute("data-pick-target") || "bill",
+            btn.getAttribute("data-pick-bill-id") || ""
+          );
+        });
+      });
+    }
+
+    function rebuildOpenItemsTable(data) {
+      if (!allocTbody) return;
+      while (allocTbody.firstChild) allocTbody.removeChild(allocTbody.firstChild);
+
+      var openPend = (data.summary && data.summary.opening_pending_minor) || 0;
+      var bills = data.open_bills || [];
+      var latestId = data.latest_bill_id || "";
+      payForm.setAttribute("data-latest-bill-id", latestId);
+      if (pickLatestBtn) pickLatestBtn.hidden = !latestId;
+
+      if (openPend > 0) {
+        var trO = document.createElement("tr");
+        var td1 = document.createElement("td");
+        var stO = document.createElement("strong");
+        stO.textContent = "Opening Balance (Oldest)";
+        td1.appendChild(stO);
+        var td2 = document.createElement("td");
+        td2.textContent = (data.supplier && data.supplier.opening_balance_date) || "-";
+        var td3 = document.createElement("td");
+        td3.className = "num";
+        td3.textContent = "\u20B9" + (openPend / 100).toFixed(2);
+        var td4 = document.createElement("td");
+        td4.className = "num";
+        var inpO = document.createElement("input");
+        inpO.type = "text";
+        inpO.inputMode = "decimal";
+        inpO.name = "opening_alloc_rupees";
+        inpO.className = "pay-alloc-input alloc-amt-input";
+        inpO.setAttribute("data-max-minor", String(openPend));
+        inpO.placeholder = "0.00";
+        td4.appendChild(inpO);
+        var td5 = document.createElement("td");
+        var btnO = document.createElement("button");
+        btnO.type = "button";
+        btnO.className = "btn btn-secondary btn-sm pay-row-pick-btn";
+        btnO.setAttribute("data-pick-target", "opening");
+        btnO.setAttribute("data-pick-minor", String(openPend));
+        btnO.textContent = "Pay Full";
+        td5.appendChild(btnO);
+        trO.appendChild(td1);
+        trO.appendChild(td2);
+        trO.appendChild(td3);
+        trO.appendChild(td4);
+        trO.appendChild(td5);
+        allocTbody.appendChild(trO);
+      }
+
+      bills.forEach(function (b) {
+        var tr = document.createElement("tr");
+        var td1 = document.createElement("td");
+        var st = document.createElement("strong");
+        st.textContent = b.bill_no + " ";
+        td1.appendChild(st);
+        if (b.id === latestId) {
+          var badge = document.createElement("span");
+          badge.className = "badge badge-info";
+          badge.textContent = "Latest";
+          td1.appendChild(badge);
+        }
+        var td2 = document.createElement("td");
+        td2.textContent = b.bill_date + (b.due_date ? " (due " + b.due_date + ")" : "");
+        var td3 = document.createElement("td");
+        td3.className = "num";
+        td3.textContent = "\u20B9" + (b.pending_minor / 100).toFixed(2);
+        var td4 = document.createElement("td");
+        td4.className = "num";
+        var inp = document.createElement("input");
+        inp.type = "text";
+        inp.inputMode = "decimal";
+        inp.name = "bill_alloc_" + b.id;
+        inp.className = "pay-alloc-input alloc-amt-input";
+        inp.setAttribute("data-bill-id", b.id);
+        inp.setAttribute("data-max-minor", String(b.pending_minor));
+        inp.placeholder = "0.00";
+        td4.appendChild(inp);
+        var td5 = document.createElement("td");
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-secondary btn-sm pay-row-pick-btn";
+        btn.setAttribute("data-pick-target", "bill");
+        btn.setAttribute("data-pick-bill-id", b.id);
+        btn.setAttribute("data-pick-minor", String(b.pending_minor));
+        btn.textContent = "Pay This";
+        td5.appendChild(btn);
+        tr.appendChild(td1);
+        tr.appendChild(td2);
+        tr.appendChild(td3);
+        tr.appendChild(td4);
+        tr.appendChild(td5);
+        allocTbody.appendChild(tr);
+      });
+
+      var hasRows = openPend > 0 || bills.length > 0;
+      if (allocWrap) allocWrap.hidden = !hasRows;
+      if (noBillsMsg) {
+        noBillsMsg.textContent = "All confirmed bills for this supplier are paid. Any new payment stays On Account.";
+        noBillsMsg.hidden = hasRows;
+      }
+      bindAllocTableEvents();
+      recalcOldestFirst();
+    }
+
+    function applySelectedSupplier(supId, supName) {
+      if (supSelect) supSelect.value = supId || "";
+      if (supSearch) supSearch.value = supName || "";
+      if (supClear) supClear.hidden = !supId;
+      var proofFb = document.getElementById("proof-fallback-supplier-id");
+      if (proofFb) proofFb.value = supId || "";
+      var heading = document.getElementById("pay-page-heading");
+      if (heading) heading.textContent = supName ? ("Record Payment: " + supName) : "Make Payment";
+      var aliasSup = document.getElementById("pay-alias-supplier-name");
+      if (aliasSup) aliasSup.textContent = supName || "selected supplier";
+      var backLink = document.getElementById("pay-back-link");
+      if (backLink) backLink.href = supId ? ("/suppliers?supplier_id=" + encodeURIComponent(supId)) : "/suppliers";
+      if (!supId) {
+        if (allocWrap) allocWrap.hidden = true;
+        if (noBillsMsg) {
+          noBillsMsg.textContent = "Select a supplier above to view open unpaid bills.";
+          noBillsMsg.hidden = false;
+        }
+        if (pickLatestBtn) pickLatestBtn.hidden = true;
+        var balLine = document.getElementById("pay-supplier-balance-line");
+        if (balLine) balLine.textContent = "Pick a supplier below or upload a GPay / Cheque pic to auto-fill.";
+        updateOnAccountSummary();
+        return;
+      }
+      fetch("/api/suppliers/" + encodeURIComponent(supId) + "/open-items", { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data || !data.summary) return;
+          var balLine = document.getElementById("pay-supplier-balance-line");
+          if (balLine) {
+            var txt = "Net Pending: \u20B9" + (data.summary.pending_minor / 100).toFixed(2);
+            if (data.summary.on_account_minor > 0) {
+              txt += " \u00B7 On Account Credit: \u20B9" + (data.summary.on_account_minor / 100).toFixed(2);
+            }
+            balLine.textContent = txt;
+          }
+          rebuildOpenItemsTable(data);
+        })
+        .catch(function () {});
+    }
+
+    if (supWrap && supSearch && supSelect && supMenu) {
+      supWrap.classList.add("is-enhanced");
+      supSelect.required = false;
+      var supOptions = Array.prototype.slice.call(supMenu.querySelectorAll(".combobox-option"));
+      var hiIdx = -1;
+
+      function visibleOptions() {
+        return supOptions.filter(function (o) { return !o.hidden; });
+      }
+
+      function setHighlight(idx) {
+        var vis = visibleOptions();
+        supOptions.forEach(function (o) { o.classList.remove("is-highlighted"); });
+        if (idx >= 0 && idx < vis.length) {
+          hiIdx = idx;
+          vis[idx].classList.add("is-highlighted");
+        } else {
+          hiIdx = -1;
+        }
+      }
+
+      function filterSupplierOptions(queryStr) {
+        var q = (queryStr || "").trim().toLowerCase();
+        var shown = 0;
+        supOptions.forEach(function (opt) {
+          var hay = opt.getAttribute("data-search") || "";
+          var ok = !q || hay.indexOf(q) !== -1;
+          opt.hidden = !ok;
+          if (ok) shown += 1;
+        });
+        if (supEmpty) supEmpty.hidden = shown > 0;
+        setHighlight(shown > 0 ? 0 : -1);
+      }
+
+      supSearch.addEventListener("focus", function () {
+        var q = supSelect.value ? "" : supSearch.value;
+        filterSupplierOptions(q);
+        supMenu.hidden = false;
+      });
+
+      supSearch.addEventListener("input", function () {
+        if (supSelect.value) {
+          supSelect.value = "";
+          if (supClear) supClear.hidden = true;
+        }
+        filterSupplierOptions(supSearch.value);
+        supMenu.hidden = false;
+      });
+
+      supSearch.addEventListener("keydown", function (evt) {
+        var vis = visibleOptions();
+        if (evt.key === "ArrowDown") {
+          evt.preventDefault();
+          supMenu.hidden = false;
+          setHighlight(Math.min(vis.length - 1, hiIdx + 1));
+        } else if (evt.key === "ArrowUp") {
+          evt.preventDefault();
+          setHighlight(Math.max(0, hiIdx - 1));
+        } else if (evt.key === "Enter" && !supMenu.hidden && hiIdx >= 0 && hiIdx < vis.length) {
+          evt.preventDefault();
+          var pick = vis[hiIdx];
+          supMenu.hidden = true;
+          applySelectedSupplier(pick.getAttribute("data-supplier-id"), pick.getAttribute("data-name"));
+        } else if (evt.key === "Escape") {
+          supMenu.hidden = true;
+        }
+      });
+
+      supOptions.forEach(function (opt) {
+        opt.addEventListener("click", function () {
+          supMenu.hidden = true;
+          applySelectedSupplier(opt.getAttribute("data-supplier-id"), opt.getAttribute("data-name"));
+        });
+      });
+
+      if (supClear) {
+        supClear.addEventListener("click", function () {
+          applySelectedSupplier("", "");
+          filterSupplierOptions("");
+          supMenu.hidden = false;
+          supSearch.focus();
+        });
+      }
+
+      document.addEventListener("click", function (evt) {
+        if (!supWrap.contains(evt.target)) {
+          supMenu.hidden = true;
+        }
+      });
+
+      payForm.addEventListener("submit", function (evt) {
+        if (!supSelect.value) {
+          evt.preventDefault();
+          filterSupplierOptions(supSearch.value);
+          supMenu.hidden = false;
+          supSearch.focus();
+        }
+      });
+    }
+
+    if (pickLatestBtn) {
+      pickLatestBtn.addEventListener("click", function () {
+        var latestId = payForm.getAttribute("data-latest-bill-id") || "";
+        if (latestId) pickSingleRow("bill", latestId);
+      });
+    }
+
+    if (amtInput) amtInput.addEventListener("input", recalcOldestFirst);
+    if (adjInput) adjInput.addEventListener("input", recalcOldestFirst);
+    if (modeSelect) modeSelect.addEventListener("change", syncBankVisibility);
+    splitRadios.forEach(function (rad) {
+      rad.addEventListener("change", recalcOldestFirst);
+    });
+    bindAllocTableEvents();
+    syncBankVisibility();
+    recalcOldestFirst();
+  }
+
+  var sidebarSearch = document.getElementById("supplier-sidebar-search");
+  if (sidebarSearch) {
+    var supRows = document.querySelectorAll(".supplier-list-item[data-supplier-search]");
+    sidebarSearch.addEventListener("input", function () {
+      var q = (sidebarSearch.value || "").trim().toLowerCase();
+      supRows.forEach(function (row) {
+        var hay = row.getAttribute("data-supplier-search") || "";
+        row.hidden = Boolean(q) && hay.indexOf(q) === -1;
+      });
+    });
+  }
+
+  var printStmtBtn = document.getElementById("print-statement-btn");
+  if (printStmtBtn) {
+    printStmtBtn.addEventListener("click", function () {
+      window.print();
+    });
+  }
+})();

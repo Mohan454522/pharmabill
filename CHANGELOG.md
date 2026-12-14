@@ -1,0 +1,129 @@
+# Changelog
+
+All notable changes to PharmaBill are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0-beta.5] - 2026-12-09
+
+### Added
+- **Batch Search** (top menu): type a batch number or medicine name to see the medicine, MRP, rate, expiry, supplier and bill, and open the bill in one tap. Dashes, slashes and spaces in batch numbers do not matter.
+- **Medicine lines read by column:** OCR now reads name, batch, expiry, MRP, rate and qty from each bill line (two-line headers and upside-down photos included). Staff can correct or add lines on the review screen; corrected lines are never overwritten by a later OCR run. Bills already stored are re-read once at start-up.
+- **Void a payment** with a reason on the supplier page: its bills become pending again and the linked bank entry is reversed.
+
+### Fixed
+- Home "Confirmed today" opened a register filtered by invoice date, so bills seemed missing; the register can now filter by confirm date ("Date means").
+- Home total paid and pending now match the supplier pages exactly.
+- Bill numbers such as INV/12, INV-12 and INV 12 are now caught as duplicates.
+- Reopening a confirmed bill as a draft now keeps a revision.
+- Amounts with commas or the rupee sign are read correctly everywhere; one shared money helper replaces six copies.
+- Two payments saved at the same moment on one bill can no longer over-pay it.
+
+## [0.1.0-beta.4] - 2026-12-04
+
+### Added
+- **Slice 2B ("Bank Passbook, Proof OCR, Aliases, Adjustments & Register PDF"):**
+  - **Shop Bank Accounts & Passbook (`app/ledger/bank_service.py`, `app/web/routes_bank.py`, `bank.html`, `migrations/20261204_0005`):** Added `BankAccount` (`Bank of Baroda Current A/c 20390200000408` 1-click setup + multi-bank support), `BankTransaction` (`deposit`, `withdrawal`, `+/- adjustment`, linked `supplier_payment`), Deposit Slip upload & OCR pre-fill, live Start Page Bank Balance card, and printable Passbook with `Today` / `This Week` / `This Month` presets.
+  - **Payment Proof OCR & Tally-Style Payee Aliases (`app/ocr/bank_ocr.py`, `app/ledger/supplier_service.py`, `payment_form.html`):** Attach GPay screenshots or Cheque photos (`Document`) when recording Payments; offline OCR pre-fills amount, date, UTR/cheque reference, bank hint, and payee name, and saves personal/owner payee aliases (`aliases_json`) onto Suppliers for automatic 1-click matching next time.
+  - **Record Payment `+/-` Adjustments & D23 On-Account Credit Apply (`app/ledger/ledger_service.py`, `suppliers.html`):** Added `Payment.adjustment_minor` (e.g. `-266` cash discount or `+200` extra charge) settling bills while deducting exact cash/bank outflow, plus `AdvanceAllocation` & **Apply Credit to Open Bills** (`D23` fix) so negative opening balances and On-Account credits apply cleanly without new cash.
+  - **Unified Make Payment Workspace, Bill/Supplier Prefill & UI Polish (`app/web/routes_suppliers.py`, `payment_form.html`, `base.html`, `start.html`, `app.js`, `app.css`):** Consolidated payment recording into `/payments/new` (main nav **Make Payment** tab) with live type-to-search Supplier Picker (`/api/suppliers/{id}/open-items`), automatic Supplier + Bill pre-selection when launched from a bill, flexible Oldest/Latest/Pick-Any-Bill selection when launched from a supplier, integrated GPay/Cheque proof reader, balanced 8-card Home KPI layout, searchable supplier sidebar, and polished form/file/table controls.
+  - **Unified Reports & Exports Hub (`app/ledger/reports_service.py`, `app/web/routes_reports.py`, `reports.html`, `start.html`):** Added central `/reports` workspace (linked on Home and Top Nav) covering **Period Summary**, **Payments Made**, **Dues Left & Overdue Aging** (0–15d / 16–30d / 31–60d / 60+d), **Purchase Bills & CA GST Input Register**, **Credit Notes & Expiry Returns**, and **Bank Passbook**, with 8 quick period presets (`Today`, `Yesterday`, `This Week`, `Last Week`, `This Month`, `Last Month`, `FY`, `All`), grouping/sorting filters, A4 PDF (`/reports/export.pdf`), and Excel-ready UTF-8-BOM CSV (`/reports/export.csv`).
+  - **Filtered Bill Register PDF Export, Sorting & Default Today Dates (`app/ledger/pdf_export.py`, `app/web/routes_bills.py`, `bill_register.html`):** Added multi-supplier filtered & sorted A4 PDF export (`/bills/pdf`), 6 sort orders, `Today` / `This Week` / `This Month` quick filter presets, Today's date defaulted across payment/credit/opening/bank/manual-bill forms, and unified single sans-serif font (`--font-sans` in CSS and Segoe UI / Arial in PDFs).
+
+## [0.1.0-beta.3] - 2026-12-04
+
+### Added
+- **Slice 2 ("Ledger and front page" — Suppliers, Payments, Credit Notes, Statements & Register Filters):**
+  - **Supplier Ledger & Opening Balances (`app/ledger/models.py`, `app/ledger/supplier_service.py`, `migrations/20261204_0004`, `FR-LED-01`–`05`, `D23`):** Added `Payment`, `PaymentAllocation`, `CreditNote`, and `CreditNoteAllocation` tables; extended Suppliers with email, address, drug licence number, signed `opening_balance_minor` (negative opening balances treated as On-Account credit), opening date, and notes.
+  - **Payments, Oldest-First Splits & Credit Notes (`app/ledger/ledger_service.py`, `app/web/routes_suppliers.py`):** Record lump-sum or per-bill payments with live oldest-first split waterfall preview (opening balance oldest, excess saved On Account), change allocations afterwards (`/payments/{id}/edit`), record header-level Credit Notes & Expiry Returns (`kind`), compute per-bill status (`draft`, `unpaid`, `part_paid`, `paid`, `overdue`, `void`), and auto-rebalance excess/voided allocations to `on_account` in the same transaction (`D22`).
+  - **Printable & PDF Supplier Statements (`FR-LED-06`):** Added `/suppliers/{id}/statement` (date-range filter + browser print CSS) and `/suppliers/{id}/statement.pdf` generating offline A4 multi-page PDF statements via Pillow.
+  - **Start Page Totals & Full Bill Register (`app/ledger/bill_service.py`, `start.html`, `bill_register.html`, `FR-VIEW-02/03/08/09`):** Added **Total paid** and **Total pending** cards to Start Page; upgraded Bill Register with supplier, date range, month, min/max amount, paper file, and computed payment-status filters, live **Totals Bar**, and **Group By Date / Supplier / Month** purchase count/total summaries.
+
+## [0.1.0-beta.2] - 2026-12-04
+
+### Added
+- **Slice 1C ("Smart batch" — multi-bill auto-grouping & Group Review):**
+  - **Smart batch capture & chronological ordering (`FR-CAP-10`, `FR-CAP-15`, `D27`):** Added 3rd upload option **Smart batch (suggest bills — default for 2+ files)** in `bill_new.html` + `app.js`, sending `File.lastModified` timestamps cleanly (`last_modified_json` in both live upload and IndexedDB retry queue) and sorting chronologically before selection order.
+  - **Page classifier & `S1`–`S15` grouping engine (`app/ocr/pages.py`, `FR-OCR-13`, `FR-CAP-12`–`21`, `D26`):** Classifies every OCR'd page (`PageFeatures` persisted in `OcrJob.result_json`), detects duplicates & printed copies (`S8`/`S9`), non-bills & credit notes (`S11`/`S12`), annexures (`S14`), and multi-page continuations (`S2`–`S7`), always leaving ambiguous/low-confidence items unchecked as `Not sure`.
+  - **Group Review UI & `<= 3`-tap controls (`app/capture/batch_service.py`, `app/web/routes_batches.py`, `batch_review.html`):** Shows live reading progress before opening Group Review; nothing creates `Bill` drafts until staff press **Create bills**. Supports Merge, Split here, Move page, Reorder (`<` / `>`), Rotate `90°` (`rotate_document`), New bill, Delete, click-to-zoom preview, Duplicate review, Non-bill attachment, and lossless single-page PDF splitting (`FR-CAP-19` via `pypdfium2` keeping originals intact).
+  - **Subtotal-vs-total guard & multi-page parsing (`FR-OCR-11`, `FR-OCR-14`, `FR-OCR-15`):** Excludes `Page Total`, `Carried Forward`, `C/F`, `B/F`, and `Sub Total` from grand totals and picks the first header page + final non-annexure summary page when aggregating multi-page bills.
+  - **Grouping accuracy telemetry & benchmarks (`GroupingLog`, `/batches/report`, `docs/scenarios.md`, `tests/golden/scenarios/`):** Records `suggested_json` vs `final_json` edits per confirmed batch and adds full `S1`–`S15` benchmark and real 2-page `sample/` integration coverage.
+
+## [0.1.0-beta.1] - 2026-12-03
+
+### Added (24-Image Sample Benchmark, Universal OCR Fixes & Correction Learner — 2026-12-03)
+- **Full 24-photo `sample/` coverage & general OCR upgrades (`app/ocr/parser.py`, `app/ocr/eval.py`, `app/ocr/rules/`):** Expanded `sample/expected.csv` to all `24` real photos (`22` bills including `2` two-page bills), aligned `eval.py` with `prefill.py` (`file`, `supplier_gstin`, `tax_total`, `bill_group`), fixed `GSTIN` 15-char repair & 14-char check-digit completion, excluded logged-in shop/buyer blocks (`worker.py` `buyer_name`), merged `<Series><Digits>` bill numbers, fixed `CGST/IGST` & `GST/IGST` double-counting, summed multi-slab GST summary tables, and added 3 YAML rules (`d_d_associates.yaml`, `palepu_pharma.yaml`, `eswari_pharma.yaml`).
+- **OCR correction report & YAML rule suggester (`app/ocr/learn.py`, `run.bat learn`, `Start-PharmaBill.bat [B]`):** Compares saved `ocr_draft_json` against confirmed bills (`FR-OCR-10`) to report per-field accuracy, surface manual corrections, and generate draft supplier YAML rules (`--write-rules`).
+
+### Added (Rules, Hygiene & Hover Release Notes — 2026-12-03)
+- **Top-corner version hover release card (`app/core/release_notes.py`, `base.html`, `app.css`):** Hovering or focusing the `v0.1.0-beta.1` badge in the top-right header highlights the badge and reveals main changes parsed centrally from `CHANGELOG.md` (no modal popup or duplicated UI copy).
+- **Engineering & AI handoff standards (`rules.md`, `AGENTS.md`, `README.md`):** Documented mandatory `TIMELINE.md`/`CHANGELOG.md` updates, zero-dead-code rules, modular boundaries, central CSS/i18n/config control, modern Python/SQLAlchemy 2.x conventions, and AI-readable module maps.
+- **Dead-code & orphan-asset cleanup:** Removed unused `app/capture/schemas.py` (`UploadedPageMeta`), unused `StaffOut` & `SupplierCreate` (`app/ledger/schemas.py`), unused `UnsupportedFileError` re-export (`app/capture/service.py`), and 8 unused keys from `locales/en.json`.
+
+### Changed (Workspace Relocation — 2026-12-03 21:58 IST)
+- **Moved project root to Desktop:** Relocated from `C:\Users\mohan\Desktop\project\random\pharmabill\` to **`C:\Users\mohan\Desktop\pharmabill\`**, refreshed `.venv` editable install and script paths, and added relocation notes in `TIMELINE.md` and `README.md`.
+
+### Added
+- **Slice 1B ("Make it safe"):**
+  - **Optimistic-lock version protection & immutable revisions (`FR-REV-06` / `D10`):** `expected_version` enforcement (`VersionConflictError` naming who updated first and when) across Draft Save, Confirm, Confirmed Edit, and Void; read-only Confirmed bill view with **Edit Bill** (`GET /bills/{id}?edit=1`, `POST /bills/{id}/edit`) capturing pre-change `BillRevision` snapshots and `AuditLog` entries, plus collapsible **Revision History**.
+  - **Two-step Void (`FR-REV-05` / `D20`):** `void_bill` (`POST /bills/{id}/void`) requiring confirmation checkbox + reason, recording a `BillRevision` snapshot + `bill.void` audit entry, never hard-deleting, releasing business keys for replacement bills, and adding `Void` status filter in Bill Register.
+  - **Duplicate Confirm Override & Retry-Safe Confirm (`FR-CAP-04` / `PRD 4.2`):** `confirm_bill` recovers cleanly on concurrent `request_id` retries, blocks matching `(supplier_id, bill_no_normalised, bill_date)` (`409` preserving typed values), and offers **Confirm as Different Bill** override (`is_duplicate_override=True` + mandatory audited reason).
+  - **Server-side Page Rotate & Page Reorder (`FR-CAP-02` / `FR-CAP-03`):** `rotate_bill_document` (`POST /bills/{id}/pages/{doc_id}/rotate`) keeps original bytes & SHA-256 unchanged while storing rotated previews (`previews/`) and full-resolution derived PNGs (`derived/` via `FileStorage.save_derived`), and OCR (`engine.py` + `worker.py`) honors saved `Document.rotation_deg`. `reorder_bill_documents` and `move_bill_document` (`POST /bills/{id}/pages/{doc_id}/move`) allow moving pages cleanly.
+  - **Browser Upload Retry Queue (`FR-CAP-09`):** `IndexedDB` queue (`pharmabill_upload_queue` in `app.js`) preserves un-uploaded camera/file uploads if Wi-Fi drops, auto-retries on reconnect, and works with `x-pharmabill-ajax` JSON upload responses on `/bills/new` and `/bills/{id}/pages`.
+  - **Viewer Pinch-Zoom & PC Shortcuts (`FR-REV-02` / `FR-REV-07`):** two-finger pinch-zoom + double-tap zoom in `#viewer-canvas`, `Ctrl+Enter` confirm/save shortcut, and `Alt+R` image rotate shortcut.
+  - **Supplier YAML Rule Loader (`FR-OCR-07`):** dynamic `load_rules(Settings.rules_dir)` per OCR job in `worker.py`, literal special-char label escaping + `+25.0` supplier rule score boost in `parser.py`, plus `exclude_total_labels`, `min_total_y`, and `supplier_name_override` YAML fields.
+  - **Start-Page Monthly Totals (`FR-VIEW-07` / `D29`):** `Confirmed this month` and `Billed this month` (`₹`) cards on Start page (`start.html`, `DashboardSummary`).
+  - **One-Place Start / Stop / Control Menu:** Added `app/core/ctl.py` (`start`, `stop`, `restart`, `status` with `data/pharmabill.pid` + `data/pharmabill.log`), double-clickable `Start-PharmaBill.bat` interactive menu, unified `run.bat` & `run.ps1` commands, and desktop **PC Start / Stop Menu & Commands** reference card on Start page (`start.html`, `locales/en.json`).
+- Inline **Edit selected supplier** (`update_supplier` in `app/ledger/supplier_service.py`, `POST /bills/{bill_id}/suppliers/inline-edit` in `app/web/routes_bills.py`, `bill_review.html`, `app.js`, `app.css`, `locales/en.json`) to fix supplier name, GSTIN, phone, and credit days directly from the Review screen with optimistic `version` bump and `supplier.update` audit log, completing Slice 1A (`PRD FR-REV-08`).
+
+### Changed
+- Replaced `pymupdf==1.27.2.3` with `pypdfium2==5.15.2` across `pyproject.toml`, `app/capture/image_ops.py` (`render_pdf_previews_png`), `app/ocr/engine.py` (`_extract_pdf_word_spans`, `extract_file`), `tests/unit/test_capture.py`, and `tests/golden/generate_golden.py` because Windows Application Control blocked `pymupdf\_mupdf.pyd` (documented in `docs/adr/0003-replace-pymupdf-with-pypdfium2.md`, `docs/setup-windows.md`, `README.md`, `app/capture/README.md`, `app/ocr/README.md`, `app/core/README.md`, `app/ledger/README.md`, `app/web/README.md`, `app/ocr/rules/README.md`, and `tests/golden/README.md`).
+- Consolidated `PRD.md` to **v1.4** (`D1`–`D35`, `FR-CAP-01`–`21`, `FR-OCR-01`–`15`, `FR-LINE-01`, `FR-PRC-01`–`12`, Appendices A–C), merged the 19 `IMG_20261203_*` photos back into git-ignored `sample/` and removed `holdout/` per owner decision (`D28`), and added `app/ocr/prefill.py` (`python -m app.ocr.prefill --folder <dir>`).
+
+## [0.1.0-alpha.4] - 2026-12-02
+
+### Changed
+- Streamlined Add Bill (`app/web/routes_bills.py`, `app/web/templates/bill_new.html`, `locales/en.json`) into a 1-step flow:
+  - Camera snaps and single-file uploads now queue OCR immediately and open Review (`/bills/{id}`) directly, skipping the extra `Bill Pages Ready` staging screen.
+  - Multi-file uploads offer a choice between **Each file is a separate bill** (default: creates separate drafts, queues OCR for all of them, and opens `/drafts?queued=N`) and **Combine files into one multi-page bill** (`upload_mode=single_bill`).
+  - `+ Add Page` inside Review now automatically queues OCR for the added pages.
+  - Enhanced `/drafts` (`drafts.html`, `app.js`) to update badge state/color, supplier name, bill number, and total live every 1.2s while batch OCR jobs finish.
+  - Added `is_mobile_request()` in `app/web/deps.py` so desktop browsers hide the phone-only `capture="environment"` button (which opens Windows folders) and auto-submit directly on `Choose Photo / PDF & Start OCR`.
+  - Added live business-key duplicate warning (`biz_dup_url`, `biz_dup_message` -> `#biz-dup-banner`) to `/bills/{bill_id}/ocr-data`, `bill_review.html`, and `app.js` so duplicate bills from different photo files warn immediately when OCR completes.
+  - Displayed **App Version** (`0.1.0-alpha.4` in `app/core/config.py`) and **Server Started** local timestamp (`app/main.py` + `routes_home.py` + `start.html`) on the Start page, updated `PRD.md` (`D19`, `5.1`, `6.1`, `6.2`, `FR-CAP-01`, `FR-CAP-02`) for the 1-step capture flow, and added the mandatory server-restart step to `docs/setup-windows.md`.
+
+## [0.1.0-alpha.3] - 2026-12-02
+
+### Fixed
+- Added `[hidden] { display: none !important; }` in `app/web/static/css/app.css` so `.ocr-apply-box` (`display: flex`) stays hidden while OCR runs and only appears when OCR conflicts with user-edited fields.
+- Expanded `/bills/{bill_id}/ocr-data` (`app/web/routes_bills.py`) and Review polling (`app/web/static/js/app.js` + `bill_review.html`) to update all untouched sections live on OCR completion (~1.2s polling): header fields, low-confidence highlights, total-mismatch warnings, `More header details` (`OCR GSTIN` + open state), `Expand line items (N)` cards, and `Raw OCR Text`.
+- Added mtime-based static asset versioning (`?v={{ static_version }}` in `app/web/deps.py` + `base.html`) so browsers immediately pick up CSS/JS updates.
+- Added background `warmup_ocr_engine()` on OCR worker startup (`app/ocr/engine.py`, `app/ocr/worker.py`) to eliminate the ~1.2s cold ONNX model load from the first bill.
+
+## [0.1.0-alpha.2] - 2026-12-02
+
+### Added
+- Migration `20261202_0002`: `bills.ocr_draft_json` column (`FR-OCR-10`) to preserve original OCR extraction values alongside confirmed bill values for real-use accuracy measurement.
+- Persistent single-thread FIFO background OCR worker (`app/ocr/worker.py`) with startup re-queue of interrupted jobs and multi-page aggregation.
+- Slice 1A web flows (`app/web/routes_bills.py`, templates, `app.js`, `app.css`):
+  - Add Bill screen (phone camera capture, JPG/PNG/WEBP/PDF upload, manual entry).
+  - Multi-page staging screen (page previews, add/delete page with re-numbering, SHA-256 duplicate warnings, Save & Read Bill).
+  - Drafts list with live 3s OCR status polling.
+  - Review & Confirm screen (desktop side-by-side / mobile 360px stacked layout, zoom/rotate image viewer, 4 required fields first, inline Add Supplier, More header details, Expand line items cards with `MM/YY` expiry, low-confidence highlights, total-mismatch badge, non-destructive 3s OCR polling, Re-run OCR, Apply Extracted Fields, retry-safe Confirm).
+  - Reopen as Draft button (`FR-REV-12`) on confirmed bills with audit trail.
+  - Simple Bill Register with search (bill no, supplier, GSTIN, paper file no), status filter, and preview links.
+- Updated `PRD.md` (`Section 3 wins` rule, `FR-REV-12 [1A]`, `FR-OCR-10 [1B]`, `FR-LED-* [2]`, `FR-EXP-* [3]`) and `docs/adr/0001-tech-stack-and-dependencies.md` (Python 3.14.4 deviation + Windows Application Control pins).
+- One-page shop PC setup checklist in `docs/setup-windows.md`, optional port argument in `run.bat run [port]`, and `disable_existing_loggers=False` in `migrations/env.py` so Uvicorn startup & LAN logs remain visible.
+
+## [0.1.0-alpha.1] - 2026-12-01
+
+### Added
+- Initial project skeleton (`pyproject.toml`, `Makefile`, `run.ps1`, `run.bat`, `.gitignore`, `.env.example`, `AGENTS.md`, `README.md`, `TIMELINE.md`).
+- Architectural Decision Records in `docs/adr/` documenting stack, dependency choices, and Windows wheel compatibility pins (`opencv-python-headless==4.11.0.86`, `pymupdf==1.27.2.3`).
+- Phase 0 core infrastructure (`app/core/`): configuration, SQLite WAL engine, ULIDs, `locales/en.json` i18n loader, SHA-256 file storage interface, and immutable audit log service.
+- Slice 1A SQLite schema and initial Alembic migration (`20261201_0001`: `staff`, `settings`, `audit_logs`, `suppliers`, `documents`, `ocr_jobs`, `bills`, `bill_revisions`, `bill_lines`).
+- Phase 0 staff bootstrap/picker and mobile-friendly Start page with shop LAN IP and QR code (`/qr.png`, `/health`, `/bootstrap`, `/staff/pick`).
+- Capture validation & storage service (`app/capture/`): magic-byte validation (JPG, PNG, WEBP, PDF; explicit HEIC notice), SHA-256 duplicate check, and PNG preview rendering.
+- OCR pipeline (`app/ocr/`): `OcrEngine` interface, PyMuPDF embedded text + rasterization, OpenCV EXIF + 90°/180°/270° orientation detection + deskew + contrast cleanup, RapidOCR primary (+ optional Tesseract fallback), Indian GST invoice parser with Mod-36 GSTIN verification & YAML rule loader, and offline evaluation CLI (`app/ocr/eval.py`).
+- Synthetic golden dataset (`tests/golden/`: 6 multi-orientation/multi-format bills + `expected.csv`) and automated unit/integration test suite.

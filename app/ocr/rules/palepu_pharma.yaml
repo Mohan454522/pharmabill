@@ -1,0 +1,17 @@
+name: Palepu Pharma Distributors
+gstin: 33AAMCP7950M2ZR
+aliases:
+  - PALEPU PHARMA
+supplier_name_override: PALEPU PHARMA DISTRIBUTORS PRIVATE LIMITED
+bill_no_labels:
+  - "Tax Inv. No."
+date_labels:
+  - "Inv. Date"
+total_labels:
+  - "Grand Total"
+  - "Net Amt"
+taxable_labels:
+  - "Sale Value"
+exclude_total_labels:
+  - "Cash Disc"
+min_total_y: 0.78

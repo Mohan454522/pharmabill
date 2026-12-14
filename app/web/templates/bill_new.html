@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}{{ t("capture.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>{{ t("capture.title") }}</h1>
+  <p class="muted">{{ t("capture.subtitle") }}</p>
+
+  {% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  <div id="upload-retry-banner" class="alert alert-warn retry-banner"
+       data-msg-queued="{{ t('capture.retry_queue_banner', count='{count}') }}"
+       hidden>
+    <span id="upload-retry-text"></span>
+    <div class="retry-banner-actions">
+      <button type="button" class="btn btn-primary btn-sm" id="upload-retry-now">{{ t("capture.retry_queue_btn") }}</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="upload-retry-clear">{{ t("capture.retry_queue_clear") }}</button>
+    </div>
+  </div>
+
+  <div class="capture-options">
+    {% if is_mobile %}
+    <form method="post" action="/bills/new" enctype="multipart/form-data" data-upload-queue="1" class="stack capture-card">
+      <input type="hidden" name="source_channel" value="phone_camera">
+      <input type="hidden" name="upload_mode" value="separate">
+      <label class="field">
+        <span>{{ t("capture.paper_file_label") }}</span>
+        <input type="text" name="paper_file_no" maxlength="64" placeholder="{{ t('capture.paper_file_placeholder') }}">
+      </label>
+      <label class="btn btn-primary btn-block file-trigger">
+        <span>{{ t("capture.camera_label") }}</span>
+        <input type="file" name="files" accept="image/*" capture="environment" data-auto-submit="1" class="sr-file">
+      </label>
+      <p class="muted" style="margin:0; font-size:0.88rem;">{{ t("capture.camera_help") }}</p>
+      <noscript>
+        <button type="submit" class="btn btn-primary">{{ t("capture.upload_button") }}</button>
+      </noscript>
+    </form>
+    {% endif %}
+
+    <form method="post" action="/bills/new" enctype="multipart/form-data" data-upload-queue="1" class="stack capture-card">
+      <input type="hidden" name="source_channel" value="file_upload">
+      <input type="hidden" name="last_modified_json" value="[]">
+      <fieldset class="mode-fieldset" data-smart-mode-picker="1">
+        <legend>{{ t("capture.upload_mode_label") }}</legend>
+        <label class="radio-row">
+          <input type="radio" name="upload_mode" value="smart_batch">
+          <span>{{ t("capture.upload_mode_smart_batch") }}</span>
+        </label>
+        <label class="radio-row">
+          <input type="radio" name="upload_mode" value="separate" checked>
+          <span>{{ t("capture.upload_mode_separate") }}</span>
+        </label>
+        <label class="radio-row">
+          <input type="radio" name="upload_mode" value="single_bill">
+          <span>{{ t("capture.upload_mode_single") }}</span>
+        </label>
+      </fieldset>
+      <label class="field">
+        <span>{{ t("capture.paper_file_label") }}</span>
+        <input type="text" name="paper_file_no" maxlength="64" placeholder="{{ t('capture.paper_file_placeholder') }}">
+      </label>
+      <label class="btn btn-primary btn-block file-trigger">
+        <span>{{ t("capture.upload_trigger") }}</span>
+        <input type="file" name="files" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple data-auto-submit="1" class="sr-file">
+      </label>
+      {% if not is_mobile %}
+      <p class="muted" style="margin:0; font-size:0.88rem;">{{ t("capture.desktop_camera_hint") }}</p>
+      {% endif %}
+      <noscript>
+        <button type="submit" class="btn btn-primary">{{ t("capture.upload_button") }}</button>
+      </noscript>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <h2>{{ t("capture.manual_title") }}</h2>
+  <p class="muted">{{ t("capture.manual_help") }}</p>
+  <form method="post" action="/bills/manual">
+    <button type="submit" class="btn btn-secondary">{{ t("capture.manual_button") }}</button>
+  </form>
+</section>
+{% endblock %}
