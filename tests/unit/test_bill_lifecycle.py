@@ -18,10 +18,10 @@ from app.ledger.bill_service import (
     format_minor_rupees,
     get_dashboard_summary,
     list_bill_revisions,
-    list_bills,
     parse_rupees_to_minor,
     reopen_bill_as_draft,
     save_draft_bill,
+    search_bill_register,
     void_bill,
 )
 from app.ledger.schemas import BillUpdateInput
@@ -142,9 +142,9 @@ def test_confirm_duplicate_reopen_and_register_search(isolated_env) -> None:
         assert reopen_audits[0].reason == "Wrong total typed"
 
         # Register search works by bill no, supplier, and paper_file_no
-        assert len(list_bills(db, query="Nov-05", status_filter="confirmed")) == 1
-        assert len(list_bills(db, query="Amman", status_filter="all")) == 1
-        assert len(list_bills(db, query="", status_filter="all")) == 2  # confirmed + draft bill2
+        assert len(search_bill_register(db, query="Nov-05", status_filter="confirmed")["entries"]) == 1
+        assert len(search_bill_register(db, query="Amman", status_filter="all")["entries"]) == 1
+        assert len(search_bill_register(db, query="", status_filter="all")["entries"]) == 2  # confirmed + draft bill2
 
         # Mismatch calculation
         mismatch, diff = compute_total_mismatch(
@@ -262,8 +262,8 @@ def test_slice_1b_duplicate_override_version_conflict_edit_void_and_month_summar
         void_bill(db, bill_id=b1.id, reason="Entered wrong invoice", expected_version=edited_b1.version, staff_id=anita.id)
         assert b1.status == "void"
         assert len(list_bill_revisions(db, b1.id)) == 2
-        assert len(list_bills(db, status_filter="void")) == 1
-        assert len(list_bills(db, status_filter="all")) == 1
+        assert len(search_bill_register(db, status_filter="void")["entries"]) == 1
+        assert len(search_bill_register(db, status_filter="all")["entries"]) == 1
 
         summary_after = get_dashboard_summary(db)
         assert summary_after.confirmed_month_count == 1

@@ -139,9 +139,9 @@
   {% if not entries %}
   <p class="muted">{{ t("register.empty") }}</p>
   {% else %}
-  <!-- Desktop Table -->
+  <!-- One table for PC and phone: on a phone each row shows as a card (see .cards-on-phone in app.css) -->
   <div class="register-table-wrap table-scroll">
-    <table class="register-table">
+    <table class="register-table cards-on-phone">
       <thead>
         <tr>
           <th>{{ t("register.col_date") }}</th>
@@ -158,17 +158,20 @@
       <tbody>
         {% for item in entries %}
         <tr>
-          <td>{{ item.bill.bill_date or item.bill.created_at[:10] }}</td>
-          <td>{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</td>
-          <td><strong>{{ item.bill.bill_no or t("drafts.untitled") }}</strong></td>
-          <td>{{ item.bill.paper_file_no or "-" }}</td>
-          <td class="num">{% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% else %}-{% endif %}</td>
-          <td class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.settled_minor) }}{% else %}-{% endif %}</td>
-          <td class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.pending_minor) }}{% else %}-{% endif %}</td>
-          <td>
+          <td data-label="{{ t('register.col_date') }}">{{ item.bill.bill_date or item.bill.created_at[:10] }}</td>
+          <td data-label="{{ t('register.col_supplier') }}">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</td>
+          <td data-label="{{ t('register.col_bill_no') }}"><strong>{{ item.bill.bill_no or t("drafts.untitled") }}</strong></td>
+          <td data-label="{{ t('register.col_file_no') }}">{{ item.bill.paper_file_no or "-" }}</td>
+          <td data-label="{{ t('register.col_total') }}" class="num">{% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% else %}-{% endif %}</td>
+          <td data-label="{{ t('register.col_paid') }}" class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.settled_minor) }}{% else %}-{% endif %}</td>
+          <td data-label="{{ t('register.col_pending') }}" class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.pending_minor) }}{% else %}-{% endif %}</td>
+          <td data-label="{{ t('register.col_status') }}">
             <span class="badge {% if item.settlement.computed_status == 'paid' %}badge-ok{% elif item.settlement.computed_status in ('overdue', 'void') %}badge-warn{% elif item.settlement.computed_status == 'part_paid' %}badge-info{% else %}badge-muted{% endif %}">
               {{ item.settlement.computed_status | replace('_', ' ') }}
             </span>
+            {% if item.entered_as %}
+            <a class="badge badge-warn" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>
+            {% endif %}
           </td>
           <td>
             <a href="/bills/{{ item.bill.id }}" class="btn btn-secondary btn-sm">
@@ -180,31 +183,6 @@
         {% endfor %}
       </tbody>
     </table>
-  </div>
-
-  <!-- Mobile Cards -->
-  <div class="register-cards">
-    {% for item in entries %}
-    <a href="/bills/{{ item.bill.id }}" class="register-card">
-      <div class="register-card-top">
-        <strong>{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</strong>
-        <span class="badge {% if item.settlement.computed_status == 'paid' %}badge-ok{% elif item.settlement.computed_status in ('overdue', 'void') %}badge-warn{% elif item.settlement.computed_status == 'part_paid' %}badge-info{% else %}badge-muted{% endif %}">
-          {{ item.settlement.computed_status | replace('_', ' ') }}
-        </span>
-      </div>
-      <div class="register-card-mid">
-        <span>{{ item.bill.bill_no or t("drafts.untitled") }}</span>
-        <strong>{% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% else %}-{% endif %}</strong>
-      </div>
-      <div class="register-card-bot muted">
-        <span>{{ item.bill.bill_date or item.bill.created_at[:10] }}</span>
-        {% if item.bill.status == 'confirmed' %}
-        <span>Pending &#8377;{{ format_minor(item.settlement.pending_minor) }}</span>
-        {% endif %}
-        {% if item.bill.paper_file_no %}<span>File: {{ item.bill.paper_file_no }}</span>{% endif %}
-      </div>
-    </a>
-    {% endfor %}
   </div>
   {% endif %}
 </section>

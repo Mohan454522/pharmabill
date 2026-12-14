@@ -56,12 +56,6 @@ templates.env.globals["format_minor"] = format_minor_rupees
 templates.env.globals["format_expiry"] = format_expiry_mmyy
 
 
-def is_mobile_request(request: Request) -> bool:
-    """Return True for phone/tablet browsers where HTML capture='environment' opens the camera."""
-    ua_lower = request.headers.get("user-agent", "").lower()
-    return any(tok in ua_lower for tok in ("android", "iphone", "ipad", "ipod", "mobile"))
-
-
 def extract_device_label(request: Request) -> str:
     """Derive a short readable device label from client IP and User-Agent."""
     client_host = request.client.host if request.client else "local"
@@ -101,7 +95,6 @@ def build_base_context(
         "current_staff": staff,
         "has_staff": has_any_staff(db),
         "drafts_count": drafts_count,
-        "is_mobile": is_mobile_request(request),
         "app_version": settings.app_version,
         "static_version": get_static_version(settings.app_version),
         "release_notes": get_release_notes(settings.app_version),

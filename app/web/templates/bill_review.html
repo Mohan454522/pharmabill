@@ -46,8 +46,6 @@
     {% if bill.status == 'confirmed' and bill.supplier_id and settlement and settlement.pending_minor > 0 %}
     <a href="/payments/new?supplier_id={{ bill.supplier_id }}&bill_id={{ bill.id }}" class="btn btn-primary">{{ t("review.record_payment_btn") }}</a>
     {% endif %}
-    <a href="/bills" class="btn btn-secondary">{{ t("nav.register") }}</a>
-    <a href="/bills/new" class="btn btn-secondary">+ {{ t("nav.add_bill") }}</a>
   </div>
 </div>
 
@@ -77,6 +75,11 @@
   <div class="alert alert-warn" id="biz-dup-banner">
     {{ t("review.dup_business_warning") }}
     <a href="/bills/{{ biz_dup.id }}">{{ t("capture.view_existing_bill") }}</a>
+  </div>
+  {% elif entered_as %}
+  <div class="alert alert-warn" id="biz-dup-banner">
+    {{ t("review.already_entered_warning") }}
+    <a href="/bills/{{ entered_as.id }}">{{ t("capture.view_existing_bill") }}</a>
   </div>
   {% endif %}
   {% if total_mismatch %}
@@ -411,6 +414,9 @@
         </button>
         <button type="submit" formaction="/bills/{{ bill.id }}/confirm" class="btn btn-primary btn-lg" data-primary-submit="1">
           {{ t("review.confirm_btn") }}
+        </button>
+        <button type="submit" formaction="/bills/{{ bill.id }}/discard" formnovalidate class="btn btn-link" data-confirm="{{ t('drafts.discard_confirm') }}">
+          {{ t("drafts.discard_button") }}
         </button>
       </div>
       {% endif %}

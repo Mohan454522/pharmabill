@@ -12,8 +12,6 @@ class DashboardSummary(BaseModel):
     confirmed_month_total_minor: int = 0
     total_paid_minor: int = 0
     total_pending_minor: int = 0
-    total_bills: int
-    suppliers_count: int
 
 
 class BillUpdateInput(BaseModel):

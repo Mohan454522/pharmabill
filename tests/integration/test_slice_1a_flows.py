@@ -14,6 +14,16 @@ from app.main import create_app
 from app.ocr.worker import process_next_ocr_job
 
 
+def _tiny_png() -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 10, 10)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def _bootstrap_client(client: TestClient) -> None:
     r = client.post(
         "/bootstrap",
@@ -112,7 +122,7 @@ def test_upload_staging_ocr_polling_and_heic_rejection(isolated_env) -> None:
     bad_up = client.post(
         "/bills/new",
         files={"files": ("photo.heic", heic_bytes, "image/heic")},
-        data={"source_channel": "phone_camera"},
+        data={},
     )
     assert bad_up.status_code == 400
     assert "HEIC photos are not supported yet" in bad_up.text
@@ -122,7 +132,7 @@ def test_upload_staging_ocr_polling_and_heic_rejection(isolated_env) -> None:
     r_up = client.post(
         "/bills/new",
         files={"files": ("invoice.pdf", pdf_path.read_bytes(), "application/pdf")},
-        data={"source_channel": "file_upload", "paper_file_no": "P-77", "upload_mode": "separate"},
+        data={"paper_file_no": "P-77"},
         follow_redirects=False,
     )
     assert r_up.status_code == 303
@@ -197,15 +207,15 @@ def test_upload_staging_ocr_polling_and_heic_rejection(isolated_env) -> None:
         assert saved_ocr["bill_no"] == "SIS26-1104"
         assert saved_ocr["total_minor"] == 700000
 
-    # Uploading same PDF onto a second bill triggers hash duplicate warning directly on Review
+    # Uploading the same PDF again makes no new bill: it opens the existing one with a note
     r_dup = client.post(
         "/bills/new",
         files={"files": ("invoice_copy.pdf", pdf_path.read_bytes(), "application/pdf")},
         follow_redirects=False,
     )
     assert r_dup.status_code == 303
-    dup_review = client.get(r_dup.headers["location"])
-    assert "Warning: File matches an image already uploaded" in dup_review.text
+    assert r_dup.headers["location"] == f"/bills/{bill_id}?banner=same_photo"
+    assert "already in the app" in client.get(r_dup.headers["location"]).text
 
 
 def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> None:
@@ -213,17 +223,19 @@ def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> 
     client = TestClient(app)
     _bootstrap_client(client)
 
-    img1 = (Path(__file__).resolve().parent.parent / "golden" / "golden_01_upright.png").read_bytes()
-    img2 = (Path(__file__).resolve().parent.parent / "golden" / "golden_04_rot180_faded.png").read_bytes()
+    golden = Path(__file__).resolve().parent.parent / "golden"
+    img1 = (golden / "golden_01_upright.png").read_bytes()
+    img2 = (golden / "golden_04_rot180_faded.png").read_bytes()
+    img3 = (golden / "golden_02_rot90cw.png").read_bytes()
+    img4 = (golden / "golden_03_rot270cw.png").read_bytes()
 
-    # Uploading 2 files with upload_mode=separate creates 2 separate draft bills and redirects to /drafts
+    # Uploading 2 files makes 2 separate draft bills and redirects to /drafts
     r_sep = client.post(
         "/bills/new",
         files=[
             ("files", ("bill1.png", img1, "image/png")),
             ("files", ("bill2.png", img2, "image/png")),
         ],
-        data={"source_channel": "file_upload", "upload_mode": "separate"},
         follow_redirects=False,
     )
     assert r_sep.status_code == 303
@@ -235,14 +247,14 @@ def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> 
     assert len(poll_items) == 2
     assert all(item["running"] is True for item in poll_items)
 
-    # Uploading 2 files with upload_mode=single_bill combines into 1 multi-page draft bill directly in Review
+    # With "one bill" ticked, 2 files become 1 multi-page draft bill directly in Review
     r_one = client.post(
         "/bills/new",
         files=[
-            ("files", ("p1.png", img1, "image/png")),
-            ("files", ("p2.png", img2, "image/png")),
+            ("files", ("p1.png", img3, "image/png")),
+            ("files", ("p2.png", img4, "image/png")),
         ],
-        data={"source_channel": "file_upload", "upload_mode": "single_bill"},
+        data={"one_bill": "1"},
         follow_redirects=False,
     )
     assert r_one.status_code == 303
@@ -258,7 +270,7 @@ def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> 
     r_add_page = client.post(
         f"/bills/{one_bill_id}/pages",
         files=[("files", ("p3.png", img1, "image/png"))],
-        data={"source_channel": "file_upload", "next_view": "review"},
+        data={},
         follow_redirects=False,
     )
     assert r_add_page.status_code == 303
@@ -266,36 +278,28 @@ def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> 
     assert st_after_add["total_pages"] == 3
     assert st_after_add["queued_pages"] == 3
 
-    # Optional explicit stage mode still supports Bill Pages Ready screen
-    r_stage = client.post(
+    # Uploading a photo that is already in the app again is skipped and reported on Drafts
+    r_again = client.post(
         "/bills/new",
-        files={"files": ("staged.png", img1, "image/png")},
-        data={"source_channel": "file_upload", "action_mode": "stage"},
+        files=[("files", ("again.png", img1, "image/png")), ("files", ("new.png", _tiny_png(), "image/png"))],
         follow_redirects=False,
     )
-    assert r_stage.status_code == 303
-    assert r_stage.headers["location"].endswith("/capture")
-    assert "Bill Pages Ready (1)" in client.get(r_stage.headers["location"]).text
+    assert r_again.headers["location"] == "/drafts?queued=1&skipped=1"
+    assert "1 photo(s) skipped" in client.get(r_again.headers["location"]).text
 
 
-def test_desktop_vs_mobile_add_bill_and_live_biz_dup_warning(isolated_env) -> None:
+def test_one_add_bill_form_for_phone_and_pc_and_live_biz_dup_warning(isolated_env) -> None:
     app = create_app(run_startup_migrations=False)
     client = TestClient(app)
     _bootstrap_client(client)
 
-    desktop_html = client.get(
-        "/bills/new",
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"},
-    ).text
-    assert 'capture="environment"' not in desktop_html
-    assert "Choose Photo / PDF &amp; Start OCR" in desktop_html
-
-    mobile_html = client.get(
-        "/bills/new",
-        headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile"},
-    ).text
-    assert 'capture="environment"' in mobile_html
-    assert "Take Photo (Camera)" in mobile_html
+    pages = [
+        client.get("/bills/new", headers={"User-Agent": ua}).text
+        for ua in ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0", "Mozilla/5.0 (Linux; Android 14) Mobile")
+    ]
+    assert pages[0] == pages[1]  # phone and PC get the same page
+    assert pages[0].count('type="file"') == 1
+    assert "Take photo or choose files" in pages[0]
 
     # Confirm a bill from golden PDF first
     pdf_path = Path(__file__).resolve().parent.parent / "golden" / "golden_05_digital_multipage.pdf"

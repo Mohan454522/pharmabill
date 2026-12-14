@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import column, func, select, table
 from sqlalchemy.orm import Session
 
 from app.capture.image_ops import (
@@ -10,7 +10,6 @@ from app.capture.image_ops import (
     render_image_preview_png,
     render_pdf_previews_png,
     render_rotated_image_copy_png,
-    split_pdf_single_page,
 )
 from app.capture.models import Document
 from app.core.audit import record_audit
@@ -25,17 +24,25 @@ def get_storage() -> FileStorage:
     return LocalFileStorage(settings.data_dir)
 
 
+# Bills are owned by the ledger module; capture only needs id and status, so it names the table here.
+_BILLS = table("bills", column("id"), column("status"))
+
+
 def find_duplicate_by_sha256(
     db: Session,
     sha256: str,
     *,
     exclude_bill_id: str | None = None,
 ) -> Document | None:
-    """Return an existing non-deleted document with the same SHA-256."""
-    stmt = select(Document).where(Document.sha256 == sha256, Document.deleted_at.is_(None))
+    """Return a page with the same SHA-256 that belongs to another bill that is not void."""
+    stmt = (
+        select(Document)
+        .join(_BILLS, _BILLS.c.id == Document.bill_id)
+        .where(Document.sha256 == sha256, Document.deleted_at.is_(None), _BILLS.c.status != "void")
+    )
     if exclude_bill_id:
-        stmt = stmt.where((Document.bill_id.is_(None)) | (Document.bill_id != exclude_bill_id))
-    return db.scalar(stmt.limit(1))
+        stmt = stmt.where(Document.bill_id != exclude_bill_id)
+    return db.scalar(stmt.order_by(Document.created_at.asc()).limit(1))
 
 
 def next_page_no_for_bill(db: Session, bill_id: str) -> int:
@@ -92,7 +99,7 @@ def has_hash_duplicates_for_bill(db: Session, bill_id: str) -> list[dict[str, st
     warnings: list[dict[str, str]] = []
     for doc in docs:
         other = find_duplicate_by_sha256(db, doc.sha256, exclude_bill_id=bill_id)
-        if other is not None and other.bill_id:
+        if other is not None:
             warnings.append(
                 {
                     "document_id": doc.id,
@@ -217,68 +224,6 @@ def soft_delete_document(
         after={"deleted_at": doc.deleted_at},
     )
     return doc
-
-
-def create_split_pdf_page_document(
-    db: Session,
-    *,
-    source_doc: Document,
-    pdf_page_index_1based: int,
-    bill_id: str,
-    page_no: int,
-    page_role: str | None = None,
-    copy_label: str | None = None,
-    staff_id: str | None = None,
-    device_label: str = "unknown",
-    storage: FileStorage | None = None,
-) -> Document:
-    """Create a derived single-page PDF Document referencing an untouched multi-page source PDF (FR-CAP-19)."""
-    store = storage or get_storage()
-    src_bytes = store.read_bytes(source_doc.storage_path)
-    page_bytes = split_pdf_single_page(src_bytes, pdf_page_index_1based - 1)
-    doc_id = new_id()
-    stored = store.save_original(doc_id, f"split_p{pdf_page_index_1based}.pdf", page_bytes)
-    rendered = render_pdf_previews_png(page_bytes, rotation_deg=source_doc.rotation_deg)
-    preview_rel: str | None = None
-    width: int | None = None
-    height: int | None = None
-    if rendered:
-        png_bytes, width, height = rendered[0]
-        preview_rel = store.save_preview(doc_id, png_bytes, page_index=1)
-
-    split_doc = Document(
-        id=doc_id,
-        bill_id=bill_id,
-        page_no=page_no,
-        storage_path=stored.relative_path,
-        preview_path=preview_rel,
-        sha256=stored.sha256,
-        mime="application/pdf",
-        width=width,
-        height=height,
-        rotation_deg=source_doc.rotation_deg,
-        source_channel=source_doc.source_channel,
-        device_label=source_doc.device_label,
-        is_original=False,
-        derived_from_doc_id=source_doc.id,
-        page_role=page_role,
-        copy_label=copy_label,
-        capture_ts_ms=source_doc.capture_ts_ms,
-        created_by=staff_id,
-        created_at=utc_now_iso(),
-    )
-    db.add(split_doc)
-    db.flush()
-    record_audit(
-        db,
-        action="document.split_pdf_page",
-        entity="document",
-        entity_id=split_doc.id,
-        staff_id=staff_id,
-        device_label=device_label,
-        after={"source_doc_id": source_doc.id, "pdf_page": pdf_page_index_1based, "bill_id": bill_id},
-    )
-    return split_doc
 
 
 def rotate_document(

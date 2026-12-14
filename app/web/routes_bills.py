@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 from urllib.parse import urlencode
@@ -20,9 +21,9 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.capture.batch_service import create_smart_batch
 from app.capture.image_ops import UnsupportedFileError
 from app.capture.service import (
+    find_duplicate_by_sha256,
     get_active_document,
     get_document_preview_paths,
     get_storage,
@@ -46,7 +47,9 @@ from app.ledger.bill_service import (
     compute_total_mismatch,
     confirm_bill,
     create_draft_bill,
+    discard_draft,
     edit_confirmed_bill,
+    find_already_entered,
     format_minor_rupees,
     get_bill,
     list_bill_lines,
@@ -55,8 +58,8 @@ from app.ledger.bill_service import (
     parse_rupees_to_minor,
     reopen_bill_as_draft,
     save_bill_lines,
-    search_batches,
     save_draft_bill,
+    search_batches,
     search_bill_register,
     void_bill,
 )
@@ -252,6 +255,7 @@ def _build_review_context(
             "ocr_status": ocr_status,
             "hash_dups": hash_dups,
             "biz_dup": warnings_info["biz_dup"],
+            "entered_as": find_already_entered(db, bill),
             "total_mismatch": warnings_info["total_mismatch"],
             "total_mismatch_diff": warnings_info["total_mismatch_diff"],
             "request_id": new_id(),
@@ -304,7 +308,7 @@ def _form_to_bill_update(
 
 
 # ---------------------------------------------------------------------------
-# Capture: Add Bill + Multi-Page Staging
+# Capture: Add Bill and add pages
 # ---------------------------------------------------------------------------
 
 
@@ -349,135 +353,85 @@ def create_manual_bill(
 async def create_bill_from_upload(
     request: Request,
     files: list[UploadFile] = File(default=[]),
-    source_channel: str = Form(default="file_upload"),
     paper_file_no: str | None = Form(default=None),
-    upload_mode: str = Form(default="separate"),
-    action_mode: str = Form(default="read_now"),
-    last_modified_json: str | None = Form(default=None),
+    one_bill: str | None = Form(default=None),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
+    """Add Bill: each photo becomes its own draft, or all photos one bill when "one bill" is ticked.
+
+    A photo already on another (not void) bill is skipped, so the same bill is never entered twice.
+    """
     guard = _guard_staff(db, staff)
     if guard:
         return guard
 
     is_ajax = request.headers.get("x-pharmabill-ajax") == "1"
-    valid_files = [f for f in files if f.filename]
-    if not valid_files:
+
+    def _fail(msg: str) -> Response:
         if is_ajax:
-            return JSONResponse({"error": t("errors.no_file_selected")}, status_code=status.HTTP_400_BAD_REQUEST)
+            return JSONResponse({"error": msg}, status_code=status.HTTP_400_BAD_REQUEST)
         ctx = build_base_context(request, db, staff)
-        ctx["error"] = t("errors.no_file_selected")
+        ctx["error"] = msg
         return templates.TemplateResponse(
-            request=request,
-            name="bill_new.html",
-            context=ctx,
-            status_code=status.HTTP_400_BAD_REQUEST,
+            request=request, name="bill_new.html", context=ctx, status_code=status.HTTP_400_BAD_REQUEST
         )
 
-    channel = source_channel if source_channel in {"phone_camera", "file_upload"} else "file_upload"
-    mode = upload_mode if upload_mode in {"separate", "single_bill", "smart_batch"} else "separate"
-    device_label = extract_device_label(request)
-    file_payloads: list[tuple[str, bytes]] = [
-        (upload.filename or "bill.jpg", await upload.read()) for upload in valid_files
-    ]
-    ts_list: list[int | None] = [None] * len(file_payloads)
-    if last_modified_json:
-        try:
-            raw_ts = json.loads(last_modified_json)
-            if isinstance(raw_ts, list):
-                for idx in range(min(len(raw_ts), len(ts_list))):
-                    val = raw_ts[idx]
-                    if isinstance(val, (int, float)) and val > 0:
-                        ts_list[idx] = int(val)
-        except ValueError:
-            pass
+    valid_files = [f for f in files if f.filename]
+    if not valid_files:
+        return _fail(t("errors.no_file_selected"))
 
-    created_bill_ids: list[str] = []
-    created_batch_id: str | None = None
-    try:
-        if mode == "smart_batch" and action_mode != "stage":
-            file_items = [
-                (fname, content, ts_list[idx])
-                for idx, (fname, content) in enumerate(file_payloads)
-            ]
-            batch = create_smart_batch(
-                db,
-                file_items=file_items,
-                source_channel=channel,
-                paper_file_no=paper_file_no,
-                device_label=device_label,
-                staff_id=staff.id,
-            )
-            created_batch_id = batch.id
-        elif mode == "separate" and action_mode != "stage" and len(file_payloads) >= 2:
-            for filename, content in file_payloads:
-                bill = create_draft_bill(
-                    db,
-                    paper_file_no=paper_file_no,
-                    staff_id=staff.id,
-                    device_label=device_label,
-                    source_channel=channel,
-                )
-                store_uploaded_file(
-                    db,
-                    filename=filename,
-                    content=content,
-                    bill_id=bill.id,
-                    source_channel=channel,
-                    device_label=device_label,
-                    staff_id=staff.id,
-                )
-                enqueue_bill_ocr(db, bill_id=bill.id)
-                created_bill_ids.append(bill.id)
+    device_label = extract_device_label(request)
+    payloads: list[tuple[str, bytes]] = []
+    existing_bill_ids: list[str] = []
+    for upload in valid_files:
+        content = await upload.read()
+        same = find_duplicate_by_sha256(db, hashlib.sha256(content).hexdigest())
+        if same is not None:
+            existing_bill_ids.append(str(same.bill_id))
         else:
+            payloads.append((upload.filename or "bill.jpg", content))
+
+    if not payloads:
+        target_url = f"/bills/{existing_bill_ids[0]}?banner=same_photo"
+        return JSONResponse({"redirect_url": target_url}) if is_ajax else RedirectResponse(
+            url=target_url, status_code=status.HTTP_303_SEE_OTHER
+        )
+
+    groups = [payloads] if one_bill else [[item] for item in payloads]
+    created_bill_ids: list[str] = []
+    try:
+        for group in groups:
             bill = create_draft_bill(
                 db,
                 paper_file_no=paper_file_no,
                 staff_id=staff.id,
                 device_label=device_label,
-                source_channel=channel,
+                source_channel="file_upload",
             )
-            for filename, content in file_payloads:
+            for filename, content in group:
                 store_uploaded_file(
                     db,
                     filename=filename,
                     content=content,
                     bill_id=bill.id,
-                    source_channel=channel,
+                    source_channel="file_upload",
                     device_label=device_label,
                     staff_id=staff.id,
                 )
-            if action_mode != "stage":
-                enqueue_bill_ocr(db, bill_id=bill.id)
+            enqueue_bill_ocr(db, bill_id=bill.id)
             created_bill_ids.append(bill.id)
     except (UnsupportedFileError, ValueError) as exc:
         db.rollback()
-        err_msg = _map_upload_error(exc)
-        if is_ajax:
-            return JSONResponse({"error": err_msg}, status_code=status.HTTP_400_BAD_REQUEST)
-        ctx = build_base_context(request, db, staff)
-        ctx["error"] = err_msg
-        return templates.TemplateResponse(
-            request=request,
-            name="bill_new.html",
-            context=ctx,
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
+        return _fail(_map_upload_error(exc))
 
     db.commit()
-    if action_mode == "stage":
-        target_url = f"/bills/{created_bill_ids[0]}/capture"
-        return JSONResponse({"redirect_url": target_url}) if is_ajax else RedirectResponse(
-            url=target_url,
-            status_code=status.HTTP_303_SEE_OTHER,
-        )
-
     get_ocr_worker().notify()
-    if created_batch_id is not None:
-        target_url = f"/batches/{created_batch_id}"
-    elif len(created_bill_ids) >= 2:
-        target_url = f"/drafts?queued={len(created_bill_ids)}"
+    if len(created_bill_ids) >= 2 or existing_bill_ids:
+        query = {"queued": len(created_bill_ids)}
+        if existing_bill_ids:
+            query["skipped"] = len(existing_bill_ids)
+        target_url = f"/drafts?{urlencode(query)}"
     else:
         target_url = f"/bills/{created_bill_ids[0]}"
     if is_ajax:
@@ -485,47 +439,15 @@ async def create_bill_from_upload(
     return RedirectResponse(url=target_url, status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/bills/{bill_id}/capture", response_class=HTMLResponse)
-def stage_capture_page(
-    bill_id: str,
-    request: Request,
-    error: str | None = None,
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = _guard_staff(db, staff)
-    if guard:
-        return guard
-
-    bill = get_bill(db, bill_id)
-    if bill is None:
-        raise HTTPException(status_code=404, detail=t("errors.bill_not_found"))
-    if bill.status != "draft":
-        return RedirectResponse(url=f"/bills/{bill.id}", status_code=status.HTTP_303_SEE_OTHER)
-
-    ctx = build_base_context(request, db, staff)
-    ctx.update(
-        {
-            "bill": bill,
-            "active_docs": list_active_documents(db, bill.id),
-            "pages_view": _build_bill_pages_view(db, bill.id),
-            "hash_dups": has_hash_duplicates_for_bill(db, bill.id),
-            "error": error,
-        }
-    )
-    return templates.TemplateResponse(request=request, name="bill_capture.html", context=ctx)
-
-
 @router.post("/bills/{bill_id}/pages")
 async def add_pages_to_bill(
     bill_id: str,
     request: Request,
     files: list[UploadFile] = File(default=[]),
-    source_channel: str = Form(default="file_upload"),
-    next_view: str = Form(default="capture"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
+    """Add more pages to a draft bill from its review screen, then read them."""
     guard = _guard_staff(db, staff)
     if guard:
         return guard
@@ -533,68 +455,41 @@ async def add_pages_to_bill(
     bill = get_bill(db, bill_id)
     if bill is None:
         raise HTTPException(status_code=404, detail=t("errors.bill_not_found"))
-    if bill.status != "draft":
-        return RedirectResponse(url=f"/bills/{bill.id}", status_code=status.HTTP_303_SEE_OTHER)
-
+    redirect_target = f"/bills/{bill.id}"
     is_ajax = request.headers.get("x-pharmabill-ajax") == "1"
     valid_files = [f for f in files if f.filename]
-    redirect_target = f"/bills/{bill.id}" if next_view == "review" else f"/bills/{bill.id}/capture"
-    if not valid_files:
+    if bill.status != "draft" or not valid_files:
         return JSONResponse({"redirect_url": redirect_target}) if is_ajax else RedirectResponse(
             url=redirect_target, status_code=status.HTTP_303_SEE_OTHER
         )
 
-    channel = source_channel if source_channel in {"phone_camera", "file_upload"} else "file_upload"
     device_label = extract_device_label(request)
     added_doc_ids: list[str] = []
     try:
         for upload in valid_files:
-            content = await upload.read()
             doc, _is_dup = store_uploaded_file(
                 db,
                 filename=upload.filename or "page.jpg",
-                content=content,
+                content=await upload.read(),
                 bill_id=bill.id,
-                source_channel=channel,
+                source_channel="file_upload",
                 device_label=device_label,
                 staff_id=staff.id,
             )
             added_doc_ids.append(doc.id)
-        if next_view == "review" and added_doc_ids:
-            enqueue_bill_ocr(db, bill_id=bill.id, document_ids=added_doc_ids)
+        enqueue_bill_ocr(db, bill_id=bill.id, document_ids=added_doc_ids)
     except (UnsupportedFileError, ValueError) as exc:
         db.rollback()
         err_msg = _map_upload_error(exc)
         if is_ajax:
             return JSONResponse({"error": err_msg}, status_code=status.HTTP_400_BAD_REQUEST)
-        if next_view == "review":
-            ctx = _build_review_context(request, db, staff, bill, error=err_msg)
-            return templates.TemplateResponse(
-                request=request,
-                name="bill_review.html",
-                context=ctx,
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        ctx = build_base_context(request, db, staff)
-        ctx.update(
-            {
-                "bill": bill,
-                "active_docs": list_active_documents(db, bill.id),
-                "pages_view": _build_bill_pages_view(db, bill.id),
-                "hash_dups": has_hash_duplicates_for_bill(db, bill.id),
-                "error": err_msg,
-            }
-        )
+        ctx = _build_review_context(request, db, staff, bill, error=err_msg)
         return templates.TemplateResponse(
-            request=request,
-            name="bill_capture.html",
-            context=ctx,
-            status_code=status.HTTP_400_BAD_REQUEST,
+            request=request, name="bill_review.html", context=ctx, status_code=status.HTTP_400_BAD_REQUEST
         )
 
     db.commit()
-    if next_view == "review" and added_doc_ids:
-        get_ocr_worker().notify()
+    get_ocr_worker().notify()
     if is_ajax:
         return JSONResponse({"redirect_url": redirect_target})
     return RedirectResponse(url=redirect_target, status_code=status.HTTP_303_SEE_OTHER)
@@ -605,7 +500,6 @@ def delete_bill_page(
     bill_id: str,
     doc_id: str,
     request: Request,
-    next_view: str = Form(default="capture"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -627,8 +521,7 @@ def delete_bill_page(
         )
         db.commit()
 
-    target = f"/bills/{bill_id}" if next_view == "review" else f"/bills/{bill_id}/capture"
-    return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/bills/{bill_id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/bills/{bill_id}/pages/{doc_id}/rotate")
@@ -637,7 +530,6 @@ def rotate_bill_page_route(
     doc_id: str,
     request: Request,
     angle_deg: int = Form(default=90),
-    next_view: str = Form(default="review"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -662,13 +554,10 @@ def rotate_bill_page_route(
         db.commit()
     except ValueError as exc:
         db.rollback()
-        if next_view == "capture":
-            return RedirectResponse(url=f"/bills/{bill_id}/capture", status_code=status.HTTP_303_SEE_OTHER)
         ctx = _build_review_context(request, db, staff, bill, error=str(exc))
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=400)
 
-    target = f"/bills/{bill_id}/capture" if next_view == "capture" else f"/bills/{bill_id}?banner=rotated"
-    return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/bills/{bill_id}?banner=rotated", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/bills/{bill_id}/pages/{doc_id}/move")
@@ -677,7 +566,6 @@ def move_bill_page_route(
     doc_id: str,
     request: Request,
     direction: str = Form(...),
-    next_view: str = Form(default="review"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -705,28 +593,7 @@ def move_bill_page_route(
         ctx = _build_review_context(request, db, staff, bill, error=str(exc))
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=400)
 
-    target = f"/bills/{bill_id}/capture" if next_view == "capture" else f"/bills/{bill_id}?banner=reordered"
-    return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
-
-
-@router.post("/bills/{bill_id}/read")
-def save_and_read_bill(
-    bill_id: str,
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = _guard_staff(db, staff)
-    if guard:
-        return guard
-
-    bill = get_bill(db, bill_id)
-    if bill is None:
-        raise HTTPException(status_code=404, detail=t("errors.bill_not_found"))
-
-    enqueue_bill_ocr(db, bill_id=bill.id)
-    db.commit()
-    get_ocr_worker().notify()
-    return RedirectResponse(url=f"/bills/{bill.id}", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/bills/{bill_id}?banner=reordered", status_code=status.HTTP_303_SEE_OTHER)
 
 
 # ---------------------------------------------------------------------------
@@ -785,6 +652,8 @@ def serve_document_original(
 def drafts_list_page(
     request: Request,
     queued: int = Query(default=0, ge=0),
+    skipped: int = Query(default=0, ge=0),
+    discarded: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -792,15 +661,12 @@ def drafts_list_page(
     if guard:
         return guard
 
-    rows = list_drafts(db)
     draft_cards = []
     any_running = False
-    for bill, supplier in rows:
+    for bill, supplier in list_drafts(db):
         ocr_status = get_bill_ocr_status(db, bill.id)
-        if ocr_status["running"]:
-            any_running = True
+        any_running = any_running or ocr_status["running"]
         docs = list_active_documents(db, bill.id)
-        dups = has_hash_duplicates_for_bill(db, bill.id)
         draft_cards.append(
             {
                 "bill": bill,
@@ -808,19 +674,40 @@ def drafts_list_page(
                 "ocr_status": ocr_status,
                 "pages_count": len(docs),
                 "first_preview_url": f"/documents/{docs[0].id}/preview?page=1" if docs else None,
-                "has_dup": len(dups) > 0,
+                "same_photo": bool(has_hash_duplicates_for_bill(db, bill.id)),
+                "entered_as": find_already_entered(db, bill),
             }
         )
 
+    banners = []
+    if queued:
+        banners.append(t("drafts.batch_queued_banner", count=queued))
+    if skipped:
+        banners.append(t("drafts.skipped_same_photo_banner", count=skipped))
+    if discarded:
+        banners.append(t("drafts.discarded_banner"))
     ctx = build_base_context(request, db, staff)
-    ctx.update(
-        {
-            "draft_cards": draft_cards,
-            "any_running": any_running,
-            "banner": t("drafts.batch_queued_banner", count=queued) if queued > 0 else None,
-        }
-    )
+    ctx.update({"draft_cards": draft_cards, "any_running": any_running, "banners": banners})
     return templates.TemplateResponse(request=request, name="drafts.html", context=ctx)
+
+
+@router.post("/bills/{bill_id}/discard")
+def discard_draft_route(
+    bill_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    guard = _guard_staff(db, staff)
+    if guard:
+        return guard
+    try:
+        discard_draft(db, bill_id=bill_id, staff_id=staff.id, device_label=extract_device_label(request))
+    except BillValidationError:
+        db.rollback()
+        return RedirectResponse(url=f"/bills/{bill_id}", status_code=status.HTTP_303_SEE_OTHER)
+    db.commit()
+    return RedirectResponse(url="/drafts?discarded=1", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/drafts/poll")
@@ -846,6 +733,7 @@ def drafts_poll_json(
                 "bill_no": bill.bill_no or "",
                 "supplier_name": supplier.name if supplier else "",
                 "total": format_minor_rupees(bill.total_minor),
+                "entered_as_url": f"/bills/{dup.id}" if (dup := find_already_entered(db, bill)) else "",
             }
         )
     return JSONResponse({"items": items, "any_running": any_running})
@@ -969,6 +857,7 @@ def bill_register_page(
                 "settlement": item["settlement"],
                 "pages_count": len(docs),
                 "first_preview_url": f"/documents/{docs[0].id}/preview?page=1" if docs else None,
+                "entered_as": find_already_entered(db, bill),
             }
         )
 
@@ -1129,6 +1018,7 @@ def bill_review_page(
         "voided": t("review.void_banner"),
         "rotated": t("review.rotated_banner"),
         "reordered": t("review.reordered_banner"),
+        "same_photo": t("review.same_photo_banner"),
     }
     banner_text = banner_map.get(banner or "")
     moved_warning = (

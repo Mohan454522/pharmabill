@@ -18,9 +18,6 @@ class OcrJob(Base):
     bill_id: Mapped[str | None] = mapped_column(
         String(26), ForeignKey("bills.id"), nullable=True, index=True
     )
-    batch_id: Mapped[str | None] = mapped_column(
-        String(26), ForeignKey("smart_batches.id"), nullable=True, index=True
-    )
     document_id: Mapped[str] = mapped_column(
         String(26), ForeignKey("documents.id"), nullable=False, index=True
     )

@@ -8,13 +8,6 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps
 
-ALLOWED_MIMES = {
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "application/pdf",
-}
-
 MAX_PREVIEW_DIM = 1600
 
 
@@ -121,21 +114,3 @@ def render_pdf_previews_png(content: bytes, dpi: int = 160, *, rotation_deg: int
     finally:
         doc.close()
     return previews
-
-
-def split_pdf_single_page(content: bytes, page_index_0: int) -> bytes:
-    """Extract one 0-indexed PDF page as a standalone single-page PDF keeping text layer (FR-CAP-19)."""
-    src = pdfium.PdfDocument(content)
-    try:
-        if page_index_0 < 0 or page_index_0 >= len(src):
-            raise ValueError(f"PDF page index {page_index_0} out of range (total {len(src)}).")
-        dst = pdfium.PdfDocument.new()
-        try:
-            dst.import_pages(src, [page_index_0])
-            buf = io.BytesIO()
-            dst.save(buf)
-            return buf.getvalue()
-        finally:
-            dst.close()
-    finally:
-        src.close()

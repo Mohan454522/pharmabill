@@ -3,15 +3,7 @@
 
 {% block content %}
 <section class="card action-hero">
-  <div class="action-buttons">
-    <a href="/bills/new" class="btn btn-primary btn-lg">{{ t("start.add_bill_cta") }}</a>
-    <a href="/payments/new" class="btn btn-secondary">{{ t("nav.make_payment") }}</a>
-    <a href="/drafts" class="btn btn-secondary">{{ t("start.view_drafts_cta") }} ({{ summary.drafts_waiting }})</a>
-    <a href="/suppliers" class="btn btn-secondary">{{ t("start.view_suppliers_cta") }}</a>
-    <a href="/bank" class="btn btn-secondary">{{ t("start.view_bank_cta") }}</a>
-    <a href="/bills" class="btn btn-secondary">{{ t("start.view_register_cta") }}</a>
-    <a href="/reports" class="btn btn-secondary">{{ t("start.view_reports_cta") }}</a>
-  </div>
+  <a href="/bills/new" class="btn btn-primary btn-lg btn-block">{{ t("start.add_bill_cta") }}</a>
 </section>
 
 <section class="stats-grid">
@@ -41,14 +33,6 @@
   <a href="/bills?preset=today&date_field=confirmed&status_filter=confirmed" class="stat-card stat-link">
     <div class="stat-label">{{ t("start.confirmed_today") }}</div>
     <div class="stat-value">{{ summary.confirmed_today }}</div>
-  </a>
-  <a href="/bills" class="stat-card stat-link">
-    <div class="stat-label">{{ t("start.total_bills") }}</div>
-    <div class="stat-value">{{ summary.total_bills }}</div>
-  </a>
-  <a href="/suppliers" class="stat-card stat-link">
-    <div class="stat-label">{{ t("start.suppliers_count") }}</div>
-    <div class="stat-value">{{ summary.suppliers_count }}</div>
   </a>
 </section>
 
@@ -82,25 +66,4 @@
   </div>
 </section>
 
-{% if not is_mobile %}
-<section class="card">
-  <details class="collapsible">
-    <summary>{{ t("start.pc_commands_toggle") }}</summary>
-    <div class="collapsible-body stack">
-      <p class="muted" style="margin:0;">{{ t("start.pc_commands_intro") }}</p>
-      <ul style="margin:0; padding-left:1.25rem; line-height:1.7;">
-        <li><code>Start-PharmaBill.bat</code> &mdash; {{ t("start.pc_cmd_menu") }}</li>
-        <li><code>.\run.bat start</code> &mdash; {{ t("start.pc_cmd_start") }}</li>
-        <li><code>.\run.bat stop</code> &mdash; {{ t("start.pc_cmd_stop") }}</li>
-        <li><code>.\run.bat restart</code> &mdash; {{ t("start.pc_cmd_restart") }}</li>
-        <li><code>.\run.bat status</code> &mdash; {{ t("start.pc_cmd_status") }}</li>
-        <li><code>.\run.bat run</code> &mdash; {{ t("start.pc_cmd_run") }}</li>
-        <li><code>.\run.bat test</code> &mdash; {{ t("start.pc_cmd_test") }}</li>
-        <li><code>.\run.bat eval-ocr sample</code> &mdash; {{ t("start.pc_cmd_eval") }}</li>
-        <li><code>.\run.bat learn --write-rules</code> &mdash; {{ t("start.pc_cmd_learn") }}</li>
-      </ul>
-    </div>
-  </details>
-</section>
-{% endif %}
 {% endblock %}

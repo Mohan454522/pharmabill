@@ -34,6 +34,7 @@ from app.ledger.models import (
     Payment,
     Supplier,
 )
+from app.ledger.pdf_export import fmt_rs_pdf
 from app.ledger.supplier_service import format_aliases_csv, list_suppliers
 
 VALID_REPORT_TYPES = ("summary", "payments", "dues", "bills", "credit_notes", "bank")
@@ -79,14 +80,6 @@ def resolve_period_dates(
     if eff_from and eff_to and eff_from > eff_to:
         eff_from, eff_to = eff_to, eff_from
     return eff_from, eff_to, ""
-
-
-def _fmt_rs_csv(minor: int | None) -> str:
-    return fmt_rupees(minor)
-
-
-def _fmt_rs_pdf(minor: int | None) -> str:
-    return fmt_rupees(minor, empty="-", grouped=True, prefix="Rs ")
 
 
 def _sup_search_blob(sup: Supplier | None) -> str:
@@ -736,16 +729,16 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 [
                     r["supplier"].name[:30],
                     str(r["bills_count"]),
-                    _fmt_rs_pdf(r["billed_minor"]),
-                    _fmt_rs_pdf(r["paid_cash_minor"]),
-                    _fmt_rs_pdf(r["credit_notes_minor"] - r["adjustments_minor"]),
-                    _fmt_rs_pdf(r["current_pending_minor"]),
+                    fmt_rs_pdf(r["billed_minor"]),
+                    fmt_rs_pdf(r["paid_cash_minor"]),
+                    fmt_rs_pdf(r["credit_notes_minor"] - r["adjustments_minor"]),
+                    fmt_rs_pdf(r["current_pending_minor"]),
                 ]
                 for r in data["rows"]
             ],
             "pdf_footer": [
-                f"Bills: {totals['bills_count']} ({_fmt_rs_pdf(totals['billed_minor'])})  |  Taxable: {_fmt_rs_pdf(totals['taxable_minor'])}  |  GST: {_fmt_rs_pdf(totals['tax_minor'])}",
-                f"Payments Paid: {_fmt_rs_pdf(totals['paid_cash_minor'])} (Cash {_fmt_rs_pdf(totals['cash_mode_minor'])} / Bank {_fmt_rs_pdf(totals['bank_mode_minor'])})  |  Dues Left: {_fmt_rs_pdf(totals['current_pending_minor'])}",
+                f"Bills: {totals['bills_count']} ({fmt_rs_pdf(totals['billed_minor'])})  |  Taxable: {fmt_rs_pdf(totals['taxable_minor'])}  |  GST: {fmt_rs_pdf(totals['tax_minor'])}",
+                f"Payments Paid: {fmt_rs_pdf(totals['paid_cash_minor'])} (Cash {fmt_rs_pdf(totals['cash_mode_minor'])} / Bank {fmt_rs_pdf(totals['bank_mode_minor'])})  |  Dues Left: {fmt_rs_pdf(totals['current_pending_minor'])}",
             ],
             "csv_headers": [
                 "Supplier",
@@ -767,16 +760,16 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     r["supplier"].name,
                     r["supplier"].gstin or "",
                     str(r["bills_count"]),
-                    _fmt_rs_csv(r["taxable_minor"]),
-                    _fmt_rs_csv(r["tax_minor"]),
-                    _fmt_rs_csv(r["billed_minor"]),
+                    fmt_rupees(r["taxable_minor"]),
+                    fmt_rupees(r["tax_minor"]),
+                    fmt_rupees(r["billed_minor"]),
                     str(r["payments_count"]),
-                    _fmt_rs_csv(r["paid_cash_minor"]),
-                    _fmt_rs_csv(r["adjustments_minor"]),
-                    _fmt_rs_csv(r["settled_payments_minor"]),
-                    _fmt_rs_csv(r["credit_notes_minor"]),
-                    _fmt_rs_csv(r["current_pending_minor"]),
-                    _fmt_rs_csv(r["current_on_account_minor"]),
+                    fmt_rupees(r["paid_cash_minor"]),
+                    fmt_rupees(r["adjustments_minor"]),
+                    fmt_rupees(r["settled_payments_minor"]),
+                    fmt_rupees(r["credit_notes_minor"]),
+                    fmt_rupees(r["current_pending_minor"]),
+                    fmt_rupees(r["current_on_account_minor"]),
                 ]
                 for r in data["rows"]
             ],
@@ -800,14 +793,14 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     (r["supplier"].name if r["supplier"] else "-")[:26],
                     f"{r['payment'].mode} ({r['bank_name'][:12]})"[:22],
                     (r["payment"].reference or "-")[:18],
-                    _fmt_rs_pdf(r["payment"].amount_minor),
-                    _fmt_rs_pdf(r["adjustment_minor"]) if r["adjustment_minor"] else "-",
-                    _fmt_rs_pdf(r["effective_settled_minor"]),
+                    fmt_rs_pdf(r["payment"].amount_minor),
+                    fmt_rs_pdf(r["adjustment_minor"]) if r["adjustment_minor"] else "-",
+                    fmt_rs_pdf(r["effective_settled_minor"]),
                 ]
                 for r in data["rows"]
             ],
             "pdf_footer": [
-                f"Payments: {totals['count']}  |  Cash Paid Out: {_fmt_rs_pdf(totals['paid_cash_minor'])} (Cash {_fmt_rs_pdf(totals['cash_mode_minor'])} / Bank {_fmt_rs_pdf(totals['bank_mode_minor'])})  |  Net Settled: {_fmt_rs_pdf(totals['settled_minor'])}"
+                f"Payments: {totals['count']}  |  Cash Paid Out: {fmt_rs_pdf(totals['paid_cash_minor'])} (Cash {fmt_rs_pdf(totals['cash_mode_minor'])} / Bank {fmt_rs_pdf(totals['bank_mode_minor'])})  |  Net Settled: {fmt_rs_pdf(totals['settled_minor'])}"
             ],
             "csv_headers": [
                 "Date",
@@ -830,9 +823,9 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     r["payment"].mode,
                     r["bank_name"],
                     r["payment"].reference or "",
-                    _fmt_rs_csv(r["payment"].amount_minor),
-                    _fmt_rs_csv(r["adjustment_minor"]),
-                    _fmt_rs_csv(r["effective_settled_minor"]),
+                    fmt_rupees(r["payment"].amount_minor),
+                    fmt_rupees(r["adjustment_minor"]),
+                    fmt_rupees(r["effective_settled_minor"]),
                     " | ".join(r["alloc_labels"]),
                     r["payment"].notes or "",
                 ]
@@ -856,16 +849,16 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 [
                     r["supplier"].name[:28],
                     str(r["open_bills_count"]),
-                    _fmt_rs_pdf(r["current_minor"] + r["opening_pending_minor"]),
-                    _fmt_rs_pdf(r["bucket_1_15_minor"] + r["bucket_16_30_minor"]),
-                    _fmt_rs_pdf(r["bucket_31_60_minor"] + r["bucket_60_plus_minor"]),
-                    _fmt_rs_pdf(r["on_account_minor"]) if r["on_account_minor"] else "-",
-                    _fmt_rs_pdf(r["net_pending_minor"]),
+                    fmt_rs_pdf(r["current_minor"] + r["opening_pending_minor"]),
+                    fmt_rs_pdf(r["bucket_1_15_minor"] + r["bucket_16_30_minor"]),
+                    fmt_rs_pdf(r["bucket_31_60_minor"] + r["bucket_60_plus_minor"]),
+                    fmt_rs_pdf(r["on_account_minor"]) if r["on_account_minor"] else "-",
+                    fmt_rs_pdf(r["net_pending_minor"]),
                 ]
                 for r in data["rows"]
             ],
             "pdf_footer": [
-                f"Suppliers: {totals['supplier_count']}  |  Open Bills: {totals['open_bills_count']}  |  Overdue: {_fmt_rs_pdf(totals['overdue_minor'])}  |  Total Dues Left: {_fmt_rs_pdf(totals['net_pending_minor'])}"
+                f"Suppliers: {totals['supplier_count']}  |  Open Bills: {totals['open_bills_count']}  |  Overdue: {fmt_rs_pdf(totals['overdue_minor'])}  |  Total Dues Left: {fmt_rs_pdf(totals['net_pending_minor'])}"
             ],
             "csv_headers": [
                 "Supplier",
@@ -892,15 +885,15 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     str(r["supplier"].credit_days),
                     str(r["open_bills_count"]),
                     r["open_bill_nos"],
-                    _fmt_rs_csv(r["opening_pending_minor"]),
-                    _fmt_rs_csv(r["current_minor"]),
-                    _fmt_rs_csv(r["bucket_1_15_minor"]),
-                    _fmt_rs_csv(r["bucket_16_30_minor"]),
-                    _fmt_rs_csv(r["bucket_31_60_minor"]),
-                    _fmt_rs_csv(r["bucket_60_plus_minor"]),
-                    _fmt_rs_csv(r["overdue_minor"]),
-                    _fmt_rs_csv(r["on_account_minor"]),
-                    _fmt_rs_csv(r["net_pending_minor"]),
+                    fmt_rupees(r["opening_pending_minor"]),
+                    fmt_rupees(r["current_minor"]),
+                    fmt_rupees(r["bucket_1_15_minor"]),
+                    fmt_rupees(r["bucket_16_30_minor"]),
+                    fmt_rupees(r["bucket_31_60_minor"]),
+                    fmt_rupees(r["bucket_60_plus_minor"]),
+                    fmt_rupees(r["overdue_minor"]),
+                    fmt_rupees(r["on_account_minor"]),
+                    fmt_rupees(r["net_pending_minor"]),
                 ]
                 for r in data["rows"]
             ],
@@ -924,14 +917,14 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     (e["supplier"].name if e["supplier"] else "Not set")[:26],
                     (e["bill"].bill_no or "Untitled")[:15],
                     e["settlement"].computed_status.replace("_", " ").title(),
-                    _fmt_rs_pdf(e["bill"].total_minor),
-                    _fmt_rs_pdf(e["settlement"].settled_minor) if e["bill"].status == "confirmed" else "-",
-                    _fmt_rs_pdf(e["settlement"].pending_minor) if e["bill"].status == "confirmed" else "-",
+                    fmt_rs_pdf(e["bill"].total_minor),
+                    fmt_rs_pdf(e["settlement"].settled_minor) if e["bill"].status == "confirmed" else "-",
+                    fmt_rs_pdf(e["settlement"].pending_minor) if e["bill"].status == "confirmed" else "-",
                 ]
                 for e in data["entries"]
             ],
             "pdf_footer": [
-                f"Bills: {totals['count']}  |  Taxable: {_fmt_rs_pdf(totals['taxable_minor'])}  |  GST: {_fmt_rs_pdf(totals['tax_minor'])}  |  Billed: {_fmt_rs_pdf(totals['billed_minor'])}  |  Pending: {_fmt_rs_pdf(totals['pending_minor'])}"
+                f"Bills: {totals['count']}  |  Taxable: {fmt_rs_pdf(totals['taxable_minor'])}  |  GST: {fmt_rs_pdf(totals['tax_minor'])}  |  Billed: {fmt_rs_pdf(totals['billed_minor'])}  |  Pending: {fmt_rs_pdf(totals['pending_minor'])}"
             ],
             "csv_headers": [
                 "Bill Date",
@@ -957,12 +950,12 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     e["bill"].paper_file_no or "",
                     e["settlement"].effective_due_date or "",
                     e["settlement"].computed_status,
-                    _fmt_rs_csv(e["bill"].taxable_minor),
-                    _fmt_rs_csv(e["bill"].tax_total_minor),
-                    _fmt_rs_csv(e["bill"].round_off_minor),
-                    _fmt_rs_csv(e["bill"].total_minor),
-                    _fmt_rs_csv(e["settlement"].settled_minor) if e["bill"].status == "confirmed" else "0.00",
-                    _fmt_rs_csv(e["settlement"].pending_minor) if e["bill"].status == "confirmed" else "0.00",
+                    fmt_rupees(e["bill"].taxable_minor),
+                    fmt_rupees(e["bill"].tax_total_minor),
+                    fmt_rupees(e["bill"].round_off_minor),
+                    fmt_rupees(e["bill"].total_minor),
+                    fmt_rupees(e["settlement"].settled_minor) if e["bill"].status == "confirmed" else "0.00",
+                    fmt_rupees(e["settlement"].pending_minor) if e["bill"].status == "confirmed" else "0.00",
                 ]
                 for e in data["entries"]
             ],
@@ -986,12 +979,12 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     r["credit_note"].kind.replace("_", " ").title(),
                     (r["credit_note"].number or "-")[:18],
                     r["credit_note"].status.title(),
-                    _fmt_rs_pdf(r["credit_note"].amount_minor),
+                    fmt_rs_pdf(r["credit_note"].amount_minor),
                 ]
                 for r in data["rows"]
             ],
             "pdf_footer": [
-                f"Entries: {totals['count']}  |  Credit Notes: {_fmt_rs_pdf(totals['cn_minor'])}  |  Expiry Returns: {_fmt_rs_pdf(totals['expiry_return_minor'])}  |  Total: {_fmt_rs_pdf(totals['total_minor'])}"
+                f"Entries: {totals['count']}  |  Credit Notes: {fmt_rs_pdf(totals['cn_minor'])}  |  Expiry Returns: {fmt_rs_pdf(totals['expiry_return_minor'])}  |  Total: {fmt_rs_pdf(totals['total_minor'])}"
             ],
             "csv_headers": ["Date", "Supplier", "Type", "Number", "Reason", "Amount", "Allocated To", "Status"],
             "csv_rows": [
@@ -1001,7 +994,7 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     r["credit_note"].kind,
                     r["credit_note"].number or "",
                     r["credit_note"].reason or "",
-                    _fmt_rs_csv(r["credit_note"].amount_minor),
+                    fmt_rupees(r["credit_note"].amount_minor),
                     " | ".join(r["alloc_labels"]),
                     r["credit_note"].status,
                 ]
@@ -1027,14 +1020,14 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 r["bank_name"][:18],
                 (r["supplier_name"] or r["tx"].kind.replace("_", " ").title())[:26],
                 (r["tx"].reference or "-")[:16],
-                _fmt_rs_pdf(r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor > 0 else "-",
-                _fmt_rs_pdf(-r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor < 0 else "-",
-                _fmt_rs_pdf(r["running_minor"]) if r["running_minor"] is not None else "-",
+                fmt_rs_pdf(r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor > 0 else "-",
+                fmt_rs_pdf(-r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor < 0 else "-",
+                fmt_rs_pdf(r["running_minor"]) if r["running_minor"] is not None else "-",
             ]
             for r in data["rows"]
         ],
         "pdf_footer": [
-            f"Entries: {totals['count']}  |  In (+): {_fmt_rs_pdf(totals['inflows_minor'])}  |  Out (-): {_fmt_rs_pdf(totals['outflows_minor'])}  |  Closing Balance: {_fmt_rs_pdf(totals['closing_minor'])}"
+            f"Entries: {totals['count']}  |  In (+): {fmt_rs_pdf(totals['inflows_minor'])}  |  Out (-): {fmt_rs_pdf(totals['outflows_minor'])}  |  Closing Balance: {fmt_rs_pdf(totals['closing_minor'])}"
         ],
         "csv_headers": ["Date", "Bank Account", "Type", "Supplier", "Reference", "In (+)", "Out (-)", "Running Balance", "Notes", "Status"],
         "csv_rows": [
@@ -1044,9 +1037,9 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 r["tx"].kind,
                 r["supplier_name"],
                 r["tx"].reference or "",
-                _fmt_rs_csv(r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor > 0 else "",
-                _fmt_rs_csv(-r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor < 0 else "",
-                _fmt_rs_csv(r["running_minor"]),
+                fmt_rupees(r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor > 0 else "",
+                fmt_rupees(-r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor < 0 else "",
+                fmt_rupees(r["running_minor"]),
                 r["tx"].notes or "",
                 r["tx"].status,
             ]

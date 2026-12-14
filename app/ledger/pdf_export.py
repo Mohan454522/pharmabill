@@ -23,7 +23,8 @@ def _load_sans_font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont 
     return ImageFont.load_default()
 
 
-def _fmt_rs(minor: int | None) -> str:
+def fmt_rs_pdf(minor: int | None) -> str:
+    """Rupees for PDFs: grouped, "Rs " prefix, "-" when empty."""
     return fmt_rupees(minor, empty="-", grouped=True, prefix="Rs ")
 
 
@@ -111,7 +112,7 @@ def render_statement_pdf_bytes(statement: dict[str, Any], *, shop_name: str = "P
             "-",
             "-",
             "-",
-            _fmt_rs(statement["opening_minor"]),
+            fmt_rs_pdf(statement["opening_minor"]),
         ]
     ]
     for r in statement["rows"]:
@@ -120,17 +121,17 @@ def render_statement_pdf_bytes(statement: dict[str, Any], *, shop_name: str = "P
                 r["date"],
                 r["kind"],
                 r["ref"] or "-",
-                _fmt_rs(r["debit_minor"]) if r["debit_minor"] else "-",
-                _fmt_rs(r["credit_minor"]) if r["credit_minor"] else "-",
-                _fmt_rs(r["running_minor"]),
+                fmt_rs_pdf(r["debit_minor"]) if r["debit_minor"] else "-",
+                fmt_rs_pdf(r["credit_minor"]) if r["credit_minor"] else "-",
+                fmt_rs_pdf(r["running_minor"]),
             ]
         )
 
     subtitle = f"Supplier: {sup.name}" + (f" | GSTIN: {sup.gstin}" if sup.gstin else "")
     subtitle += f" | Period: {statement['date_from'] or 'Start'} to {statement['date_to'] or 'Today'}"
     footer = [
-        f"Total Billed: {_fmt_rs(statement['total_billed_minor'])}   |   Paid: {_fmt_rs(statement['total_paid_minor'])}   |   Credit Notes: {_fmt_rs(statement['total_credit_notes_minor'])}",
-        f"Closing Balance: {_fmt_rs(statement['closing_minor'])}",
+        f"Total Billed: {fmt_rs_pdf(statement['total_billed_minor'])}   |   Paid: {fmt_rs_pdf(statement['total_paid_minor'])}   |   Credit Notes: {fmt_rs_pdf(statement['total_credit_notes_minor'])}",
+        f"Closing Balance: {fmt_rs_pdf(statement['closing_minor'])}",
     ]
     return _render_a4_table_pdf(
         title=f"{shop_name or 'PharmaBill'} - Supplier Statement",
@@ -168,15 +169,15 @@ def render_bill_register_pdf_bytes(
                 (s.name if s else "Not set")[:28],
                 (b.bill_no or "Untitled")[:16],
                 st.computed_status.replace("_", " ").title(),
-                _fmt_rs(b.total_minor),
-                _fmt_rs(st.settled_minor) if b.status == "confirmed" else "-",
-                _fmt_rs(st.pending_minor) if b.status == "confirmed" else "-",
+                fmt_rs_pdf(b.total_minor),
+                fmt_rs_pdf(st.settled_minor) if b.status == "confirmed" else "-",
+                fmt_rs_pdf(st.pending_minor) if b.status == "confirmed" else "-",
             ]
         )
 
     totals = reg_data["totals"]
     footer = [
-        f"Bills: {totals['count']}   |   Total Billed: {_fmt_rs(totals['billed_minor'])}   |   Total Settled: {_fmt_rs(totals['paid_minor'])}   |   Total Pending: {_fmt_rs(totals['pending_minor'])}"
+        f"Bills: {totals['count']}   |   Total Billed: {fmt_rs_pdf(totals['billed_minor'])}   |   Total Settled: {fmt_rs_pdf(totals['paid_minor'])}   |   Total Pending: {fmt_rs_pdf(totals['pending_minor'])}"
     ]
     return _render_a4_table_pdf(
         title=f"{shop_name or 'PharmaBill'} - Bill Register Report",

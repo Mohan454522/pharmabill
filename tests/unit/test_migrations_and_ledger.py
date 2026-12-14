@@ -99,8 +99,6 @@ def test_confirmed_bill_constraints_and_duplicate_partial_index(isolated_env) ->
         assert matched is not None and score == 1.0
         summary = get_dashboard_summary(db)
         assert summary.drafts_waiting == 1
-        assert summary.total_bills == 2
-        assert summary.suppliers_count == 1
 
 
 def test_update_supplier_edits_fields_increments_version_and_audits(isolated_env) -> None:

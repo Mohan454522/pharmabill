@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_version: str = "0.1.0-beta.5"
+    app_version: str = "0.1.0-beta.6"
     host: str = "0.0.0.0"
     port: int = 8090
     data_dir: Path = Path("data")
@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     upload_max_mb: int = 25
     ocr_timeout_sec: int = 60
     default_locale: str = "en"
+    shop_utc_offset_minutes: int = 330  # IST (UTC+05:30)
     locales_dir: Path = Path("locales")
     rules_dir: Path = Path("app/ocr/rules")
 

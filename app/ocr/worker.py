@@ -68,32 +68,7 @@ def enqueue_bill_ocr(
         job = OcrJob(
             id=new_id(),
             bill_id=bill_id,
-            batch_id=None,
             document_id=doc.id,
-            status="queued",
-            created_at=now,
-        )
-        db.add(job)
-        created.append(job)
-    db.flush()
-    return created
-
-
-def enqueue_batch_ocr(
-    db: Session,
-    *,
-    batch_id: str,
-    document_ids: list[str],
-) -> list[OcrJob]:
-    """Queue one OcrJob per document belonging to a Smart batch (FR-CAP-11)."""
-    created: list[OcrJob] = []
-    now = utc_now_iso()
-    for doc_id in document_ids:
-        job = OcrJob(
-            id=new_id(),
-            bill_id=None,
-            batch_id=batch_id,
-            document_id=doc_id,
             status="queued",
             created_at=now,
         )
@@ -400,19 +375,11 @@ def rebuild_bill_ocr_summary(db: Session, bill_id: str) -> None:
     _aggregate_bill_after_jobs(db, bill_id)
 
 
-def _finalize_batch_after_jobs(db: Session, batch_id: str) -> None:
-    """Trigger Smart batch grouping once all queued OCR jobs in batch_id finish."""
-    from app.capture.batch_service import finalize_batch_ocr_if_ready
-
-    finalize_batch_ocr_if_ready(db, batch_id=batch_id)
-
-
 def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
     """Process at most one queued OcrJob synchronously. Returns True if a job was processed."""
     job_id: str | None = None
     doc_id: str | None = None
     bill_id: str | None = None
-    batch_id: str | None = None
     storage_path: str | None = None
     shop_name: str | None = None
     page_no = 1
@@ -434,7 +401,6 @@ def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
         job_id = job.id
         doc_id = job.document_id
         bill_id = job.bill_id
-        batch_id = job.batch_id
         shop_name = get_shop_name(db)
 
         doc = get_active_document(db, doc_id)
@@ -445,8 +411,6 @@ def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
             job.finished_at = utc_now_iso()
             if bill_id:
                 _aggregate_bill_after_jobs(db, bill_id)
-            elif batch_id:
-                _finalize_batch_after_jobs(db, batch_id)
             return True
         storage_path = doc.storage_path
         page_no = doc.page_no
@@ -480,8 +444,6 @@ def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
                 db.flush()
             if bill_id:
                 _aggregate_bill_after_jobs(db, bill_id)
-            elif batch_id:
-                _finalize_batch_after_jobs(db, batch_id)
     except Exception as exc:
         logger.exception("OCR job %s failed", job_id)
         with db_session() as db:
@@ -493,8 +455,6 @@ def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
                 db.flush()
             if bill_id:
                 _aggregate_bill_after_jobs(db, bill_id)
-            elif batch_id:
-                _finalize_batch_after_jobs(db, batch_id)
 
     return True
 

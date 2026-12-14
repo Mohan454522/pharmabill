@@ -44,21 +44,6 @@ from app.ledger.settings_service import get_setting
 from app.ocr.lines import parse_expiry
 from app.ocr.parser import ParsedBill
 
-TRACKABLE_FIELDS = (
-    "supplier_id",
-    "bill_no",
-    "bill_date",
-    "received_date",
-    "due_date",
-    "paper_file_no",
-    "subtotal_minor",
-    "discount_minor",
-    "taxable_minor",
-    "tax_total_minor",
-    "round_off_minor",
-    "total_minor",
-)
-
 
 class DuplicateBillError(ValueError):
     """Raised when confirming a bill whose (supplier, bill_no_normalised, bill_date) already exists."""
@@ -108,8 +93,6 @@ def get_dashboard_summary(db: Session) -> DashboardSummary:
     total_paid = sum(s.paid_minor for s in summaries)
     total_pending = sum(s.pending_minor for s in summaries)
 
-    total_bills = db.scalar(select(func.count(Bill.id)).where(Bill.status != "void")) or 0
-    suppliers_count = db.scalar(select(func.count(Supplier.id)).where(Supplier.active.is_(True))) or 0
     return DashboardSummary(
         drafts_waiting=drafts_waiting,
         confirmed_today=confirmed_today,
@@ -117,8 +100,6 @@ def get_dashboard_summary(db: Session) -> DashboardSummary:
         confirmed_month_total_minor=int(confirmed_month_total_minor or 0),
         total_paid_minor=total_paid,
         total_pending_minor=total_pending,
-        total_bills=total_bills,
-        suppliers_count=suppliers_count,
     )
 
 
@@ -301,41 +282,6 @@ def list_drafts(db: Session) -> list[tuple[Bill, Supplier | None]]:
     return list(db.execute(stmt).all())
 
 
-def list_bills(
-    db: Session,
-    *,
-    query: str | None = None,
-    status_filter: str = "all",
-) -> list[tuple[Bill, Supplier | None]]:
-    """Search and list bills for the Bill Register."""
-    stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)
-
-    if status_filter in {"draft", "confirmed", "void"}:
-        stmt = stmt.where(Bill.status == status_filter)
-    else:
-        stmt = stmt.where(Bill.status != "void")
-
-    clean_q = (query or "").strip()
-    if clean_q:
-        like_pat = f"%{clean_q}%"
-        norm_pat = f"%{normalise_bill_no(clean_q) or clean_q.upper()}%"
-        stmt = stmt.where(
-            or_(
-                Bill.bill_no.ilike(like_pat),
-                Bill.bill_no_normalised.ilike(norm_pat),
-                Bill.paper_file_no.ilike(like_pat),
-                Supplier.name.ilike(like_pat),
-                Supplier.gstin.ilike(like_pat),
-            )
-        )
-
-    stmt = stmt.order_by(
-        func.coalesce(Bill.bill_date, func.substr(Bill.created_at, 1, 10)).desc(),
-        Bill.created_at.desc(),
-    )
-    return list(db.execute(stmt).all())
-
-
 def search_bill_register(
     db: Session,
     *,
@@ -496,6 +442,30 @@ def check_business_key_duplicate(
     return db.scalar(stmt.limit(1))
 
 
+def find_already_entered(db: Session, bill: Bill) -> Bill | None:
+    """For a draft: a confirmed bill that looks like the same paper bill, or None.
+
+    Looser than the Confirm block (no date needed, since OCR often misreads it): same bill
+    number and either the same supplier or the same total. Used to tag drafts in lists.
+    """
+    if bill.status != "draft" or not bill.bill_no_normalised:
+        return None
+    same_party = []
+    if bill.supplier_id:
+        same_party.append(Bill.supplier_id == bill.supplier_id)
+    if bill.total_minor is not None:
+        same_party.append(Bill.total_minor == bill.total_minor)
+    if not same_party:
+        return None
+    stmt = select(Bill).where(
+        Bill.id != bill.id,
+        Bill.status == "confirmed",
+        Bill.bill_no_normalised == bill.bill_no_normalised,
+        or_(*same_party),
+    )
+    return db.scalar(stmt.order_by(Bill.confirmed_at.asc()).limit(1))
+
+
 def compute_total_mismatch(
     db: Session,
     *,
@@ -562,6 +532,13 @@ def apply_ocr_result_to_draft(
     if bill is None:
         raise ValueError(f"Bill {bill_id} not found.")
 
+    if bill.status != "draft":
+        # OCR finished after Confirm (or Discard): money fields only change through Edit.
+        # A confirmed bill that has no medicine lines yet may still receive them.
+        has_lines = db.scalar(select(func.count(BillLine.id)).where(BillLine.bill_id == bill_id))
+        if bill.status == "confirmed" and not has_lines:
+            replace_ocr_lines(db, bill_id=bill_id, lines=parsed.lines)
+        return {}
     bill.ocr_raw_text = raw_text
     bill.ocr_confidence = round(avg_confidence * 100.0, 1)
 
@@ -962,7 +939,13 @@ def edit_confirmed_bill(
 
     clean_reason = (reason or "").strip() or None
     clean_override_reason = (duplicate_override_reason or "").strip() or clean_reason
-    effective_override = bool(is_duplicate_override or bill.is_duplicate_override)
+    # An earlier "save as duplicate" only covers the same supplier, number and date.
+    key_changed = (bill.supplier_id, bill.bill_no_normalised, bill.bill_date) != (
+        form_data.supplier_id,
+        normalise_bill_no(form_data.bill_no),
+        form_data.bill_date,
+    )
+    effective_override = bool(is_duplicate_override or (bill.is_duplicate_override and not key_changed))
     if is_duplicate_override and not clean_override_reason:
         raise BillValidationError("Please enter a reason to save a duplicate bill.")
 
@@ -1017,6 +1000,41 @@ def edit_confirmed_bill(
         before=before_snap,
         after=_bill_snapshot(bill),
         reason=clean_reason,
+    )
+    return bill
+
+
+def discard_draft(
+    db: Session,
+    *,
+    bill_id: str,
+    staff_id: str | None = None,
+    device_label: str = "unknown",
+) -> Bill:
+    """Hide a draft that should not be entered (a re-photo, an empty or wrong upload).
+
+    Nothing is deleted: the draft becomes void and an audit row keeps who did it.
+    """
+    acquire_write_lock(db)
+    bill = get_bill(db, bill_id)
+    if bill is None:
+        raise BillValidationError("Bill not found.")
+    if bill.status != "draft":
+        raise BillValidationError("Only a draft can be discarded. Use Void for a confirmed bill.")
+    bill.status = "void"
+    bill.request_id = None
+    bill.version += 1
+    bill.updated_at = utc_now_iso()
+    db.flush()
+    record_audit(
+        db,
+        action="bill.discard_draft",
+        entity="bill",
+        entity_id=bill.id,
+        staff_id=staff_id,
+        device_label=device_label,
+        before={"status": "draft"},
+        after={"status": "void"},
     )
     return bill
 

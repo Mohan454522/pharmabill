@@ -149,32 +149,20 @@
       });
   }
 
-  var userTouchedUploadMode = false;
-  document.querySelectorAll('fieldset[data-smart-mode-picker="1"] input[name="upload_mode"]').forEach(function (rad) {
-    rad.addEventListener("change", function () {
-      userTouchedUploadMode = true;
-    });
-  });
-
   function serializeAndQueueForm(form) {
     var rawFields = [];
     var rawFiles = [];
-    var rawLastMod = [];
     var fd = new FormData(form);
     fd.forEach(function (val, key) {
       if (val instanceof File) {
-        if (val.name) {
-          rawFiles.push(val);
-          rawLastMod.push(val.lastModified || 0);
-        }
-      } else if (key !== "last_modified_json") {
+        if (val.name) rawFiles.push(val);
+      } else {
         rawFields.push([key, String(val)]);
       }
     });
     if (rawFiles.length === 0) {
       return Promise.resolve(false);
     }
-    rawFields.push(["last_modified_json", JSON.stringify(rawLastMod)]);
     return Promise.all(
       rawFiles.map(function (file) {
         return file.arrayBuffer().then(function (buf) {
@@ -212,14 +200,6 @@
   document.querySelectorAll('input[type="file"][data-auto-submit="1"]').forEach(function (inp) {
     inp.addEventListener("change", function () {
       if (inp.files && inp.files.length > 0 && inp.form) {
-        if (!userTouchedUploadMode && inp.files.length >= 2) {
-          var smartRadio = inp.form.querySelector('input[name="upload_mode"][value="smart_batch"]');
-          if (smartRadio) smartRadio.checked = true;
-        }
-        var tsInput = inp.form.querySelector('input[name="last_modified_json"]');
-        if (tsInput) {
-          tsInput.value = JSON.stringify(Array.prototype.map.call(inp.files, function (f) { return f.lastModified || 0; }));
-        }
         if (inp.form.getAttribute("data-upload-queue") === "1" && window.indexedDB && window.fetch) {
           serializeAndQueueForm(inp.form).catch(function () {
             inp.form.submit();
@@ -244,6 +224,18 @@
     if (navigator.onLine !== false) {
       flushUploadQueue(false);
     }
+  });
+
+  // Forms that need a yes first (e.g. Discard draft)
+  document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+    f.addEventListener("submit", function (evt) {
+      if (!window.confirm(f.getAttribute("data-confirm"))) evt.preventDefault();
+    });
+  });
+  document.querySelectorAll("button[data-confirm]").forEach(function (b) {
+    b.addEventListener("click", function (evt) {
+      if (!window.confirm(b.getAttribute("data-confirm"))) evt.preventDefault();
+    });
   });
 
   // 2. Image Viewer: page switching, zoom, pinch-zoom polish, and PC shortcuts (FR-REV-02 / FR-REV-07)
@@ -720,6 +712,11 @@
               tot.textContent = "\u20B9" + item.total;
               tot.hidden = false;
             }
+            var entered = row.querySelector('[data-role="entered-as"]');
+            if (entered) {
+              entered.hidden = !item.entered_as_url;
+              if (item.entered_as_url) entered.setAttribute("href", item.entered_as_url);
+            }
           });
           if (!data.any_running) {
             window.clearInterval(draftsTimer);
@@ -729,85 +726,7 @@
     }, 1200);
   }
 
-  // 7. Smart Batch progress polling & Group Review interactions (Slice 1C)
-  var batchPollBox = document.querySelector("[data-batch-poll='1']");
-  if (batchPollBox) {
-    var batchId = batchPollBox.getAttribute("data-batch-id");
-    var progBar = document.getElementById("batch-progress-bar");
-    var progText = document.getElementById("batch-progress-text");
-    var curFileEl = document.getElementById("batch-current-file");
-    var batchTimer = window.setInterval(function () {
-      fetch("/batches/" + batchId + "/status", { credentials: "same-origin" })
-        .then(function (r) { return r.json(); })
-        .then(function (st) {
-          if (progBar) {
-            progBar.max = st.total || 1;
-            progBar.value = st.done || 0;
-          }
-          if (progText) {
-            var tpl = batchPollBox.getAttribute("data-msg-progress") || "Read {done} of {total}...";
-            progText.textContent = tpl.replace("{done}", String(st.done || 0)).replace("{total}", String(st.total || 0));
-          }
-          if (curFileEl) {
-            if (st.current_filename) {
-              var ctpl = batchPollBox.getAttribute("data-msg-current") || "Reading: {filename}";
-              curFileEl.textContent = ctpl.replace("{filename}", st.current_filename);
-              curFileEl.hidden = false;
-            } else {
-              curFileEl.hidden = true;
-            }
-          }
-          if (st.ready_for_review) {
-            window.clearInterval(batchTimer);
-            window.location.reload();
-          }
-        })
-        .catch(function () {});
-    }, 1200);
-  }
-
-  var createBillsBtn = document.getElementById("batch-create-btn");
-  var groupChecks = document.querySelectorAll(".batch-group-checkbox");
-  if (createBillsBtn && groupChecks.length > 0) {
-    var refreshCreateCount = function () {
-      var cnt = 0;
-      groupChecks.forEach(function (c) { if (c.checked) cnt += 1; });
-      var tpl = createBillsBtn.getAttribute("data-label-template") || "Create bills ({count})";
-      createBillsBtn.textContent = tpl.replace("{count}", String(cnt));
-      createBillsBtn.disabled = cnt === 0;
-    };
-    groupChecks.forEach(function (chk) { chk.addEventListener("change", refreshCreateCount); });
-    refreshCreateCount();
-  }
-
-  var zoomModal = document.getElementById("batch-zoom-modal");
-  var zoomImg = document.getElementById("batch-zoom-img");
-  var zoomClose = document.getElementById("batch-zoom-close");
-  if (zoomModal && zoomImg) {
-    document.querySelectorAll("[data-zoom-preview]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        zoomImg.src = btn.getAttribute("data-zoom-preview") || "";
-        zoomModal.hidden = false;
-      });
-    });
-    if (zoomClose) {
-      zoomClose.addEventListener("click", function () { zoomModal.hidden = true; zoomImg.src = ""; });
-    }
-    zoomModal.addEventListener("click", function (evt) {
-      if (evt.target === zoomModal) {
-        zoomModal.hidden = true;
-        zoomImg.src = "";
-      }
-    });
-    document.addEventListener("keydown", function (evt) {
-      if (evt.key === "Escape" && !zoomModal.hidden) {
-        zoomModal.hidden = true;
-        zoomImg.src = "";
-      }
-    });
-  }
-
-  // 8. Unified Make Payment: searchable supplier combobox, live bill load, +/- adjustment & waterfall
+  // 7. Unified Make Payment: searchable supplier combobox, live bill load, +/- adjustment & waterfall
   var payForm = document.getElementById("payment-form");
   if (payForm) {
     var amtInput = document.getElementById("pay-amount-input");

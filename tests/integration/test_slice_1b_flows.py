@@ -206,7 +206,7 @@ def test_slice_1b_page_rotate_reorder_and_ocr_worker(isolated_env) -> None:
             ("files", ("p1.png", _make_png("PAGE ONE"), "image/png")),
             ("files", ("p2.png", golden_upright.read_bytes(), "image/png")),
         ],
-        data={"upload_mode": "single_bill"},
+        data={"one_bill": "1"},
         follow_redirects=False,
     )
     assert up_resp.status_code == 303

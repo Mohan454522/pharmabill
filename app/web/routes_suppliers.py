@@ -91,6 +91,12 @@ def _parse_manual_allocations_from_form(form_data) -> list[dict[str, object]]:
     return allocs
 
 
+
+def _parse_days(raw: str) -> int:
+    """Credit days from a form box: blank or junk means 0, never a 422 error page."""
+    raw = (raw or "").strip()
+    return max(0, int(raw)) if raw.isdigit() else 0
+
 @router.get("/suppliers", response_class=HTMLResponse)
 def suppliers_page(
     request: Request,
@@ -212,7 +218,7 @@ def create_supplier_route(
     email: str | None = Form(default=None),
     address: str | None = Form(default=None),
     licence_no: str | None = Form(default=None),
-    credit_days: int = Form(default=0),
+    credit_days: str = Form(default=""),
     opening_balance_rupees: str | None = Form(default=None),
     opening_balance_date: str | None = Form(default=None),
     aliases: str | None = Form(default=None),
@@ -233,7 +239,7 @@ def create_supplier_route(
             email=email,
             address=address,
             licence_no=licence_no,
-            credit_days=credit_days,
+            credit_days=_parse_days(credit_days),
             opening_balance_minor=ob_minor,
             opening_balance_date=opening_balance_date or today_iso(),
             aliases=parse_aliases_csv(aliases) if aliases else None,
@@ -261,7 +267,7 @@ def edit_supplier_route(
     email: str | None = Form(default=None),
     address: str | None = Form(default=None),
     licence_no: str | None = Form(default=None),
-    credit_days: int = Form(default=0),
+    credit_days: str = Form(default=""),
     opening_balance_rupees: str | None = Form(default=None),
     opening_balance_date: str | None = Form(default=None),
     aliases: str | None = Form(default=None),
@@ -284,7 +290,7 @@ def edit_supplier_route(
             email=email,
             address=address,
             licence_no=licence_no,
-            credit_days=credit_days,
+            credit_days=_parse_days(credit_days),
             opening_balance_minor=0 if ob_minor is None else ob_minor,
             opening_balance_date=opening_balance_date or "",
             aliases=parse_aliases_csv(aliases) if aliases is not None else None,

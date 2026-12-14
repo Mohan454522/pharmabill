@@ -18,7 +18,6 @@ from app.ledger.settings_service import ensure_default_settings
 from app.ocr.worker import get_ocr_worker, reparse_stored_lines
 from app.web.deps import STATIC_DIR
 from app.web.routes_bank import router as bank_router
-from app.web.routes_batches import router as batches_router
 from app.web.routes_bills import router as bills_router
 from app.web.routes_home import router as home_router
 from app.web.routes_reports import router as reports_router
@@ -88,7 +87,6 @@ def create_app(*, run_startup_migrations: bool = True) -> FastAPI:
     app.include_router(suppliers_router)
     app.include_router(bank_router)
     app.include_router(reports_router)
-    app.include_router(batches_router)
     app.include_router(bills_router)
     return app
 

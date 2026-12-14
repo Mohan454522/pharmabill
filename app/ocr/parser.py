@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 
+from app.core.ids import MONTH_NUMBERS
 from app.core.money import to_paise
 from app.ocr.engine import DocumentOcrResult, PageOcrResult, TextSpan
 from app.ocr.lines import ParsedLine, extract_lines
@@ -30,11 +31,6 @@ _DATE_PATTERNS = [
         re.IGNORECASE,
     ),
 ]
-
-_MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
-    "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
-}
 
 # Supports standard decimals (5266.00) and dot-matrix hyphenated decimals (5266-00)
 _STRICT_DECIMAL_MONEY_RE = re.compile(r"(-?\d{1,3}(?:,\d{2,3})*[.\-]\d{2}|-?\d+[.\-]\d{2})(?![.\-\d%])")
@@ -150,10 +146,6 @@ def _complete_truncated_gstin(raw14: str) -> str | None:
     return cand if validate_gstin_checksum(cand) else None
 
 
-def _parse_money_to_minor(token: str) -> int | None:
-    return to_paise(token)
-
-
 def _parse_date_string(text: str) -> str | None:
     for pat in _DATE_PATTERNS:
         m = pat.search(text)
@@ -165,7 +157,7 @@ def _parse_date_string(text: str) -> str | None:
                 day, month, year = int(g1), int(g2), int(g3)
             else:
                 day = int(g1)
-                month = _MONTHS.get(g2.lower()[:3], 0)
+                month = MONTH_NUMBERS.get(g2.lower()[:3], 0)
                 year = int(g3)
             if year < 100:
                 year += 2000 if year <= 69 else 1900
@@ -787,7 +779,7 @@ def _extract_amounts(
                     hits.append((s + 25.0, val_s, sp_conf, f"rule:{note}"))
         out: list[tuple[float, int, float, str]] = []
         for score, val_s, sp_conf, note in hits:
-            minor = _parse_money_to_minor(val_s)
+            minor = to_paise(val_s)
             if minor is None:
                 continue
             adj_score = score
@@ -976,7 +968,7 @@ def _extract_amounts(
                 mval = _validate_money_str(sp.text)
                 if not mval or ("." not in mval and "-" not in mval.lstrip("-")):
                     continue
-                minor = _parse_money_to_minor(mval)
+                minor = to_paise(mval)
                 if minor is None:
                     continue
                 nearest = min(

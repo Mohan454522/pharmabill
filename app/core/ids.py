@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from ulid import ULID
+
+from app.core.config import get_settings
+
+# Month names as printed on bills ("Nov", "NOV", "Sept") -> month number. Look up with .lower()[:3].
+MONTH_NUMBERS = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
 
 
 def new_id() -> str:
@@ -17,9 +25,14 @@ def utc_now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def shop_tz() -> timezone:
+    """The shop's time zone (IST by default). A fixed offset, so Windows needs no tz database."""
+    return timezone(timedelta(minutes=get_settings().shop_utc_offset_minutes))
+
+
 def today_iso() -> str:
-    """Return current local date in ISO 8601 YYYY-MM-DD format."""
-    return date.today().isoformat()
+    """Return today's date in the shop's time zone, YYYY-MM-DD, whatever the PC clock zone is."""
+    return datetime.now(shop_tz()).date().isoformat()
 
 
 def local_day_utc_bounds(day_iso: str) -> tuple[str, str]:
@@ -28,7 +41,7 @@ def local_day_utc_bounds(day_iso: str) -> tuple[str, str]:
     Timestamps are saved in UTC but staff think in shop time (IST), so "confirmed today"
     must compare against the local day converted to UTC.
     """
-    start_local = datetime.combine(date.fromisoformat(day_iso), datetime.min.time()).astimezone()
+    start_local = datetime.combine(date.fromisoformat(day_iso), datetime.min.time(), tzinfo=shop_tz())
     end_local = start_local + timedelta(days=1)
     fmt = "%Y-%m-%dT%H:%M:%SZ"
     return start_local.astimezone(UTC).strftime(fmt), end_local.astimezone(UTC).strftime(fmt)

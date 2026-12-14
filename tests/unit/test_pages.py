@@ -1,11 +1,9 @@
-"""Unit tests for Slice 1C page classification, subtotal guards, and S1-S15 grouping rules."""
+"""Unit tests for page classification and subtotal guards."""
 
 from __future__ import annotations
 
 from app.ocr.engine import DocumentOcrResult, PageOcrResult, TextSpan
-from app.ocr.pages import BatchPageRef, classify_page, group_batch_pages
 from app.ocr.parser import parse_bill
-from tests.golden.scenarios.fixtures import evaluate_synthetic_scenarios
 
 
 def _span(text: str, x1: float, y1: float, x2: float | None = None, y2: float | None = None, conf: float = 0.96) -> TextSpan:
@@ -97,58 +95,3 @@ def test_subtotal_vs_grand_total_and_trailing_annexure_guard() -> None:
     assert combined.bill_no == "KP-550"
     assert combined.total_minor == 753000
     assert combined.math_check_ok is True
-
-
-def test_synthetic_scenarios_s1_to_s15_benchmark() -> None:
-    """Verify S1-S15 synthetic suite achieves 100% grouping and 0 confident wrong Sure/Likely groups."""
-    res = evaluate_synthetic_scenarios()
-    assert res["confident_wrong_on_unsure"] == 0
-    assert res["scenarios_passed"] == res["scenarios_total"]
-    assert res["bills_grouped_right_pct"] == 100.0
-
-
-def test_timestamp_sorting_before_selection_order_d27() -> None:
-    """D27: Pages selected out of order still cluster cleanly when File.lastModified timestamps reflect capture order."""
-    p_a = PageOcrResult(
-        page_no=1,
-        text="KAVERI PHARMA\nGSTIN: 33AAACK1111A1ZP\nInvoice No: KP-9\nPage 1 of 2\nPage Total: 500.00\nContinued C/F",
-        spans=[
-            _span("KAVERI PHARMA DISTRIBUTORS", 0.05, 0.05),
-            _span("GSTIN: 33AAACK1111A1ZP", 0.05, 0.10),
-            _span("Invoice No: KP-9", 0.62, 0.10),
-            _span("Page 1 of 2", 0.80, 0.05),
-            _span("Page Total: 500.00", 0.65, 0.78),
-            _span("Continued C/F", 0.05, 0.85),
-        ],
-        engine="synthetic",
-        source_kind="ocr_image",
-        elapsed_ms=5,
-        avg_confidence=0.96,
-    )
-    p_b = PageOcrResult(
-        page_no=1,
-        text="KAVERI PHARMA\nGSTIN: 33AAACK1111A1ZP\nPage 2 of 2\nB/F: 500.00\nTaxable Value: 900.00\nTotal GST: 45.00\nGrand Total: 945.00",
-        spans=[
-            _span("KAVERI PHARMA DISTRIBUTORS", 0.05, 0.05),
-            _span("GSTIN: 33AAACK1111A1ZP", 0.05, 0.10),
-            _span("Page 2 of 2", 0.80, 0.05),
-            _span("B/F: 500.00", 0.65, 0.25),
-            _span("Taxable Value: 900.00", 0.65, 0.75),
-            _span("Total GST: 45.00", 0.65, 0.80),
-            _span("Grand Total: 945.00", 0.65, 0.86),
-        ],
-        engine="synthetic",
-        source_kind="ocr_image",
-        elapsed_ms=5,
-        avg_confidence=0.96,
-    )
-    # Selection order has p_b (index 0) before p_a (index 1), while timestamps restore chronological order.
-    refs = [
-        BatchPageRef("p2", "d2", 1, "IMG_2.jpg", selection_order=0, last_modified_ms=2000, rotation_deg=0, preview_url="/p2", features=classify_page(p_b)),
-        BatchPageRef("p1", "d1", 1, "IMG_1.jpg", selection_order=1, last_modified_ms=1000, rotation_deg=0, preview_url="/p1", features=classify_page(p_a)),
-    ]
-    grouped = group_batch_pages("b_ts", refs)
-    assert len(grouped["groups"]) == 1
-    assert grouped["groups"][0]["page_ids"] == ["p1", "p2"]
-    assert grouped["groups"][0]["confidence"] == "Sure"
-    assert grouped["groups"][0]["total_minor"] == 94500

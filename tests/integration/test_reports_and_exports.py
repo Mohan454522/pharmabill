@@ -150,7 +150,6 @@ def test_all_six_reports_pdf_csv_filters_sorts_and_home_links(isolated_env) -> N
     # Home shows Reports & Exports link + balanced links
     r_home = client.get("/")
     assert r_home.status_code == 200
-    assert "Reports &amp; Exports" in r_home.text
     assert "/reports?report=dues" in r_home.text
     assert "/reports?report=payments" in r_home.text
 

@@ -8,15 +8,11 @@
       <h1>{{ t("drafts.title") }}</h1>
       <p class="muted">{{ t("drafts.subtitle") }}</p>
     </div>
-    <div class="toolbar-actions">
-      <a href="/batches/report" class="btn btn-secondary btn-sm">{{ t("drafts.grouping_report_link") }}</a>
-      <a href="/bills/new" class="btn btn-primary">+ {{ t("nav.add_bill") }}</a>
-    </div>
   </div>
 
-  {% if banner %}
+  {% for banner in banners %}
   <div class="alert alert-info">{{ banner }}</div>
-  {% endif %}
+  {% endfor %}
 
   {% if not draft_cards %}
   <p class="muted">{{ t("drafts.empty") }}</p>
@@ -45,14 +41,22 @@
           <strong data-role="total" {% if item.bill.total_minor is none %}hidden{% endif %}>
             {% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% endif %}
           </strong>
-          {% if item.has_dup %}
-          <span class="badge badge-warn">Duplicate file</span>
+          {% if item.entered_as %}
+          <a class="badge badge-warn" data-role="entered-as" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>
+          {% else %}
+          <a class="badge badge-warn" data-role="entered-as" href="" hidden>{{ t("drafts.already_entered_badge") }}</a>
+          {% endif %}
+          {% if item.same_photo %}
+          <span class="badge badge-warn">{{ t("drafts.same_photo_badge") }}</span>
           {% endif %}
         </div>
       </div>
 
       <div class="draft-action">
         <a href="/bills/{{ item.bill.id }}" class="btn btn-secondary">{{ t("drafts.open_button") }}</a>
+        <form method="post" action="/bills/{{ item.bill.id }}/discard" data-confirm="{{ t('drafts.discard_confirm') }}">
+          <button type="submit" class="btn btn-link btn-sm">{{ t("drafts.discard_button") }}</button>
+        </form>
       </div>
     </article>
     {% endfor %}

@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.core.ids import MONTH_NUMBERS
 from app.core.money import to_paise
 from app.ocr.engine import PageOcrResult, TextSpan
 
@@ -50,9 +51,6 @@ _EXPIRY_RE = re.compile(
     r"|\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[A-Z]*\s*[-/' ]?\s*(\d{4}|\d{2})\b",
     re.IGNORECASE,
 )
-_MONTHS = {m: i for i, m in enumerate(
-    ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], start=1
-)}
 _NUMBER_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 _BATCH_TOKEN_RE = re.compile(r"^(?=.*\d)[A-Z0-9][A-Z0-9\-/]{2,19}$", re.IGNORECASE)
 _LETTERS_RE = re.compile(r"[A-Za-z]")
@@ -96,7 +94,7 @@ def parse_expiry(token: str | None) -> tuple[str | None, str | None]:
     if m.group(1):
         month, year_txt = int(m.group(1)), m.group(2)
     else:
-        month, year_txt = _MONTHS[m.group(3)[:3]], m.group(4)
+        month, year_txt = MONTH_NUMBERS[m.group(3)[:3].lower()], m.group(4)
     year = int(year_txt)
     if year < 100:
         year += 2000

@@ -5,6 +5,29 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.6] - 2026-12-14
+
+### Added
+- **"Already entered" tag:** a draft whose bill number matches a confirmed bill (same supplier or same total) is tagged on Drafts, the Bill Register and the review screen, on phone and PC, with a link to the existing bill.
+- **Discard draft:** removes a re-photo or wrong upload from Drafts (kept in the record, not deleted).
+- **Same photo is skipped:** uploading a photo that is already in the app makes no new bill and opens the existing one.
+
+### Changed
+- **One Add Bill form for phone and PC:** one button (camera or files) and one tick box, "these photos are pages of one bill". No more separate phone form or upload modes.
+- **Bill Register:** one layout; on a phone the rows show as cards.
+- **Home:** one big Add Bill button; menu duplicates and two little-used cards removed.
+
+### Removed
+- **Smart batch** (automatic grouping of many photos into bills): it was never used and switched itself on for 2 or more photos. Its tables are dropped by migration `20261214_0007`, which stops if any batch data exists.
+- The unused "Bill Pages Ready" upload screen, and unused code, labels and styles.
+
+### Fixed
+- OCR that finished after Confirm could overwrite a confirmed bill's lines; a confirmed bill now only changes through Edit.
+- A "save as duplicate" choice no longer carries over when the bill number, supplier or date is changed later.
+- "Today" and "confirmed today" now use shop time (IST) even if the PC clock is set to another zone.
+- Leaving "Credit days" blank on a supplier no longer shows an error page.
+- A page on a voided bill no longer counts as a duplicate photo.
+
 ## [0.1.0-beta.5] - 2026-12-09
 
 ### Added

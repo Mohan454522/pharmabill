@@ -7,13 +7,9 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from app.core.ids import MONTH_NUMBERS
 from app.core.money import to_paise
 from app.ocr.engine import extract_file
-
-_MONTHS = {
-    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
-    "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
-}
 
 _DATE_TEXT_RE = re.compile(
     r"\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\s+(\d{4})\b",
@@ -23,7 +19,6 @@ _DATE_NUM_RE = re.compile(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b")
 _UPI_ID_NEXT_RE = re.compile(r"\b(\d{10,18})\b")
 _ACCT_RE = re.compile(r"(?:A/c\.?\s*No\.?|Account\s*No\.?)\s*[:.\-]?\s*(\d[\d ]{5,20}\d)", re.IGNORECASE)
 _MICR_CHEQUE_RE = re.compile(r'["\']?(\d{6})["\']\s+\d{9}')
-_PLAIN_AMOUNT_RE = re.compile(r"(?:₹|Rs\.?|INR)?\s*([\d,]{1,10}(?:\.\d{1,2})?)")
 
 
 @dataclass(frozen=True)
@@ -48,7 +43,7 @@ def _extract_proof_date(lines: list[str], full_text: str) -> str | None:
     m_txt = _DATE_TEXT_RE.search(full_text)
     if m_txt:
         d, mon_s, y = int(m_txt.group(1)), m_txt.group(2).lower(), int(m_txt.group(3))
-        mon = _MONTHS.get(mon_s)
+        mon = MONTH_NUMBERS.get(mon_s[:3])
         if mon:
             try:
                 return date(y, mon, d).isoformat()

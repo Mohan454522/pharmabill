@@ -9,6 +9,7 @@ from PIL import Image
 
 from app.capture.image_ops import UnsupportedFileError, detect_mime_from_bytes
 from app.capture.service import (
+    find_duplicate_by_sha256,
     get_storage,
     list_active_documents,
     move_bill_document,
@@ -17,7 +18,7 @@ from app.capture.service import (
     store_uploaded_file,
 )
 from app.core.db import db_session
-from app.ledger.bill_service import create_draft_bill
+from app.ledger.bill_service import create_draft_bill, discard_draft
 
 
 def _sample_png_bytes() -> bytes:
@@ -50,10 +51,14 @@ def test_magic_byte_detection_and_heic_rejection() -> None:
 def test_store_uploaded_file_detects_hash_duplicate(isolated_env) -> None:
     png = _sample_png_bytes()
     with db_session() as db:
-        doc1, dup1 = store_uploaded_file(db, filename="page1.png", content=png)
-        doc2, dup2 = store_uploaded_file(db, filename="page1_copy.png", content=png)
+        b1, b2 = create_draft_bill(db), create_draft_bill(db)
+        doc1, dup1 = store_uploaded_file(db, filename="page1.png", content=png, bill_id=b1.id)
+        doc2, dup2 = store_uploaded_file(db, filename="page1_copy.png", content=png, bill_id=b2.id)
         assert dup1 is False
         assert dup2 is True
+        assert find_duplicate_by_sha256(db, doc1.sha256, exclude_bill_id=b2.id).bill_id == b1.id
+        discard_draft(db, bill_id=b1.id)  # a page on a discarded (void) bill no longer counts
+        assert find_duplicate_by_sha256(db, doc1.sha256, exclude_bill_id=b2.id) is None
         assert doc1.sha256 == doc2.sha256
         assert doc1.preview_path is not None
 
