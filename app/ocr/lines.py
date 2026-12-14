@@ -24,6 +24,9 @@ from app.ocr.engine import PageOcrResult, TextSpan
 
 # Column kinds, checked in this order: the first match wins for a header cell.
 _HEADER_RULES: list[tuple[str, re.Pattern[str]]] = [
+    # Columns we don't read, known so their numbers stay out of MRP/Rate:
+    # UPC (pieces per case), PKM (packed month, e.g. 0926), CS (cases), Base, SL (serial no).
+    ("other", re.compile(r"^\s*(upc|pkm|pkd|cs|cases?|base|sl|s\.?\s*no\.?)\s*$", re.IGNORECASE)),
     ("batch", re.compile(r"batch|b\.?\s*code|\blot\b", re.IGNORECASE)),
     ("expiry", re.compile(r"\bexp|expiry", re.IGNORECASE)),
     ("mrp", re.compile(r"m\.?\s*r\.?\s*p", re.IGNORECASE)),
@@ -149,7 +152,7 @@ def _merge_header(first: list[_Column], second_row: list[TextSpan] | None) -> li
         if c.kind == "mrp" and k.kind != "mrp":  # "Old" / "MRP." and "New" / "MRP." stacked
             k.label = f"{k.label} {c.label}"
             k.kind = "mrp"
-        elif k.kind in {"amount", "gst", "disc"} and c.kind in {"batch", "expiry", "mrp", "rate", "qty"}:
+        elif k.kind in {"amount", "gst", "disc", "other"} and c.kind in {"batch", "expiry", "mrp", "rate", "qty"}:
             k.kind, k.label = c.kind, c.label
         elif k.kind == "desc" and c.kind == "amount":  # "Product" / "Value"
             k.kind, k.label = "amount", f"{k.label} {c.label}"
@@ -198,6 +201,29 @@ def _first_number(texts: list[str] | None) -> str | None:
     return None
 
 
+_MONEY_RE = re.compile(r"^-?\d[\d,]*(?:\.\d{1,2})?$")
+_DECIMAL_RE = re.compile(r"\.\d{1,2}$")
+
+
+def _money_number(texts: list[str] | None) -> str | None:
+    """The MRP or rate in a cell. Neighbouring columns can spill in (a pack count '24',
+    a packed month '0926', an expiry '02/28'), so a price with paise ('430.00') wins;
+    dates are never a price."""
+    found: list[str] = []
+    for t in texts or []:
+        t = t.strip()
+        if re.fullmatch(r"\d+ \d{2}", t):  # "240 00": the dot was missed
+            t = t.replace(" ", ".")
+        t = re.sub(r"(\d):(\d{2})\b", r"\1.\2", t)  # "169:88": the dot read as a colon
+        for tok in t.split():
+            tok = tok.strip(".,;:|")
+            if _MONEY_RE.match(tok):
+                found.append(tok)
+    if not found:
+        return None
+    return next((n for n in found if _DECIMAL_RE.search(n)), found[0])
+
+
 def _clean_batch(texts: list[str] | None) -> str | None:
     for t in texts or []:
         for tok in t.replace(":", " ").split():
@@ -219,9 +245,12 @@ def _clean_desc(texts: list[str] | None) -> str | None:
     return txt[:240] if len(_LETTERS_RE.findall(txt)) >= 3 else None
 
 
-def _pattern_fallback(line: ParsedLine, tokens: list[str]) -> None:
+def _pattern_fallback(line: ParsedLine, tokens: list[str], *, dots_ok: bool = True) -> None:
     """Fill what the columns missed from the row's token order: BATCH  MM/YY  MRP."""
-    exp_idx = next((i for i, t in enumerate(tokens) if _EXPIRY_RE.fullmatch(t.strip())), None)
+    exp_idx = next(
+        (i for i, t in enumerate(tokens) if _EXPIRY_RE.fullmatch(t.strip()) and (dots_ok or "." not in t)),
+        None,
+    )
     if exp_idx is None:
         return
     if line.expiry_date is None:
@@ -259,6 +288,7 @@ def extract_lines(pages: list[PageOcrResult], group_rows) -> list[ParsedLine]:
 
 def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, start_no: int) -> list[ParsedLine]:
     out: list[ParsedLine] = []
+    has_expiry_col = False
     if True:
         rows = group_rows(spans, y_tol=0.011)
         cols: list[_Column] | None = None
@@ -270,6 +300,7 @@ def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, sta
                     nxt = rows[i + 1] if i + 1 < len(rows) else None
                     second = nxt if nxt is not None and _is_header_continuation(nxt) else None
                     cols = _merge_header(_header_columns(row), second)
+                    has_expiry_col = any(c.kind == "expiry" for c in cols)
                     i += 2 if second is not None else 1
                     continue
                 i += 1
@@ -289,8 +320,8 @@ def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, sta
             line.batch_no = _clean_batch(cells.get("batch"))
             exp_iso, exp_raw = parse_expiry(" ".join(cells.get("expiry", [])))
             line.expiry_date, line.expiry_raw = exp_iso, exp_raw
-            line.mrp_minor = to_paise(_first_number(cells.get("mrp")), allow_negative=False)
-            line.rate_minor = to_paise(_first_number(cells.get("rate")), allow_negative=False)
+            line.mrp_minor = to_paise(_money_number(cells.get("mrp")), allow_negative=False)
+            line.rate_minor = to_paise(_money_number(cells.get("rate")), allow_negative=False)
             line.amount_minor = to_paise(_first_number(list(reversed(cells.get("amount", [])))))
             hsn = _first_number(cells.get("hsn"))
             line.hsn = hsn.replace(",", "") if hsn and len(hsn.replace(",", "")) >= 4 else None
@@ -301,7 +332,8 @@ def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, sta
                 line.free_qty = float(free.replace(",", "")) if free else None
             except ValueError:
                 pass
-            _pattern_fallback(line, [tok for s in row for tok in s.text.split()])
+            # No Exp column (FMCG bills): "8.32" is money, so only "MM/YY" counts as a date there.
+            _pattern_fallback(line, [tok for s in row for tok in s.text.split()], dots_ok=has_expiry_col)
             if line.description:
                 # Batch and expiry printed inside the name cell: keep them out of the name.
                 desc = line.description
@@ -309,8 +341,9 @@ def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, sta
                     if tok:
                         desc = re.sub(r"\s*" + re.escape(tok) + r"\s*", " ", desc, flags=re.IGNORECASE).strip()
                 line.description = desc if len(_LETTERS_RE.findall(desc)) >= 3 else None
-            if line.mrp_minor and line.rate_minor and line.mrp_minor > line.rate_minor * 10:
-                line.mrp_minor = None  # misread MRP (e.g. "61.11" read as "61211")
+            if line.mrp_minor and line.rate_minor and not line.rate_minor <= line.mrp_minor <= line.rate_minor * 10:
+                # Misread MRP ("61.11" read as "61211", "70.00" read as "7.0"): blank beats wrong.
+                line.mrp_minor = None
 
             if line.description is None and out and out[-1].page_key == id(page):
                 # Batch and expiry printed on a second line under the product name.

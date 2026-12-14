@@ -5,6 +5,12 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.7] - 2026-12-14
+
+### Fixed
+- **Medicine line MRP and rate:** numbers from neighbouring columns (UPC pack count, PKM packed month, an expiry date) no longer land in MRP or Rate. A price with paise wins, dates are never a price, "169:88" is read as 169.88, and an MRP below the rate is left blank instead of wrong. On bills without an expiry column, amounts like "8.32" are no longer read as dates.
+- Stored bills get their medicine lines re-read once with the fixed parser (lines staff corrected are kept).
+
 ## [0.1.0-beta.6] - 2026-12-14
 
 ### Added

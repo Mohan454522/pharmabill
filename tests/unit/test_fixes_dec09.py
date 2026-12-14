@@ -308,3 +308,37 @@ def test_write_lock_serialises_two_payments_on_one_bill(isolated_env) -> None:
     assert len(errors) == 1 and "exceeds pending" in str(errors[0])
     with db_session() as db:
         assert get_bill_settlement_map(db, bill_ids=[bill_id])[bill_id].paid_minor == 100000
+
+
+def test_line_parser_keeps_neighbour_columns_out_of_mrp_and_rate() -> None:
+    """HUL-style bill: UPC (pack count) sits just left of MRP and PKM (packed month) near Rate."""
+    spans = [
+        _span("Product Name", 0.10, 0.30, 0.22), _span("UPC", 0.28, 0.30), _span("MRP", 0.32, 0.30),
+        _span("CS", 0.35, 0.30), _span("Pcs", 0.38, 0.30), _span("PKM", 0.46, 0.30), _span("Rate", 0.51, 0.30),
+        _span("Amt", 0.66, 0.30),
+        _span("DIABETES PLUS VANILLA 200G", 0.10, 0.36, 0.26), _span("24", 0.285, 0.36, 0.305),
+        _span("430.00", 0.32, 0.36), _span("0", 0.355, 0.36, 0.365), _span("1", 0.385, 0.36, 0.395),
+        _span("0926", 0.46, 0.36), _span("368.94", 0.51, 0.36), _span("92.45", 0.66, 0.36),
+        # no Exp column: "8.32" is money, not Aug 2032; MRP "7.0" below the rate is a misread -> blank
+        _span("GAL MV 9 GM", 0.10, 0.39, 0.20), _span("48", 0.285, 0.39, 0.305), _span("7.0", 0.32, 0.39),
+        _span("2", 0.385, 0.39, 0.395), _span("1126", 0.46, 0.39), _span("97.00", 0.51, 0.39),
+        _span("8.32", 0.66, 0.39),
+        _span("Total", 0.08, 0.45), _span("980.00", 0.66, 0.45),
+    ]
+    page = PageOcrResult(page_no=1, text="", spans=spans, avg_confidence=0.95)
+    lines = extract_lines([page], _group_spans_into_rows)
+    assert [(ln.description, ln.mrp_minor, ln.rate_minor, ln.qty, ln.expiry_date) for ln in lines] == [
+        ("DIABETES PLUS VANILLA 200G", 43000, 36894, 1.0, None),
+        ("GAL MV 9 GM", None, 9700, 2.0, None),
+    ]
+
+
+def test_line_money_ignores_dates_and_fixes_colon_for_dot() -> None:
+    from app.ocr.lines import _money_number
+
+    assert _money_number(["02/28", "20.50"]) == "20.50"
+    assert _money_number(["169:88"]) == "169.88"
+    assert _money_number(["240 00"]) == "240.00"
+    assert _money_number(["24", "430.00"]) == "430.00"
+    assert _money_number(["430"]) == "430"
+    assert _money_number(["ABC"]) is None

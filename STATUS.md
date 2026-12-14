@@ -1,6 +1,6 @@
 # STATUS (keep this short; update it when work finishes)
 
-**Version:** 0.1.0-beta.6 (2026-12-14). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
+**Version:** 0.1.0-beta.7 (2026-12-14). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
 
 ## Done
 - Phase 0, Slices 1A, 1B, 2 (ledger and front page), 2B (bank passbook, proof OCR, reports).
@@ -14,6 +14,6 @@
 4. Slice 3: backup and restore button, Windows launcher with portable Python.
 
 ## Known gaps
-- Some bill layouts still give lines without batch or expiry; staff can fill them in.
+- Some bill layouts still give lines without batch or expiry, or a blank MRP where the reading looked wrong; staff fill them in.
 - Payment proof OCR test only passes on the Windows PC (OCR output differs on Linux).
 - Drafts with no bill date sort by their UTC creation date (only matters between midnight and 5:30 am).
