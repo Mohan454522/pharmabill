@@ -5,6 +5,15 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.12] - 2026-12-15
+
+### Fixed
+- **Batch Search "Both" looks and works like before beta.11:** just the list of bill lines. The medicine price list shows only under "Medicine name".
+- One letter now searches (it showed nothing): it finds medicines and batch numbers starting with that letter.
+- When nothing is found under Medicine name or Batch no. but something is under Both, a button offers it.
+- Picking a suggestion searches only when the text is exactly a suggestion (a keyboard's word prediction could start a search on a half-typed word).
+- Example names in the search box (not in this shop's bills) replaced with plain hints.
+
 ## [0.1.0-beta.11] - 2026-12-15
 
 ### Added

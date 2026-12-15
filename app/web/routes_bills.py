@@ -986,15 +986,20 @@ def batch_search_page(
         return guard
     mode = mode if mode in SEARCH_MODES else "both"
     query = q.strip()
-    medicines = medicine_list(db, query, limit=30) if mode != "batch" and len(query) >= 2 else []
+    results = search_lines(db, query, mode=mode)
+    # Both = the plain list of bill lines, as Batch Search always was. Medicine name adds the
+    # price list (worked out from confirmed bills on every search; nothing extra is stored).
+    medicines = medicine_list(db, query, limit=30) if mode == "medicine" and query else []
+    found_in_both = len(search_lines(db, query, mode="both")) if query and not results and mode != "both" else 0
     ctx = build_base_context(request, db, staff)
     ctx.update(
         {
             "query": query,
             "mode": mode,
             "modes": SEARCH_MODES,
-            "results": search_lines(db, query, mode=mode),
+            "results": results,
             "medicines": medicines,
+            "found_in_both": found_in_both,
         }
     )
     return templates.TemplateResponse(request=request, name="batch_search.html", context=ctx)

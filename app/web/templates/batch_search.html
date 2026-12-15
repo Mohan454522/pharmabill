@@ -33,6 +33,9 @@
 
   {% if query and not results %}
   <p class="muted">{{ t("batch_search.no_results", q=query) }}</p>
+  {% if found_in_both %}
+  <p><a class="btn btn-secondary" href="/batch-search?mode=both&amp;q={{ query | urlencode }}">{{ t("batch_search.found_in_both", count=found_in_both) }}</a></p>
+  {% endif %}
   {% endif %}
 
   {% if medicines %}

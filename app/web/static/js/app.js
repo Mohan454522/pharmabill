@@ -1215,7 +1215,7 @@
         var ph = bsInput.getAttribute("data-placeholder-" + bsMode());
         if (ph) { bsInput.placeholder = ph; }
         if (bsList) { bsList.innerHTML = ""; }
-        if ((bsInput.value || "").trim().length >= 2) { batchForm.submit(); } else { bsInput.focus(); }
+        if ((bsInput.value || "").trim()) { batchForm.submit(); } else { bsInput.focus(); }
       });
     });
     var bsTimer = null;
@@ -1224,13 +1224,15 @@
     bsInput.addEventListener("input", function (e) {
       var q = (bsInput.value || "").trim();
       // Picking a suggestion searches straight away.
-      if (e.inputType === "insertReplacementText" || (!e.inputType && bsList &&
-          Array.prototype.some.call(bsList.options, function (o) { return o.value === bsInput.value; }))) {
+      // Only a real pick counts: the text must be one of the suggestions (a keyboard's own word
+      // prediction also sends "insertReplacementText" and must not search half-typed words).
+      if ((e.inputType === "insertReplacementText" || !e.inputType) && bsList && bsInput.value &&
+          Array.prototype.some.call(bsList.options, function (o) { return o.value === bsInput.value; })) {
         batchForm.submit();
         return;
       }
       if (bsTimer) { window.clearTimeout(bsTimer); }
-      if (q.length < 2 || !bsList) { return; }
+      if (!q || !bsList) { return; }
       bsTimer = window.setTimeout(function () {
         var key = bsMode() + "|" + q;
         if (key === bsLast) { return; }

@@ -37,15 +37,29 @@ def _batch_expr():
 
 
 def _name_conds(query: str) -> list[Any]:
-    """Every word typed must appear in the name, in any order: "para 500" finds "PARACETAMOL 500MG"."""
-    return [BillLine.description.ilike(f"%{w}%") for w in _WORD_RE.findall(query.upper())]
+    """Every word typed must appear in the name, in any order: "para 500" finds "PARACETAMOL 500MG".
+
+    A single letter matches the start of a word ("a" finds "AZEE 500", not every name with an a).
+    """
+    conds = []
+    for w in _WORD_RE.findall(query.upper()):
+        if len(w) == 1:
+            conds.append(or_(BillLine.description.ilike(f"{w}%"), BillLine.description.ilike(f"% {w}%")))
+        else:
+            conds.append(BillLine.description.ilike(f"%{w}%"))
+    return conds
+
+
+def _batch_cond(key: str):
+    """Batch numbers ignore dashes and spaces; one letter matches the start, more match anywhere."""
+    return _batch_expr().like(f"{key}%" if len(key) == 1 else f"%{key}%")
 
 
 def search_lines(db: Session, query: str, *, mode: str = "both", limit: int = 200) -> list[dict[str, Any]]:
     """Medicine lines across all bills (not void), exact batch matches first, then newest."""
     clean = (query or "").strip()
     mode = _clean_mode(mode)
-    if len(clean) < 2:
+    if not clean:
         return []
     key = batch_no_key(clean)
     conds = []
@@ -53,7 +67,7 @@ def search_lines(db: Session, query: str, *, mode: str = "both", limit: int = 20
     if mode in ("both", "medicine") and name_conds:
         conds.append(and_(*name_conds))
     if mode in ("both", "batch") and key:
-        conds.append(_batch_expr().like(f"%{key}%"))
+        conds.append(_batch_cond(key))
     if not conds:
         return []
     exact = case((_batch_expr() == key, 0), else_=1) if key and mode != "medicine" else None
@@ -139,7 +153,7 @@ def suggest(db: Session, query: str, *, mode: str = "both", limit: int = 10) -> 
     """Type-ahead for Batch Search: medicine names and batch numbers, most used first."""
     clean = (query or "").strip()
     mode = _clean_mode(mode)
-    if len(clean) < 2:
+    if not clean:
         return []
     out: list[dict[str, str]] = []
     if mode in ("both", "batch"):

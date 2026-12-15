@@ -69,16 +69,26 @@ def test_search_modes_suggestions_and_medicine_list(isolated_env) -> None:
         meds = suggest(db, "para", mode="medicine")
         assert len(meds) == 1 and meds[0]["kind"] == "medicine"  # two spellings, one suggestion
         assert suggest(db, "para", mode="batch") == []
-        assert suggest(db, "p", mode="both") == []
+        assert suggest(db, "", mode="both") == []
+        # One letter matches the start of a word or batch, not every name containing it.
+        assert {h["line"].description for h in search_lines(db, "d", mode="medicine")} == {"DOLO 650 TAB"}
+        assert [h["line"].batch_no for h in search_lines(db, "d", mode="batch")] == ["D650X"]
+        assert search_lines(db, "x", mode="batch") == []  # X is inside D650X, not at the start
 
     page = client.get("/batch-search", params={"q": "para", "mode": "medicine"})
     assert page.status_code == 200
     assert 'value="medicine" checked' in page.text and "Alpha Pharma, Beta Distributors" in page.text
     assert "was ₹20.00" in page.text
-    page = client.get("/batch-search", params={"q": "PCM-500", "mode": "batch"})
-    assert "Medicines" not in page.text.split("Lines on bills")[0].split("</form>")[-1]  # no medicine table in batch mode
-    assert "PCM-500" in page.text
-    page = client.get("/batch-search", params={"q": "x", "mode": "nonsense"})
+    # Both and Batch show the plain list of lines, as before; only Medicine name adds the price list.
+    for mode in ("both", "batch"):
+        page = client.get("/batch-search", params={"q": "PCM-500", "mode": mode})
+        assert "PCM-500" in page.text and "Last MRP" not in page.text
+    page = client.get("/batch-search", params={"q": "para", "mode": "medicine"})
+    assert "Last MRP" in page.text
+    # Nothing in the chosen mode, but something in Both: offer it.
+    page = client.get("/batch-search", params={"q": "dolo", "mode": "batch"})
+    assert "Nothing found" in page.text and "Found 1 line(s) when searching Both" in page.text
+    page = client.get("/batch-search", params={"q": "zz", "mode": "nonsense"})
     assert page.status_code == 200 and 'value="both" checked' in page.text
 
     r = client.get("/batch-search/suggest", params={"q": "dol", "mode": "both"})
