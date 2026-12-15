@@ -1,6 +1,6 @@
 # STATUS (keep this short; update it when work finishes)
 
-**Version:** 0.1.0-beta.12 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
+**Version:** 0.1.0-beta.13 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
 
 ## Done
 - Phase 0, Slices 1A, 1B, 2 (ledger and front page), 2B (bank passbook, proof OCR, reports).

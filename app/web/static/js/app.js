@@ -1198,61 +1198,49 @@
     recalcOldestFirst();
   }
 
-  // Batch Search: Medicine / Batch / Both choice, and suggestions while typing.
+  // Batch Search: the result rows refresh while typing (no Enter, no pop-up), and when the
+  // Medicine / Batch / Both choice changes. The address bar keeps the search, so Back works.
   var batchForm = document.querySelector("form[data-batch-search]");
-  if (batchForm) {
+  var batchResults = document.getElementById("batch-results");
+  if (batchForm && batchResults) {
     var bsInput = batchForm.querySelector("input[name='q']");
-    var bsList = document.getElementById("batch-suggest");
+    var bsTimer = null;
+    var bsSeq = 0;
     var bsMode = function () {
       var c = batchForm.querySelector("input[name='mode']:checked");
       return c ? c.value : "both";
     };
+    var bsRefresh = function () {
+      var params = "q=" + encodeURIComponent((bsInput.value || "").trim()) + "&mode=" + encodeURIComponent(bsMode());
+      var mySeq = ++bsSeq;
+      fetch("/batch-search?" + params + "&partial=1", { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) { throw new Error("search failed"); } return r.text(); })
+        .then(function (html) {
+          if (mySeq !== bsSeq) { return; }  // a newer search is on its way
+          batchResults.innerHTML = html;
+          window.history.replaceState(null, "", "/batch-search?" + params);
+        })
+        .catch(function () {});
+    };
+    bsInput.addEventListener("input", function () {
+      if (bsTimer) { window.clearTimeout(bsTimer); }
+      bsTimer = window.setTimeout(bsRefresh, 150);
+    });
+    batchForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (bsTimer) { window.clearTimeout(bsTimer); }
+      bsRefresh();
+    });
     batchForm.querySelectorAll("input[name='mode']").forEach(function (radio) {
       radio.addEventListener("change", function () {
+        var checked = batchForm.querySelector("input[name='mode']:checked");
         batchForm.querySelectorAll(".mode-option").forEach(function (lbl) {
-          lbl.classList.toggle("is-active", lbl.contains(batchForm.querySelector("input[name='mode']:checked")));
+          lbl.classList.toggle("is-active", lbl.contains(checked));
         });
         var ph = bsInput.getAttribute("data-placeholder-" + bsMode());
         if (ph) { bsInput.placeholder = ph; }
-        if (bsList) { bsList.innerHTML = ""; }
-        if ((bsInput.value || "").trim()) { batchForm.submit(); } else { bsInput.focus(); }
+        bsRefresh();
       });
-    });
-    var bsTimer = null;
-    var bsSeq = 0;
-    var bsLast = "";
-    bsInput.addEventListener("input", function (e) {
-      var q = (bsInput.value || "").trim();
-      // Picking a suggestion searches straight away.
-      // Only a real pick counts: the text must be one of the suggestions (a keyboard's own word
-      // prediction also sends "insertReplacementText" and must not search half-typed words).
-      if ((e.inputType === "insertReplacementText" || !e.inputType) && bsList && bsInput.value &&
-          Array.prototype.some.call(bsList.options, function (o) { return o.value === bsInput.value; })) {
-        batchForm.submit();
-        return;
-      }
-      if (bsTimer) { window.clearTimeout(bsTimer); }
-      if (!q || !bsList) { return; }
-      bsTimer = window.setTimeout(function () {
-        var key = bsMode() + "|" + q;
-        if (key === bsLast) { return; }
-        bsLast = key;
-        var mySeq = ++bsSeq;
-        fetch("/batch-search/suggest?q=" + encodeURIComponent(q) + "&mode=" + encodeURIComponent(bsMode()),
-              { credentials: "same-origin" })
-          .then(function (r) { return r.ok ? r.json() : { items: [] }; })
-          .then(function (data) {
-            if (mySeq !== bsSeq) { return; }  // an older answer arrived late
-            bsList.innerHTML = "";
-            (data.items || []).forEach(function (it) {
-              var opt = document.createElement("option");
-              opt.value = it.value;
-              opt.label = bsList.getAttribute("data-kind-" + it.kind) || "";
-              bsList.appendChild(opt);
-            });
-          })
-          .catch(function () {});
-      }, 200);
     });
   }
 

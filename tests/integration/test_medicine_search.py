@@ -1,4 +1,4 @@
-"""Batch Search with Medicine / Batch / Both, type-ahead suggestions, and the medicine price list."""
+"""Batch Search with Medicine / Batch / Both, rows refreshed while typing, and the medicine price list."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.core.db import db_session
 from app.ledger.bill_service import create_draft_bill
-from app.ledger.medicine_service import medicine_key, medicine_list, search_lines, suggest
+from app.ledger.medicine_service import medicine_key, medicine_list, search_lines
 from app.ledger.supplier_service import create_supplier
 from app.main import create_app
 
@@ -30,7 +30,7 @@ def _confirm(client, sup_id, bill_no, bill_date, lines):
     return bill_id
 
 
-def test_search_modes_suggestions_and_medicine_list(isolated_env) -> None:
+def test_search_modes_live_rows_and_medicine_list(isolated_env) -> None:
     client = TestClient(create_app(run_startup_migrations=False))
     client.post("/bootstrap", data={"shop_name": "Shop", "staff_name": "Mohan"}, follow_redirects=False)
     with db_session() as db:
@@ -64,12 +64,6 @@ def test_search_modes_suggestions_and_medicine_list(isolated_env) -> None:
         [dolo] = medicine_list(db, "dolo")
         assert dolo["previous_mrp_minor"] is None and dolo["bill_count"] == 1
 
-        kinds = {(s["kind"], s["value"]) for s in suggest(db, "pcm", mode="both")}
-        assert ("batch", "PCM-500") in kinds and ("batch", "PCM-501") in kinds
-        meds = suggest(db, "para", mode="medicine")
-        assert len(meds) == 1 and meds[0]["kind"] == "medicine"  # two spellings, one suggestion
-        assert suggest(db, "para", mode="batch") == []
-        assert suggest(db, "", mode="both") == []
         # One letter matches the start of a word or batch, not every name containing it.
         assert {h["line"].description for h in search_lines(db, "d", mode="medicine")} == {"DOLO 650 TAB"}
         assert [h["line"].batch_no for h in search_lines(db, "d", mode="batch")] == ["D650X"]
@@ -91,5 +85,8 @@ def test_search_modes_suggestions_and_medicine_list(isolated_env) -> None:
     page = client.get("/batch-search", params={"q": "zz", "mode": "nonsense"})
     assert page.status_code == 200 and 'value="both" checked' in page.text
 
-    r = client.get("/batch-search/suggest", params={"q": "dol", "mode": "both"})
-    assert r.status_code == 200 and r.json()["items"] == [{"value": "DOLO 650 TAB", "kind": "medicine"}]
+    # While typing the page fetches only the rows (no menu, no search box) and swaps them in.
+    part = client.get("/batch-search", params={"q": "dol", "mode": "both", "partial": 1})
+    assert part.status_code == 200 and "DOLO 650 TAB" in part.text
+    assert "<form" not in part.text and "<html" not in part.text.lower()
+    assert client.get("/batch-search/suggest", params={"q": "dol"}).status_code in (404, 405)

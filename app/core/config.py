@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_version: str = "0.1.0-beta.12"
+    app_version: str = "0.1.0-beta.13"
     host: str = "0.0.0.0"
     port: int = 8090
     data_dir: Path = Path("data")

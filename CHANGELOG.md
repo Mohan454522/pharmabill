@@ -5,6 +5,11 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.13] - 2026-12-15
+
+### Changed
+- **Batch Search rows update while you type** (every letter, no Enter needed), and when you change Both / Medicine name / Batch no. The suggestion pop-up from beta.11 is removed (owner preferred the full rows). The address keeps the search, so Back and refresh work.
+
 ## [0.1.0-beta.12] - 2026-12-15
 
 ### Fixed

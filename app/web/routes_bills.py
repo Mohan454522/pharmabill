@@ -67,7 +67,7 @@ from app.ledger.bill_service import (
     void_bill,
 )
 from app.ledger.ledger_service import get_bill_settlement_map
-from app.ledger.medicine_service import SEARCH_MODES, medicine_list, search_lines, suggest
+from app.ledger.medicine_service import SEARCH_MODES, medicine_list, search_lines
 from app.ledger.pdf_export import render_bill_register_pdf_bytes
 from app.ledger.schemas import BillUpdateInput
 from app.ledger.settings_service import get_shop_name
@@ -978,6 +978,7 @@ def batch_search_page(
     request: Request,
     q: str = Query(default=""),
     mode: str = Query(default="both"),
+    partial: int = Query(default=0),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -1002,19 +1003,9 @@ def batch_search_page(
             "found_in_both": found_in_both,
         }
     )
-    return templates.TemplateResponse(request=request, name="batch_search.html", context=ctx)
-
-
-@router.get("/batch-search/suggest")
-def batch_search_suggest(
-    q: str = Query(default=""),
-    mode: str = Query(default="both"),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> JSONResponse:
-    if not staff:
-        return JSONResponse({"items": []}, status_code=401)
-    return JSONResponse({"items": suggest(db, q, mode=mode)})
+    # While typing, the page asks for just the result rows and swaps them in (no reload).
+    name = "_batch_results.html" if partial else "batch_search.html"
+    return templates.TemplateResponse(request=request, name=name, context=ctx)
 
 
 @router.get("/bills/pdf")
