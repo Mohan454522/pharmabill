@@ -5,6 +5,14 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.8] - 2026-12-15
+
+### Fixed
+- **Bill Register "Today / Week / Month" showed nothing for new bills:** the filter used the supplier's invoice date (usually days earlier). Dates now mean the day the bill was **added** by default, newest on top; "Bill date" and "Confirmed on" are still a choice. The table shows both "Added on" and "Bill date". GST reports still go by invoice date.
+
+### Removed
+- Old copies and unused files: `docs/history/` (old PRD, rules and timelines, still in git history), `docs/scenarios.md` (Smart batch), `Makefile`, `run.ps1` (use `run.bat`).
+
 ## [0.1.0-beta.7] - 2026-12-14
 
 ### Fixed

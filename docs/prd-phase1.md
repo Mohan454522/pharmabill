@@ -3,6 +3,8 @@
 > Split from the old `PRD.md` on 2026-12-09. Later phases, Appendix B and the change history are in [`prd-later.md`](prd-later.md). Read only the section you need; agents do not read this file at start-up.
 >
 > **Owner change 2026-12-09:** Slice 2L now also keeps **batch number and expiry** per medicine line (overrides `D24` and section 12.2), so staff can search by batch and open the bill. Stock and catalog stay in later phases.
+>
+> **Owner change 2026-12-14/15:** Smart batch (Slice 1C, `FR-CAP-1x/20`, `SmartBatch`, `GroupingLog`) was **removed**: uploading several photos makes one draft per photo instead. Ignore those sections. The register's date filter now means the day a bill was **added** by default (invoice date is a choice).
 
 **Status:** Consolidated v1.4 (v1.1 plus patches v1.2, v1.3 and v1.4 merged; nothing left to apply). Reviewed once by Antigravity; its findings are applied below. Build may start after the owner glances at the `DEFAULT` items in section 3.
 **Supersedes:** v0.1 to v1.1 and the separate patch files v1.2, v1.3 and v1.4. Anything in those that conflicts with this file is dropped.
@@ -497,7 +499,7 @@ There is no `events.py` and no SSE in Phase 1 (`D15`). Every module folder has i
 11. OCR engine and file storage sit behind small interfaces so they can be swapped later.
 12. If a requirement is unclear, stop and add it to section 14; do not guess.
 
-**Commands the project must provide:** `make run` (or `run.ps1 run`), `make test`, `make migrate`, `make eval-ocr FOLDER=...`, and the Windows launcher `Start-PharmaBill.bat`.
+**Commands the project must provide:** `run.bat run`, `run.bat test`, `run.bat migrate`, `run.bat eval-ocr FOLDER`, and the Windows launcher `Start-PharmaBill.bat`.
 
 ---
 

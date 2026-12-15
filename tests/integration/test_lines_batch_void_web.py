@@ -48,7 +48,9 @@ def test_lines_batch_search_void_payment_and_register(isolated_env) -> None:
     # even though its invoice date is in January.
     reg = client.get("/bills", params={"preset": "today", "date_field": "confirmed", "status_filter": "confirmed"})
     assert "A003753" in reg.text
-    reg_bill_date = client.get("/bills", params={"preset": "today", "status_filter": "confirmed"})
+    reg_added = client.get("/bills", params={"preset": "today"})  # default: the day it was added
+    assert "A003753" in reg_added.text
+    reg_bill_date = client.get("/bills", params={"preset": "today", "date_field": "bill", "status_filter": "confirmed"})
     assert "A003753" not in reg_bill_date.text
 
     # Pay, then void the payment from the supplier page.

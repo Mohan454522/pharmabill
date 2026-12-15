@@ -264,7 +264,7 @@
     "print_btn": "Print",
     "totals_bar": "{count} bill(s) · Billed ₹{billed} · Paid/CN ₹{paid} · Pending ₹{pending}",
     "empty": "No bills match your search.",
-    "col_date": "Bill Date",
+    "col_date": "Bill date",
     "col_supplier": "Supplier",
     "col_bill_no": "Bill No",
     "col_file_no": "File No",
@@ -273,7 +273,9 @@
     "col_pending": "Pending (₹)",
     "col_status": "Status",
     "col_actions": "Image / View",
-    "view_btn": "Open"
+    "view_btn": "Open",
+    "date_field_entered": "Added on",
+    "col_entered": "Added on"
   },
   "errors": {
     "invalid_staff": "Please enter a valid staff name.",

@@ -68,7 +68,8 @@
       <label class="inline-field">
         <span>{{ t("register.date_field_label") }}</span>
         <select name="date_field">
-          <option value="bill" {% if date_field != 'confirmed' %}selected{% endif %}>{{ t("register.date_field_bill") }}</option>
+          <option value="entered" {% if date_field == 'entered' %}selected{% endif %}>{{ t("register.date_field_entered") }}</option>
+          <option value="bill" {% if date_field == 'bill' %}selected{% endif %}>{{ t("register.date_field_bill") }}</option>
           <option value="confirmed" {% if date_field == 'confirmed' %}selected{% endif %}>{{ t("register.date_field_confirmed") }}</option>
         </select>
       </label>
@@ -144,6 +145,7 @@
     <table class="register-table cards-on-phone">
       <thead>
         <tr>
+          <th>{{ t("register.col_entered") }}</th>
           <th>{{ t("register.col_date") }}</th>
           <th>{{ t("register.col_supplier") }}</th>
           <th>{{ t("register.col_bill_no") }}</th>
@@ -158,7 +160,8 @@
       <tbody>
         {% for item in entries %}
         <tr>
-          <td data-label="{{ t('register.col_date') }}">{{ item.bill.bill_date or item.bill.created_at[:10] }}</td>
+          <td data-label="{{ t('register.col_entered') }}">{{ item.entered_on or "-" }}</td>
+          <td data-label="{{ t('register.col_date') }}">{{ item.bill.bill_date or "-" }}</td>
           <td data-label="{{ t('register.col_supplier') }}">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</td>
           <td data-label="{{ t('register.col_bill_no') }}"><strong>{{ item.bill.bill_no or t("drafts.untitled") }}</strong></td>
           <td data-label="{{ t('register.col_file_no') }}">{{ item.bill.paper_file_no or "-" }}</td>

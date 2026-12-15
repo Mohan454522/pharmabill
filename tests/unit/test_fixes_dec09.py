@@ -119,10 +119,14 @@ def test_register_confirmed_today_shows_bills_with_older_invoice_dates(isolated_
         bill = _confirmed_bill(db, sup.id, "D-1", 1000, bill_date="2026-01-02")
         db.commit()
         today = today_iso()
-        by_bill_date = search_bill_register(db, date_from=today, date_to=today)
+        by_bill_date = search_bill_register(db, date_from=today, date_to=today, date_field="bill")
         by_confirmed = search_bill_register(db, date_from=today, date_to=today, date_field="confirmed")
+        by_default = search_bill_register(db, date_from=today, date_to=today)  # "Added on", the default
+        by_month = search_bill_register(db, month=today[:7])
         assert bill.id not in [e["bill"].id for e in by_bill_date["entries"]]
         assert bill.id in [e["bill"].id for e in by_confirmed["entries"]]
+        assert bill.id in [e["bill"].id for e in by_default["entries"]]
+        assert bill.id in [e["bill"].id for e in by_month["entries"]]
         assert get_dashboard_summary(db).confirmed_today == 1
         start, end = local_day_utc_bounds(today)
         assert start < end

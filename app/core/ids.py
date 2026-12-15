@@ -45,3 +45,16 @@ def local_day_utc_bounds(day_iso: str) -> tuple[str, str]:
     end_local = start_local + timedelta(days=1)
     fmt = "%Y-%m-%dT%H:%M:%SZ"
     return start_local.astimezone(UTC).strftime(fmt), end_local.astimezone(UTC).strftime(fmt)
+
+
+def local_date_of(ts: str | None) -> str | None:
+    """'2026-12-15T07:20:00Z' (UTC, as stored) -> '2026-12-15', the shop-time day it happened."""
+    if not ts:
+        return None
+    try:
+        when = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except ValueError:
+        return ts[:10]
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(shop_tz()).date().isoformat()

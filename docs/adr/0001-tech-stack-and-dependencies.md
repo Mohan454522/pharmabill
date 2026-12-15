@@ -15,7 +15,7 @@ PharmaBill runs locally on a single Windows shop PC (without Docker, Postgres, o
    - On Windows, installing the newest PyPI releases `opencv-python-headless==5.1.0.95` (`cv2.pyd`) and `pymupdf==2.2` (`_mupdf.pyd`) triggered `ImportError: DLL load failed ... An Application Control policy has blocked this file`.
    - Resolution: `pyproject.toml` pins **`opencv-python-headless==4.11.0.86`** and **`pymupdf==1.27.2.3`**, both of which pass Windows Application Control cleanly without bypassing or weakening host security policies.
 3. **PowerShell Execution Policy:**
-   - Windows default ExecutionPolicy blocks unsigned `.ps1` scripts; [run.bat](../../run.bat) is provided alongside [run.ps1](../../run.ps1) for direct Command Prompt / double-click usage.
+   - Windows default ExecutionPolicy blocks unsigned `.ps1` scripts; [run.bat](../../run.bat) is used instead of a `.ps1` script, for direct Command Prompt / double-click usage.
 
 ## Decisions & Dependency Reasons
 - **FastAPI + Uvicorn:** Lightweight async/sync ASGI web server serving HTML and JSON endpoints cleanly over LAN.

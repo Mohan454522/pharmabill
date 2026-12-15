@@ -36,7 +36,7 @@ from app.capture.service import (
 )
 from app.core.db import get_db
 from app.core.i18n import t
-from app.core.ids import new_id
+from app.core.ids import local_date_of, new_id
 from app.ledger.bill_service import (
     BillValidationError,
     DuplicateBillError,
@@ -754,7 +754,7 @@ def _resolve_register_query(
     group_by: str,
     sort_by: str,
     preset: str,
-    date_field: str = "bill",
+    date_field: str = "entered",
 ) -> tuple[dict[str, Any], dict[str, str], str | None]:
     allowed_statuses = {"all", "draft", "confirmed", "void", "unpaid", "part_paid", "paid", "overdue"}
     clean_status = status_filter if status_filter in allowed_statuses else "all"
@@ -762,7 +762,7 @@ def _resolve_register_query(
     eff_from = date_from.strip()
     eff_to = date_to.strip()
     clean_preset = preset.strip()
-    clean_date_field = "confirmed" if date_field == "confirmed" else "bill"
+    clean_date_field = date_field if date_field in {"entered", "bill", "confirmed"} else "entered"
 
     filter_error: str | None = None
     try:
@@ -786,7 +786,7 @@ def _resolve_register_query(
         )
     except BillValidationError as exc:
         filter_error = str(exc)
-        reg = search_bill_register(db, query=q, status_filter=clean_status, sort_by=sort_by)
+        reg = search_bill_register(db, query=q, status_filter=clean_status, sort_by=sort_by, date_field=clean_date_field)
 
     resolved = {
         "q": q,
@@ -821,7 +821,7 @@ def bill_register_page(
     group_by: str = Query(default="none"),
     sort_by: str = Query(default="date_desc"),
     preset: str = Query(default=""),
-    date_field: str = Query(default="bill"),
+    date_field: str = Query(default="entered"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -858,6 +858,7 @@ def bill_register_page(
                 "pages_count": len(docs),
                 "first_preview_url": f"/documents/{docs[0].id}/preview?page=1" if docs else None,
                 "entered_as": find_already_entered(db, bill),
+                "entered_on": local_date_of(bill.created_at),
             }
         )
 
@@ -874,10 +875,10 @@ def bill_register_page(
             res["paper_file_no"].strip(),
             res["group_by"] != "none",
             res["sort_by"] != "date_desc",
-            res["date_field"] != "bill",
+            res["date_field"] != "entered",
         ]
     )
-    pdf_params = {k: v for k, v in res.items() if v and k != "preset" and not (k == "date_field" and v == "bill")}
+    pdf_params = {k: v for k, v in res.items() if v and k != "preset" and not (k == "date_field" and v == "entered")}
     pdf_url = "/bills/pdf" + (f"?{urlencode(pdf_params)}" if pdf_params else "")
 
     ctx = build_base_context(request, db, staff)
@@ -937,7 +938,7 @@ def bill_register_pdf(
     group_by: str = Query(default="none"),
     sort_by: str = Query(default="date_desc"),
     preset: str = Query(default=""),
-    date_field: str = Query(default="bill"),
+    date_field: str = Query(default="entered"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:

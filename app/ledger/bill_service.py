@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
-from app.core.ids import local_day_utc_bounds, new_id, today_iso, utc_now_iso
+from app.core.ids import local_date_of, local_day_utc_bounds, new_id, today_iso, utc_now_iso
 from app.core.keys import batch_no_key, bill_no_key
 from app.ledger.ledger_service import (
     BillSettlement,
@@ -296,7 +297,7 @@ def search_bill_register(
     paper_file_no: str | None = None,
     group_by: str = "none",
     sort_by: str = "date_desc",
-    date_field: str = "bill",
+    date_field: str = "entered",
 ) -> dict[str, Any]:
     """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings."""
     stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)
@@ -313,22 +314,27 @@ def search_bill_register(
         stmt = stmt.where(Bill.supplier_id == supplier_id.strip())
 
     eff_date = func.coalesce(Bill.bill_date, func.substr(Bill.created_at, 1, 10))
-    if date_field == "confirmed":
-        # "Confirmed today" means the day staff pressed Confirm (shop time), not the supplier's
-        # invoice date, which is usually a few days earlier.
+    if date_field in {"entered", "confirmed"}:
+        # Staff think "today's bills" = bills added (or confirmed) today in shop time, not the
+        # supplier's invoice date, which is usually days earlier.
+        stamp = Bill.created_at if date_field == "entered" else Bill.confirmed_at
+        if month and month.strip():
+            first = validate_iso_date(month.strip()[:7] + "-01", "Month")
+            nxt = (date.fromisoformat(first).replace(day=28) + timedelta(days=4)).replace(day=1)
+            date_from, date_to = first, (nxt - timedelta(days=1)).isoformat()
         if date_from and date_from.strip():
             start, _ = local_day_utc_bounds(validate_iso_date(date_from, "From date"))
-            stmt = stmt.where(Bill.confirmed_at >= start)
+            stmt = stmt.where(stamp >= start)
         if date_to and date_to.strip():
             _, end = local_day_utc_bounds(validate_iso_date(date_to, "To date"))
-            stmt = stmt.where(Bill.confirmed_at < end)
+            stmt = stmt.where(stamp < end)
     else:
         if date_from and date_from.strip():
             stmt = stmt.where(eff_date >= validate_iso_date(date_from, "From date"))
         if date_to and date_to.strip():
             stmt = stmt.where(eff_date <= validate_iso_date(date_to, "To date"))
-    if month and month.strip():
-        stmt = stmt.where(eff_date.startswith(month.strip()[:7]))
+        if month and month.strip():
+            stmt = stmt.where(eff_date.startswith(month.strip()[:7]))
 
     if min_total_minor is not None:
         stmt = stmt.where(Bill.total_minor.is_not(None), Bill.total_minor >= min_total_minor)
@@ -351,7 +357,10 @@ def search_bill_register(
             )
         )
 
-    stmt = stmt.order_by(eff_date.desc(), Bill.created_at.desc())
+    if date_field == "bill":
+        stmt = stmt.order_by(eff_date.desc(), Bill.created_at.desc())
+    else:
+        stmt = stmt.order_by(Bill.created_at.desc())  # newest added on top
     raw_rows = list(db.execute(stmt).all())
     settlement_map = get_bill_settlement_map(db, bill_ids=[b.id for b, _ in raw_rows])
 
@@ -364,8 +373,10 @@ def search_bill_register(
 
     valid_sorts = {"date_desc", "date_asc", "total_desc", "total_asc", "pending_desc", "supplier_asc"}
     clean_sort = sort_by if sort_by in valid_sorts else "date_desc"
-    if clean_sort == "date_asc":
+    if clean_sort == "date_asc" and date_field == "bill":
         entries.sort(key=lambda e: (e["bill"].bill_date or e["bill"].created_at[:10], e["bill"].created_at))
+    elif clean_sort == "date_asc":
+        entries.reverse()
     elif clean_sort == "total_desc":
         entries.sort(key=lambda e: int(e["bill"].total_minor or -1), reverse=True)
     elif clean_sort == "total_asc":
@@ -390,7 +401,10 @@ def search_bill_register(
             b = item["bill"]
             s = item["supplier"]
             st = item["settlement"]
-            bdate = b.bill_date or b.created_at[:10]
+            if date_field == "bill":
+                bdate = b.bill_date or b.created_at[:10]
+            else:
+                bdate = local_date_of(b.confirmed_at if date_field == "confirmed" else b.created_at) or "-"
             if clean_group == "date":
                 key = bdate
                 label = bdate

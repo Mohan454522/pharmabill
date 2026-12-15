@@ -189,7 +189,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
     assert "PP-102" in reg_part
     assert "PP-101" not in reg_part
 
-    reg_nov = client.get(f"/bills?month=2026-11&supplier_id={sup1_id}&group_by=date&min_total=1000&max_total=2000").text
+    reg_nov = client.get(f"/bills?date_field=bill&month=2026-11&supplier_id={sup1_id}&group_by=date&min_total=1000&max_total=2000").text
     assert "PP-102" in reg_nov
     assert "AA-201" not in reg_nov
     assert "1 bill(s)" in reg_nov

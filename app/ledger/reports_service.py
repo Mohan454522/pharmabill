@@ -522,6 +522,7 @@ def build_bills_report(
         paper_file_no=paper_file_no or None,
         group_by=group_by,
         sort_by=sort_by,
+        date_field="bill",  # GST / CA reports go by invoice date
     )
     reg["report_type"] = "bills"
     reg["rows"] = reg["entries"]
