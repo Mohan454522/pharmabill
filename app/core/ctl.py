@@ -123,6 +123,15 @@ def _terminate_pid(pid: int) -> None:
         pass
 
 
+def _terminate_and_wait(pid: int, seconds: float = 6.0) -> None:
+    if pid == os.getpid():
+        return
+    _terminate_pid(pid)
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and is_pid_alive(pid):
+        time.sleep(0.15)
+
+
 def _print_urls(port: int) -> None:
     lan_ip = get_lan_ip()
     print(f"  This PC      : http://localhost:{port}")
@@ -143,24 +152,40 @@ def start_server(
     pid_file = get_pid_file(settings.data_dir)
     log_file = get_log_file(settings.data_dir)
 
+    # Only one PharmaBill may run, and it must be this code. A server still running the same
+    # version is reused; an older one (left from before an update, or started in another
+    # window) is stopped first, because it would keep serving the old code.
     existing = read_pid_record(pid_file)
     if existing and is_pid_alive(existing.pid):
         health = probe_health(existing.port)
-        if health is not None:
+        if health is not None and health.get("version") == settings.app_version:
             print(f"PharmaBill is already running (PID {existing.pid}, v{health.get('version', '?')}).")
             _print_urls(existing.port)
             if open_browser:
                 webbrowser.open(f"http://localhost:{existing.port}")
             return 0
+        print(f"Stopping the old PharmaBill (v{(health or {}).get('version', '?')}) to start v{settings.app_version}...")
+        _terminate_and_wait(existing.pid)
     remove_pid_record(pid_file)
 
     untracked = probe_health(active_port)
     if untracked is not None:
-        print(f"PharmaBill is already running on port {active_port} (v{untracked.get('version', '?')}) in another window.")
-        _print_urls(active_port)
-        if open_browser:
-            webbrowser.open(f"http://localhost:{active_port}")
-        return 0
+        if untracked.get("version") == settings.app_version:
+            print(f"PharmaBill v{settings.app_version} is already running on port {active_port} in another window.")
+            _print_urls(active_port)
+            if open_browser:
+                webbrowser.open(f"http://localhost:{active_port}")
+            return 0
+        other_pid = int(untracked["pid"]) if str(untracked.get("pid", "")).isdigit() else None
+        if other_pid is None:
+            print(f"An old PharmaBill (v{untracked.get('version', '?')}) is running on port {active_port} in another "
+                  "window. Close that window (or press Ctrl+C in it), then press Start again.")
+            return 1
+        print(f"Stopping the old PharmaBill (v{untracked.get('version', '?')}) to start v{settings.app_version}...")
+        _terminate_and_wait(other_pid)
+        if probe_health(active_port, timeout=0.5) is not None:
+            print(f"Port {active_port} is still busy. Close the other PharmaBill window, then try again.")
+            return 1
 
     if migrate:
         print("Applying database migrations...")
@@ -251,10 +276,16 @@ def stop_server(*, port: int | None = None) -> int:
         return 0
 
     remove_pid_record(pid_file)
-    if probe_health(active_port) is not None:
+    other = probe_health(active_port)
+    if other is not None:
+        if str(other.get("pid", "")).isdigit():
+            _terminate_and_wait(int(other["pid"]))
+            if probe_health(active_port, timeout=0.5) is None:
+                print(f"PharmaBill stopped (PID {other['pid']}, started in another window).")
+                return 0
         print(
-            f"PharmaBill is running on port {active_port} in another foreground terminal window. "
-            "Press Ctrl+C in that window to stop it."
+            f"PharmaBill is running on port {active_port} in another window. "
+            "Close that window (or press Ctrl+C in it) to stop it."
         )
         return 1
 

@@ -95,6 +95,30 @@ def test_ctl_pid_and_background_start_stop_status(isolated_env) -> None:
         assert read_pid_record(pid_file) is None
 
 
+def test_ctl_start_replaces_an_old_version_left_running(isolated_env, monkeypatch) -> None:
+    """After an update, Start in the Control Panel must not keep serving the old code."""
+    port = _find_free_port()
+    monkeypatch.setenv("PHARMABILL_APP_VERSION", "0.0.1-old")
+    get_settings.cache_clear()
+    try:
+        assert start_server(port=port, migrate=False, wait_seconds=15.0) == 0
+        old = probe_health(port, timeout=1.0)
+        assert old is not None and old["version"] == "0.0.1-old"
+        # Forget the PID file, as if the old server was started from another window.
+        remove_pid_record(get_pid_file(isolated_env.data_dir))
+
+        monkeypatch.delenv("PHARMABILL_APP_VERSION")
+        get_settings.cache_clear()
+        assert start_server(port=port, migrate=False, wait_seconds=15.0) == 0
+        new = probe_health(port, timeout=1.0)
+        assert new is not None and new["version"] == get_settings().app_version
+        assert new["pid"] != old["pid"]
+    finally:
+        get_settings.cache_clear()
+        stop_server(port=port)
+        assert probe_health(port, timeout=0.5) is None
+
+
 def test_release_notes_parser_and_live_changelog(tmp_path: Path) -> None:
     sample_md = """# Changelog
 

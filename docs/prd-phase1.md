@@ -373,7 +373,7 @@ Each requirement shows its slice in brackets: 1A, 1B, 1C, 2, 2L, 3, 4 (or Phase 
 - `FR-BAK-04` [3] Full open export and import (section 10).
 - `FR-OPS-01` [3] Diagnostics screen (6.1).
 - `FR-OPS-02` [4] "Report OCR issue" button on a bill packages image, raw OCR text and parser trace into a ZIP.
-- `FR-OPS-03` [1A] Start page with address and QR code; [3] Windows launcher `Start-PharmaBill.bat` with portable Python; update flow makes an automatic backup first and migrates the schema at startup.
+- `FR-OPS-03` [1A] Start page with address and QR code; [3] Windows launcher `Start-PharmaBill.bat` (Control Panel) with portable Python; update flow makes an automatic backup first and migrates the schema at startup.
 - `FR-SEC-01` [1A] No login (D2); staff bootstrap and picker (D2a); notice in Settings (4.5).
 
 ## 8. Non-functional requirements
@@ -459,7 +459,7 @@ Rules:
 ```
 pharmabill/
   AGENTS.md  README.md  CHANGELOG.md  pyproject.toml  Makefile  run.ps1
-  Start-PharmaBill.bat      (Slice 3 adds portable Python)
+  Start-PharmaBill.bat      (the one launcher; Slice 3 adds portable Python)
   .env.example  .gitignore  (ignores data/, *.db, .env, real bill images)
   app/
     main.py                 startup: migrations, OCR worker, LAN IP + QR
@@ -499,7 +499,7 @@ There is no `events.py` and no SSE in Phase 1 (`D15`). Every module folder has i
 11. OCR engine and file storage sit behind small interfaces so they can be swapped later.
 12. If a requirement is unclear, stop and add it to section 14; do not guess.
 
-**Commands the project must provide:** `run.bat run`, `run.bat test`, `run.bat migrate`, `run.bat eval-ocr FOLDER`, and the Windows launcher `Start-PharmaBill.bat`.
+**Commands the project must provide:** one Windows launcher, `Start-PharmaBill.bat` (Control Panel; Start migrates, replaces an older running version and opens the browser; also Stop, Status, Open, Test). OCR evaluation runs as `python -m app.ocr.eval --folder FOLDER`.
 
 ---
 

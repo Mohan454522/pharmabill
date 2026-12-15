@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import io
+import os
 import logging
 import shutil
 
@@ -47,7 +48,8 @@ def _lan_base_url(request: Request) -> str:
 @router.get("/health")
 def health() -> JSONResponse:
     settings = get_settings()
-    return JSONResponse({"status": "ok", "version": settings.app_version})
+    # pid lets the launcher stop this exact server even if it was started some other way.
+    return JSONResponse({"status": "ok", "version": settings.app_version, "pid": os.getpid()})
 
 
 @router.get("/qr.png")

@@ -26,7 +26,7 @@ Read more only when the task needs it:
 
 ## Commands (Windows)
 Always call tools as `.\.venv\Scripts\python.exe -m ...` (plain `.exe` wrappers can be blocked by Windows, WinError 4551).
-- `Start-PharmaBill.bat` menu, or `run.bat start | stop | restart | status | open | run`
-- `run.bat migrate` (also runs automatically at start) · `run.bat test` · `run.bat eval-ocr sample` · `run.bat prefill sample` · `run.bat learn --write-rules`
-- After changing code, run `run.bat restart`: a running server keeps the old code.
+- Run: `Start-PharmaBill.bat` (Control Panel; option 1 stops an older running version, migrates, starts, opens the browser). Also `Start-PharmaBill start | stop | status | open | test`. `run.bat` only passes on to it.
+- After changing code, bump `app_version`: Start replaces a running server whose version differs. Tell the owner to open the Control Panel and press 1.
+- OCR tools have no launcher: `.\.venv\Scripts\python.exe -m app.ocr.eval --folder sample`, `-m app.ocr.prefill --folder sample`, `-m app.ocr.learn --write-rules`.
 - Git: commit each finished change on `main`. The owner pushes to the private GitHub repo (account Mohan454522) with `git push`.

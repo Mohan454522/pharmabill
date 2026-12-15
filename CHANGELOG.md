@@ -5,6 +5,13 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.15] - 2026-12-15
+
+### Fixed
+- **One way to run it: the PharmaBill Control Panel (`Start-PharmaBill.bat`).** "1 Start" (or just Enter) now replaces an older version that is still running after an update; before, it said "already running" and kept serving the old code. It also stops a PharmaBill started from another window.
+- The menu is down to Start, Stop, Status and Wi-Fi address, Open in browser, Run tests. OCR evaluation, prefill and learn are developer tools (`python -m app.ocr.eval` etc.).
+- `run.bat` is now only a pass-through to the Control Panel (double-clicking it used to start a second kind of server the menu could not stop).
+
 ## [0.1.0-beta.14] - 2026-12-15
 
 From the audit report's "Do this week" list. Each fix has a test that failed before it.

@@ -8,33 +8,16 @@ Start with [AGENTS.md](AGENTS.md) (rules and commands) and [STATUS.md](STATUS.md
 
 ## Quick Start (Windows)
 
-**Easiest (one-place menu):** Double-click **`Start-PharmaBill.bat`** in this folder to get a numbered menu for **Start**, **Stop**, **Restart**, **Status**, **Open Browser**, **Migrate**, **Test**, and **Eval**.
+**Double-click `Start-PharmaBill.bat`** (the PharmaBill Control Panel) and press **1** or Enter. That is the one way to run it. Start opens the browser, applies database updates, and if an older version is still running (after an update) it stops that one first, so the newest code always runs. The menu also has Stop, Status and Wi-Fi address, Open in browser, and Run tests.
 
-Or run short commands from PowerShell / Command Prompt:
-
-```cmd
-:: Easy one-word background commands (auto-applies DB migrations before start)
-run.bat start            :: Start in background (default port 8090)
-run.bat stop             :: Stop background server cleanly
-run.bat restart          :: Stop + migrate + start fresh after any update
-run.bat status           :: Show RUNNING/STOPPED, PID, version & Wi-Fi URL
-run.bat open             :: Open http://localhost:8090 in your browser
-
-:: Foreground / dev & evaluation commands
-run.bat run              :: Start in foreground terminal (Ctrl+C to stop)
-run.bat migrate          :: Run database migrations
-run.bat test             :: Run all automated tests
-run.bat eval-ocr sample  :: Run OCR evaluation on sample/ (or tests\golden)
-run.bat prefill sample   :: Pre-fill sample/expected.csv from current OCR
-run.bat learn            :: Show OCR correction report & suggest YAML rules
-```
+From a Command Prompt in this folder: `Start-PharmaBill start | stop | status | open | test`. (`run.bat` is the old name and just passes on to it.)
 
 ## Project Layout
 - `app/core/` — Config, SQLite WAL DB setup, ULIDs, i18n (`locales/en.json`), safe local file storage, audit log, background start/stop controller (`ctl.py`), central `CHANGELOG.md` hover parser (`release_notes.py`).
 - `app/ledger/` — Staff, Settings, Suppliers (opening balance, Tally-style payee aliases, contact, DL, credit days), Bank Accounts & Passbook (`bank_service.py`), Bills (optimistic-lock edits, duplicate override, void, computed statuses, register sort & filtered A4 PDF export), Payments (oldest-first & manual split, `+/-` adjustments, bank sync, proof docs, `D22`/`D23` credit application), Credit Notes & Expiry Returns, Business Reports & Excel/PDF Exports (`reports_service.py`), and unified PDF engine (`pdf_export.py`).
 - `app/capture/` — Document storage abstraction (`save_original`, `save_preview`, `save_derived`), file validation (magic bytes), preview rendering, derived server rotation, and page reordering.
 - `app/ocr/` — Pluggable `OcrEngine` (RapidOCR + pypdfium2 + optional Tesseract), orientation-aware preprocessing, page classifier (`pages.py`), medicine line reader (`lines.py`), bill parser + bank/GPay/cheque proof OCR (`bank_ocr.py`), dynamic YAML rule loader, CSV prefill, confirmed-correction learner (`learn.py`), and offline evaluation CLI (`eval.py`).
-- `app/web/` — FastAPI routes (`routes_home.py`, `routes_suppliers.py`, `routes_bank.py`, `routes_reports.py`, `routes_bills.py`), Jinja2 templates, and single-font responsive CSS/JS.
+- `app/web/` — FastAPI routes (`routes_home.py`, `routes_suppliers.py`, `routes_bank.py`, `routes_reports.py`, `routes_bills.py`, `routes_settings.py`), Jinja2 templates, and single-font responsive CSS/JS.
 - `migrations/` — Alembic database migrations.
 - `tests/` — Unit tests, integration tests, synthetic golden bills (`tests/golden/`).
 - `docs/` — Architecture notes, Windows setup guide, PRD and ADRs.
