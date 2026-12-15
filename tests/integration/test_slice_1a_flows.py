@@ -298,8 +298,8 @@ def test_one_add_bill_form_for_phone_and_pc_and_live_biz_dup_warning(isolated_en
         for ua in ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0", "Mozilla/5.0 (Linux; Android 14) Mobile")
     ]
     assert pages[0] == pages[1]  # phone and PC get the same page
-    assert pages[0].count('type="file"') == 1
-    assert "Take photo or choose files" in pages[0]
+    assert pages[0].count('type="file"') == 2  # camera + choose files, same for phone and PC
+    assert "Take photo" in pages[0] and 'id="stay-mode"' in pages[0]
 
     # Confirm a bill from golden PDF first
     pdf_path = Path(__file__).resolve().parent.parent / "golden" / "golden_05_digital_multipage.pdf"

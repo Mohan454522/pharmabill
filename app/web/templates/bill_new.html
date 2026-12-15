@@ -29,15 +29,36 @@
       <input type="checkbox" name="one_bill" value="1">
       <span>{{ t("capture.one_bill_label") }}</span>
     </label>
-    <label class="btn btn-primary btn-block file-trigger">
-      <span>{{ t("capture.upload_trigger") }}</span>
-      <input type="file" name="files" accept="image/*,.pdf,application/pdf" multiple data-auto-submit="1" class="sr-file">
+    <div class="capture-buttons">
+      <label class="btn btn-primary btn-lg file-trigger">
+        <span>{{ t("capture.camera_button") }}</span>
+        <input type="file" name="files" accept="image/*" capture="environment" data-auto-submit="1" class="sr-file">
+      </label>
+      <label class="btn btn-secondary btn-lg file-trigger">
+        <span>{{ t("capture.files_button") }}</span>
+        <input type="file" name="files" accept="image/*,.pdf,application/pdf" multiple data-auto-submit="1" class="sr-file">
+      </label>
+    </div>
+    <label class="radio-row">
+      <input type="checkbox" id="stay-mode" checked>
+      <span>{{ t("capture.stay_label") }}</span>
     </label>
     <p class="muted" style="margin:0; font-size:0.88rem;">{{ t("capture.upload_help") }}</p>
     <noscript>
       <button type="submit" class="btn btn-primary">{{ t("capture.upload_button") }}</button>
     </noscript>
   </form>
+
+  <div id="capture-session" class="alert alert-info capture-session" hidden aria-live="polite"
+       data-msg-sent="{{ t('capture.session_sent', count='{count}') }}"
+       data-msg-sending="{{ t('capture.session_sending', count='{count}') }}"
+       data-msg-skipped="{{ t('capture.session_skipped', count='{count}') }}">
+    <div>
+      <strong id="capture-sent-count"></strong>
+      <div id="capture-status" class="capture-status muted"></div>
+    </div>
+    <a href="/drafts" class="btn btn-primary">{{ t("capture.session_check_btn") }}</a>
+  </div>
 </section>
 
 <form method="post" action="/bills/manual">

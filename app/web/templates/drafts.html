@@ -2,11 +2,17 @@
 {% block title %}{{ t("drafts.title") }} - {{ t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card" data-drafts-poll="{{ '1' if any_running else '0' }}">
+<section class="card" data-drafts-poll="1">
   <div class="section-head">
     <div>
       <h1>{{ t("drafts.title") }}</h1>
       <p class="muted">{{ t("drafts.subtitle") }}</p>
+    </div>
+    <div class="toolbar-actions">
+      {% if first_to_check %}
+      <a href="/bills/{{ first_to_check }}" class="btn btn-primary">{{ t("drafts.start_checking_btn") }}</a>
+      {% endif %}
+      <a href="/bills/new" class="btn btn-secondary">{{ t("review.add_bill_btn") }}</a>
     </div>
   </div>
 

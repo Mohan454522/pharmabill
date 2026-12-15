@@ -98,7 +98,6 @@
   "capture": {
     "title": "Add Bill",
     "subtitle": "Snap a photo or pick bill files to start OCR right away.",
-    "upload_trigger": "Take photo or choose files",
     "paper_file_label": "Paper File No. (optional)",
     "paper_file_placeholder": "e.g., Nov-14",
     "upload_button": "Upload & Read",
@@ -112,7 +111,14 @@
     "move_left_btn": "< Move",
     "move_right_btn": "Move >",
     "one_bill_label": "These photos are pages of one bill",
-    "upload_help": "On a phone this opens the camera or your photos. Each photo becomes its own bill unless you tick the box above. A photo that is already in the app is skipped."
+    "upload_help": "Each photo becomes its own bill unless you tick \"pages of one bill\". A photo that is already in the app is skipped. With \"Stay here\" on, photos upload in the background so you can take the next one straight away.",
+    "camera_button": "Take photo",
+    "files_button": "Choose photos or PDF",
+    "stay_label": "Stay here for the next photo (this device remembers it)",
+    "session_sent": "{count} bill(s) sent. Reading them now.",
+    "session_sending": "Sending {count}...",
+    "session_skipped": "{count} already in the app, skipped.",
+    "session_check_btn": "Check them now"
   },
   "drafts": {
     "title": "Draft Bills",
@@ -135,7 +141,9 @@
     "discard_button": "Discard",
     "discard_confirm": "Discard this draft? It will be hidden from Drafts (kept in the record, not deleted).",
     "discarded_banner": "Draft discarded.",
-    "skipped_same_photo_banner": "{count} photo(s) skipped: already in the app."
+    "skipped_same_photo_banner": "{count} photo(s) skipped: already in the app.",
+    "failed_files_banner": "{count} file(s) could not be read (not a photo or PDF, or too big). The others were added.",
+    "start_checking_btn": "Start checking (oldest first) →"
   },
   "review": {
     "title_draft": "Review & Confirm Bill",
@@ -232,7 +240,8 @@
     "add_bill_btn": "+ Add bill",
     "next_banner": "Bill confirmed. Here is the next bill to check ({left} waiting).",
     "all_done_banner": "Bill confirmed. No more bills waiting to be checked.",
-    "view_previous_link": "See the bill you just confirmed"
+    "view_previous_link": "See the bill you just confirmed",
+    "discarded_next_banner": "Draft discarded. Here is the next bill to check."
   },
   "register": {
     "title": "Bill Register",

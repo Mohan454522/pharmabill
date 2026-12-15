@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlencode
 
@@ -21,7 +23,7 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.capture.image_ops import UnsupportedFileError
+from app.capture.image_ops import UnsupportedFileError, detect_mime_from_bytes
 from app.capture.service import (
     find_duplicate_by_sha256,
     get_active_document,
@@ -34,6 +36,7 @@ from app.capture.service import (
     soft_delete_document,
     store_uploaded_file,
 )
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import local_date_of, new_id
@@ -83,6 +86,7 @@ from app.web.deps import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("pharmabill")
 
 
 def _map_upload_error(exc: Exception) -> str:
@@ -205,13 +209,24 @@ def _build_review_context(
     duplicate_error_bill_id: str | None = None,
     form_override: dict[str, str] | None = None,
     edit_reason: str = "",
+    typed_lines: list[LineInput] | None = None,
 ) -> dict[str, Any]:
     ctx = build_base_context(request, db, staff)
     ocr_draft = _parse_ocr_draft(bill)
     ocr_status = get_bill_ocr_status(db, bill.id)
     pages_view = _build_bill_pages_view(db, bill.id)
     suppliers = list_suppliers(db)
-    lines = list_bill_lines(db, bill.id)
+    lines: list[Any] = list(list_bill_lines(db, bill.id))
+    if typed_lines is not None:
+        # Re-showing the form after an error: keep exactly what staff typed (it was rolled back).
+        lines = [
+            SimpleNamespace(
+                id=r.line_id, description=r.description, batch_no=r.batch_no, raw_text="", is_user_edited=True,
+                expiry_text=r.expiry, mrp_text=r.mrp, rate_text=r.rate, qty_text=r.qty,
+            )
+            for r in typed_lines
+            if r.line_id != "new" or any((r.description, r.batch_no, r.expiry, r.mrp, r.rate, r.qty))
+        ]
     hash_dups = has_hash_duplicates_for_bill(db, bill.id)
     warnings_info = _compute_review_warnings(db, bill)
     confirmed_staff = get_staff_by_id(db, bill.confirmed_by) if bill.confirmed_by else None
@@ -383,60 +398,87 @@ async def create_bill_from_upload(
         return _fail(t("errors.no_file_selected"))
 
     device_label = extract_device_label(request)
+    max_bytes = get_settings().upload_max_mb * 1024 * 1024
     payloads: list[tuple[str, bytes]] = []
     existing_bill_ids: list[str] = []
+    errors: list[str] = []
+    seen_hashes: set[str] = set()
     for upload in valid_files:
         content = await upload.read()
-        same = find_duplicate_by_sha256(db, hashlib.sha256(content).hexdigest())
+        name = upload.filename or "bill.jpg"
+        # Check each file on its own: one bad photo must not throw away the others.
+        try:
+            if len(content) > max_bytes:
+                raise ValueError("exceeds")
+            detect_mime_from_bytes(content, name)
+        except (UnsupportedFileError, ValueError) as exc:
+            errors.append(f"{name}: {_map_upload_error(exc)}")
+            continue
+        digest = hashlib.sha256(content).hexdigest()
+        if digest in seen_hashes:  # the same photo picked twice in one go
+            continue
+        seen_hashes.add(digest)
+        same = find_duplicate_by_sha256(db, digest)
         if same is not None:
             existing_bill_ids.append(str(same.bill_id))
         else:
-            payloads.append((upload.filename or "bill.jpg", content))
+            payloads.append((name, content))
 
     if not payloads:
-        target_url = f"/bills/{existing_bill_ids[0]}?banner=same_photo"
-        return JSONResponse({"redirect_url": target_url}) if is_ajax else RedirectResponse(
-            url=target_url, status_code=status.HTTP_303_SEE_OTHER
-        )
+        if existing_bill_ids:
+            target_url = f"/bills/{existing_bill_ids[0]}?banner=same_photo"
+            if is_ajax:
+                return JSONResponse({"redirect_url": target_url, "created": [], "skipped": len(existing_bill_ids),
+                                     "errors": errors, "existing_url": target_url})
+            return RedirectResponse(url=target_url, status_code=status.HTTP_303_SEE_OTHER)
+        return _fail("; ".join(errors) or t("errors.no_file_selected"))
 
     groups = [payloads] if one_bill else [[item] for item in payloads]
     created_bill_ids: list[str] = []
-    try:
-        for group in groups:
-            bill = create_draft_bill(
-                db,
-                paper_file_no=paper_file_no,
-                staff_id=staff.id,
-                device_label=device_label,
-                source_channel="file_upload",
-            )
-            for filename, content in group:
-                store_uploaded_file(
+    for group in groups:
+        try:
+            with db.begin_nested():  # a photo that fails while saving only loses its own draft
+                bill = create_draft_bill(
                     db,
-                    filename=filename,
-                    content=content,
-                    bill_id=bill.id,
-                    source_channel="file_upload",
-                    device_label=device_label,
+                    paper_file_no=paper_file_no,
                     staff_id=staff.id,
+                    device_label=device_label,
+                    source_channel="file_upload",
                 )
-            enqueue_bill_ocr(db, bill_id=bill.id)
-            created_bill_ids.append(bill.id)
-    except (UnsupportedFileError, ValueError) as exc:
-        db.rollback()
-        return _fail(_map_upload_error(exc))
+                for filename, content in group:
+                    store_uploaded_file(
+                        db,
+                        filename=filename,
+                        content=content,
+                        bill_id=bill.id,
+                        source_channel="file_upload",
+                        device_label=device_label,
+                        staff_id=staff.id,
+                    )
+                enqueue_bill_ocr(db, bill_id=bill.id)
+                created_bill_ids.append(bill.id)
+        except Exception as exc:  # unreadable image, disk error...
+            logger.exception("Upload of %s failed", group[0][0])
+            errors.append(f"{group[0][0]}: {_map_upload_error(exc)}")
 
     db.commit()
-    get_ocr_worker().notify()
-    if len(created_bill_ids) >= 2 or existing_bill_ids:
-        query = {"queued": len(created_bill_ids)}
+    if created_bill_ids:
+        get_ocr_worker().notify()
+    if not created_bill_ids:
+        return _fail("; ".join(errors))
+    if len(created_bill_ids) >= 2 or existing_bill_ids or errors:
+        query: dict[str, Any] = {"queued": len(created_bill_ids)}
         if existing_bill_ids:
             query["skipped"] = len(existing_bill_ids)
+        if errors:
+            query["failed"] = len(errors)
         target_url = f"/drafts?{urlencode(query)}"
     else:
         target_url = f"/bills/{created_bill_ids[0]}"
     if is_ajax:
-        return JSONResponse({"redirect_url": target_url})
+        return JSONResponse(
+            {"redirect_url": target_url, "created": created_bill_ids, "skipped": len(existing_bill_ids), "errors": errors}
+        )
     return RedirectResponse(url=target_url, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -655,6 +697,7 @@ def drafts_list_page(
     queued: int = Query(default=0, ge=0),
     skipped: int = Query(default=0, ge=0),
     discarded: int = Query(default=0, ge=0),
+    failed: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -687,8 +730,18 @@ def drafts_list_page(
         banners.append(t("drafts.skipped_same_photo_banner", count=skipped))
     if discarded:
         banners.append(t("drafts.discarded_banner"))
+    if failed:
+        banners.append(t("drafts.failed_files_banner", count=failed))
     ctx = build_base_context(request, db, staff)
-    ctx.update({"draft_cards": draft_cards, "any_running": any_running, "banners": banners})
+    nxt, _ = next_draft(db)
+    ctx.update(
+        {
+            "draft_cards": draft_cards,
+            "any_running": any_running,
+            "banners": banners,
+            "first_to_check": nxt.id if nxt is not None else None,
+        }
+    )
     return templates.TemplateResponse(request=request, name="drafts.html", context=ctx)
 
 
@@ -696,6 +749,7 @@ def drafts_list_page(
 def discard_draft_route(
     bill_id: str,
     request: Request,
+    then: str = Query(default=""),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -708,6 +762,10 @@ def discard_draft_route(
         db.rollback()
         return RedirectResponse(url=f"/bills/{bill_id}", status_code=status.HTTP_303_SEE_OTHER)
     db.commit()
+    if then == "next":  # discarded from the review screen: carry on with the next bill
+        nxt, _ = next_draft(db)
+        if nxt is not None:
+            return RedirectResponse(url=f"/bills/{nxt.id}?banner=discarded_next", status_code=status.HTTP_303_SEE_OTHER)
     return RedirectResponse(url="/drafts?discarded=1", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1030,6 +1088,7 @@ def bill_review_page(
         "reordered": t("review.reordered_banner"),
         "same_photo": t("review.same_photo_banner"),
         "all_done": t("review.all_done_banner"),
+        "discarded_next": t("review.discarded_next_banner"),
     }
     nxt, waiting = next_draft(db, exclude_id=bill.id)
     if banner == "next":
@@ -1338,12 +1397,13 @@ def save_draft_route(
         round_off_rupees=round_off_rupees,
         total_rupees=total_rupees,
     )
+    typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
         save_bill_lines(
             db,
             bill_id=bill.id,
-            rows=_lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty),
+            rows=typed_lines,
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
@@ -1363,7 +1423,7 @@ def save_draft_route(
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except BillValidationError as exc:
         db.rollback()
-        ctx = _build_review_context(request, db, staff, bill, error=str(exc), form_override=submitted)
+        ctx = _build_review_context(request, db, staff, bill, error=str(exc), form_override=submitted, typed_lines=typed_lines)
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=400)
 
     return RedirectResponse(url=f"/bills/{bill.id}?banner=saved", status_code=status.HTTP_303_SEE_OTHER)
@@ -1422,12 +1482,13 @@ def confirm_bill_route(
         round_off_rupees=round_off_rupees,
         total_rupees=total_rupees,
     )
+    typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
         save_bill_lines(
             db,
             bill_id=bill.id,
-            rows=_lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty),
+            rows=typed_lines,
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
@@ -1457,7 +1518,7 @@ def confirm_bill_route(
             bill,
             error=t("errors.duplicate_confirm_blocked"),
             duplicate_error_bill_id=exc.existing_bill_id,
-            form_override=submitted,
+            form_override=submitted, typed_lines=typed_lines,
         )
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except BillValidationError as exc:
@@ -1469,7 +1530,7 @@ def confirm_bill_route(
             bill,
             error=str(exc),
             duplicate_error_bill_id=("override" if is_duplicate_override else None),
-            form_override=submitted,
+            form_override=submitted, typed_lines=typed_lines,
         )
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=400)
 
@@ -1537,12 +1598,13 @@ def edit_confirmed_bill_route(
         round_off_rupees=round_off_rupees,
         total_rupees=total_rupees,
     )
+    typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
         save_bill_lines(
             db,
             bill_id=bill.id,
-            rows=_lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty),
+            rows=typed_lines,
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
@@ -1574,7 +1636,7 @@ def edit_confirmed_bill_route(
             error=t("errors.duplicate_confirm_blocked"),
             edit_mode=True,
             duplicate_error_bill_id=exc.existing_bill_id,
-            form_override=submitted,
+            form_override=submitted, typed_lines=typed_lines,
             edit_reason=reason or "",
         )
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
@@ -1587,7 +1649,7 @@ def edit_confirmed_bill_route(
             bill,
             error=str(exc),
             edit_mode=True,
-            form_override=submitted,
+            form_override=submitted, typed_lines=typed_lines,
             edit_reason=reason or "",
         )
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=400)

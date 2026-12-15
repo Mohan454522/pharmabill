@@ -5,6 +5,18 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.10] - 2026-12-15
+
+### Added
+- **Fast capture:** Add bill has "Take photo" and "Choose photos or PDF" buttons and a switch "Stay here for the next photo" (each phone or PC remembers it, on by default). With it on, each photo uploads in the background and becomes its own draft, a counter shows how many were sent, and "Check them now" opens Drafts. Off = go to the bill after each photo, as before.
+- **Drafts list is live:** new drafts from another phone appear, checked ones disappear, without reloading. "Start checking (oldest first)" and "+ Add bill" buttons.
+- Discard on the review screen goes on to the next draft.
+
+### Fixed
+- One unreadable file (HEIC, too big, not a photo) no longer fails the whole upload; the others are added and the bad one is named.
+- The same photo picked twice in one go makes one draft, not two.
+- Medicine lines typed on the review screen are kept when Save or Confirm shows an error (they were lost).
+
 ## [0.1.0-beta.9] - 2026-12-15
 
 ### Fixed

@@ -107,7 +107,20 @@
     });
   }
 
-  function flushUploadQueue(redirectOnSuccess) {
+  // One flush at a time, so two quick photos are never sent twice; each queued item keeps
+  // its own callbacks (the counter on the Add bill screen).
+  var flushChain = Promise.resolve();
+  var itemHooks = {};
+  function flushUploadQueue(redirectOnSuccess, hooks) {
+    flushChain = flushChain.then(function () {
+      return flushUploadQueueNow(redirectOnSuccess, hooks);
+    }, function () {
+      return flushUploadQueueNow(redirectOnSuccess, hooks);
+    });
+    return flushChain;
+  }
+
+  function flushUploadQueueNow(redirectOnSuccess, defaultHooks) {
     return idbGetAll()
       .then(function (items) {
         if (!items || items.length === 0) {
@@ -117,14 +130,20 @@
         var chain = Promise.resolve();
         items.forEach(function (item) {
           chain = chain.then(function () {
+            var hooks = itemHooks[item.id] || defaultHooks || {};
             return sendQueuedItem(item).then(function (res) {
               if (res.ok) {
                 if (res.data && res.data.redirect_url) lastRedirect = res.data.redirect_url;
+                delete itemHooks[item.id];
+                if (hooks.onResult) hooks.onResult(res.data || {});
                 return idbDelete(item.id);
               }
               if (res.status >= 400 && res.status < 500) {
+                delete itemHooks[item.id];
                 return idbDelete(item.id).then(function () {
-                  throw { validationError: (res.data && res.data.error) || "Upload rejected." };
+                  var msg = (res.data && res.data.error) || "Upload rejected.";
+                  if (hooks.onError) { hooks.onError(msg); return; }
+                  throw { validationError: msg };
                 });
               }
               throw new Error("server_error");
@@ -149,7 +168,7 @@
       });
   }
 
-  function serializeAndQueueForm(form) {
+  function serializeAndQueueForm(form, hooks) {
     var rawFields = [];
     var rawFiles = [];
     var fd = new FormData(form);
@@ -178,8 +197,10 @@
           files: serializedFiles,
           createdAt: Date.now()
         };
+        if (hooks) itemHooks[entry.id] = hooks;
         return idbPut(entry).then(function () {
-          return flushUploadQueue(true);
+          // "Stay here" mode: send in the background and keep the camera screen open.
+          return flushUploadQueue(!hooks, hooks);
         });
       })
       .then(function () {
@@ -197,11 +218,60 @@
     });
   });
 
+  // Add bill: "Stay here for the next photo" switch, remembered on this device (default on).
+  var stayToggle = document.getElementById("stay-mode");
+  var STAY_KEY = "pharmabill_stay_mode";
+  if (stayToggle) {
+    try { stayToggle.checked = window.localStorage.getItem(STAY_KEY) !== "0"; } catch (e) { /* private mode */ }
+    stayToggle.addEventListener("change", function () {
+      try { window.localStorage.setItem(STAY_KEY, stayToggle.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+    });
+  }
+  var session = document.getElementById("capture-session");
+  var sessionSent = 0;
+  var sessionPending = 0;
+  function showSession(extraMsg, isError) {
+    if (!session) return;
+    session.hidden = false;
+    var countEl = document.getElementById("capture-sent-count");
+    var statusEl = document.getElementById("capture-status");
+    if (countEl) countEl.textContent = session.getAttribute("data-msg-sent").replace("{count}", String(sessionSent));
+    if (statusEl) {
+      var parts = [];
+      if (sessionPending > 0) parts.push(session.getAttribute("data-msg-sending").replace("{count}", String(sessionPending)));
+      if (extraMsg) parts.push(extraMsg);
+      statusEl.textContent = parts.join(" ");
+      statusEl.className = isError ? "capture-status error-text" : "capture-status muted";
+    }
+  }
+  function stayHooks(n) {
+    sessionPending += n;
+    showSession("");
+    return {
+      onResult: function (data) {
+        sessionPending = Math.max(0, sessionPending - n);
+        sessionSent += (data.created || []).length;
+        var notes = [];
+        if (data.skipped) notes.push(session.getAttribute("data-msg-skipped").replace("{count}", String(data.skipped)));
+        (data.errors || []).forEach(function (m) { notes.push(m); });
+        showSession(notes.join(" "), (data.errors || []).length > 0);
+      },
+      onError: function (msg) {
+        sessionPending = Math.max(0, sessionPending - n);
+        showSession(msg, true);
+      }
+    };
+  }
+
   document.querySelectorAll('input[type="file"][data-auto-submit="1"]').forEach(function (inp) {
     inp.addEventListener("change", function () {
       if (inp.files && inp.files.length > 0 && inp.form) {
         if (inp.form.getAttribute("data-upload-queue") === "1" && window.indexedDB && window.fetch) {
-          serializeAndQueueForm(inp.form).catch(function () {
+          var stay = stayToggle && stayToggle.checked && session;
+          var hooks = stay ? stayHooks(inp.files.length) : undefined;
+          serializeAndQueueForm(inp.form, hooks).then(function () {
+            if (stay) inp.value = "";  // ready for the next photo
+          }).catch(function () {
             inp.form.submit();
           });
         } else {
@@ -688,10 +758,14 @@
     pollTimerId = window.setTimeout(pollOcrOnce, 600);
   }
 
-  // 6. Lightweight status polling on Drafts list while jobs are running
+  // 6. Drafts list stays live: OCR progress every 1.2 s while reading, otherwise a check every
+  // 5 s; when drafts are added (another phone) or removed (confirmed elsewhere) the list reloads.
   var draftsSection = document.querySelector("[data-drafts-poll='1']");
   if (draftsSection) {
-    var draftsTimer = window.setInterval(function () {
+    var draftsBusy = false;
+    var pollDrafts = function () {
+      if (draftsBusy || document.hidden) { window.setTimeout(pollDrafts, 5000); return; }
+      draftsBusy = true;
       fetch("/drafts/poll", { credentials: "same-origin" })
         .then(function (r) { return r.json(); })
         .then(function (data) {
@@ -718,12 +792,17 @@
               if (item.entered_as_url) entered.setAttribute("href", item.entered_as_url);
             }
           });
-          if (!data.any_running) {
-            window.clearInterval(draftsTimer);
-          }
+          var onPage = Array.prototype.map.call(document.querySelectorAll(".draft-row[data-bill-id]"), function (r) {
+            return r.getAttribute("data-bill-id");
+          }).sort().join(",");
+          var onServer = (data.items || []).map(function (i) { return i.bill_id; }).sort().join(",");
+          if (onPage !== onServer) { window.location.reload(); return; }
+          draftsBusy = false;
+          window.setTimeout(pollDrafts, data.any_running ? 1200 : 5000);
         })
-        .catch(function () {});
-    }, 1200);
+        .catch(function () { draftsBusy = false; window.setTimeout(pollDrafts, 5000); });
+    };
+    window.setTimeout(pollDrafts, 1200);
   }
 
   // 7. Unified Make Payment: searchable supplier combobox, live bill load, +/- adjustment & waterfall

@@ -419,7 +419,7 @@
         <button type="submit" formaction="/bills/{{ bill.id }}/confirm" class="btn btn-primary btn-lg" data-primary-submit="1">
           {{ t("review.confirm_btn") }}
         </button>
-        <button type="submit" formaction="/bills/{{ bill.id }}/discard" formnovalidate class="btn btn-link" data-confirm="{{ t('drafts.discard_confirm') }}">
+        <button type="submit" formaction="/bills/{{ bill.id }}/discard?then=next" formnovalidate class="btn btn-link" data-confirm="{{ t('drafts.discard_confirm') }}">
           {{ t("drafts.discard_button") }}
         </button>
       </div>

@@ -25,10 +25,10 @@
       {% if editable %}
       <td><input type="hidden" name="line_id" value="{{ ln.id }}"><input type="text" name="line_desc" value="{{ ln.description or '' }}" maxlength="240" title="{{ ln.raw_text }}"></td>
       <td><input type="text" name="line_batch" value="{{ ln.batch_no or '' }}" maxlength="64" class="input-sm"></td>
-      <td><input type="text" name="line_exp" value="{{ format_expiry(ln.expiry_date, ln.expiry_raw) }}" placeholder="MM/YY" maxlength="8" class="input-xs"></td>
-      <td><input type="text" inputmode="decimal" name="line_mrp" value="{{ format_minor(ln.mrp_minor) }}" class="input-sm num"></td>
-      <td><input type="text" inputmode="decimal" name="line_rate" value="{{ format_minor(ln.rate_minor) }}" class="input-sm num"></td>
-      <td><input type="text" inputmode="decimal" name="line_qty" value="{{ '%g'|format(ln.qty) if ln.qty is not none else '' }}" class="input-xs num"></td>
+      <td><input type="text" name="line_exp" value="{{ ln.expiry_text if ln.expiry_text is defined else format_expiry(ln.expiry_date, ln.expiry_raw) }}" placeholder="MM/YY" maxlength="8" class="input-xs"></td>
+      <td><input type="text" inputmode="decimal" name="line_mrp" value="{{ ln.mrp_text if ln.mrp_text is defined else format_minor(ln.mrp_minor) }}" class="input-sm num"></td>
+      <td><input type="text" inputmode="decimal" name="line_rate" value="{{ ln.rate_text if ln.rate_text is defined else format_minor(ln.rate_minor) }}" class="input-sm num"></td>
+      <td><input type="text" inputmode="decimal" name="line_qty" value="{{ ln.qty_text if ln.qty_text is defined else ('%g'|format(ln.qty) if ln.qty is not none else '') }}" class="input-xs num"></td>
       {% else %}
       <td>{{ ln.description or ln.raw_text[:60] }}</td>
       <td><a href="/batch-search?q={{ ln.batch_no|urlencode }}">{{ ln.batch_no or "" }}</a></td>
