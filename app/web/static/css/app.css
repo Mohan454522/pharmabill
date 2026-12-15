@@ -1228,6 +1228,11 @@ input[type="file"]::file-selector-button:hover {
 .lines-table td:nth-child(2) { min-width: 180px; }
 .batch-search-form { margin: 0.75rem 0; }
 .batch-search-form input[type="search"] { flex: 1; min-width: 220px; font-size: 1.1rem; }
+.mode-choice { border: 0; padding: 0; margin: 0 0 0.6rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.mode-choice legend { float: left; margin-right: 0.5rem; font-size: 0.9rem; }
+.mode-option { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px; padding: 0.35rem 0.85rem;
+  border: 1px solid var(--border); border-radius: 999px; cursor: pointer; font-weight: 500; }
+.mode-option.is-active { border-color: var(--primary); background: rgba(15, 118, 110, 0.08); font-weight: 600; }
 
 /* Shared date filter (_period.html). The off-screen button is the form's default, so Enter = Apply. */
 .period-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }

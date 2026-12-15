@@ -25,7 +25,6 @@ from app.ledger.bill_service import (
     list_bill_lines,
     reopen_bill_as_draft,
     save_bill_lines,
-    search_batches,
     search_bill_register,
 )
 from app.ledger.ledger_service import (
@@ -35,6 +34,7 @@ from app.ledger.ledger_service import (
     record_payment,
     void_payment,
 )
+from app.ledger.medicine_service import search_lines
 from app.ledger.models import BankTransaction, BillRevision
 from app.ledger.schemas import BillUpdateInput
 from app.ledger.supplier_service import create_supplier
@@ -206,11 +206,11 @@ def test_lines_save_protect_from_ocr_and_batch_search(isolated_env) -> None:
             form_data=BillUpdateInput(supplier_id=sup.id, bill_no="B-77", bill_date="2026-11-30", total_minor=1000),
         )
         db.commit()
-        hits = search_batches(db, "DL-1235")
+        hits = search_lines(db, "DL-1235")
         assert len(hits) == 1 and hits[0]["exact_batch"] and hits[0]["supplier"].name == "Batch Pharma"
         assert hits[0]["bill"].bill_no == "B-77"
-        assert len(search_batches(db, "pan 40")) == 1  # medicine name works too
-        assert search_batches(db, "x") == []
+        assert len(search_lines(db, "pan 40")) == 1  # medicine name works too
+        assert search_lines(db, "x") == []
 
         # Clearing the name removes the line.
         pan = list_bill_lines(db, bill.id)[1]
@@ -268,7 +268,7 @@ def test_stored_bills_get_lines_reread_once_and_staff_edits_are_kept(isolated_en
         assert [ln.batch_no for ln in list_bill_lines(db, plain.id)] == ["DL123"]
         assert [ln.description for ln in list_bill_lines(db, edited.id)] == ["MY LINE"]
         assert worker.reparse_stored_lines(db) == 0  # only once per parser version
-        assert search_batches(db, "dl-123")[0]["bill"].id == plain.id
+        assert search_lines(db, "dl-123")[0]["bill"].id == plain.id
 
 
 def test_write_lock_serialises_two_payments_on_one_bill(isolated_env) -> None:

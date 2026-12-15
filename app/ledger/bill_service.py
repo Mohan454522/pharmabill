@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
 from app.core.ids import local_date_of, local_day_utc_bounds, new_id, today_iso, utc_now_iso
-from app.core.keys import batch_no_key, bill_no_key
+from app.core.keys import bill_no_key
 from app.ledger.ledger_service import (
     BillSettlement,
     BillValidationError,
@@ -238,38 +238,6 @@ def _parse_qty(raw: str | None, desc: str) -> float | None:
         return float(txt)
     except ValueError as exc:
         raise BillValidationError(f"Quantity '{raw}' on line '{desc}' must be a number.") from exc
-
-
-def search_batches(db: Session, query: str, *, limit: int = 200) -> list[dict[str, Any]]:
-    """Find medicine lines by batch number (or medicine name) across all bills, newest first.
-
-    Batch numbers match ignoring dashes, slashes and spaces, so "KRT-563" finds "KRT563".
-    Void bills are left out; drafts are included and marked, so a just-scanned bill shows up.
-    """
-    clean = (query or "").strip()
-    if len(clean) < 2:
-        return []
-    key = batch_no_key(clean)
-    batch_expr = func.upper(
-        func.replace(func.replace(func.replace(func.replace(BillLine.batch_no, "-", ""), "/", ""), " ", ""), ".", "")
-    )
-    conds = [BillLine.description.ilike(f"%{clean}%")]
-    if key:
-        conds.append(batch_expr.like(f"%{key}%"))
-    stmt = (
-        select(BillLine, Bill, Supplier)
-        .join(Bill, BillLine.bill_id == Bill.id)
-        .outerjoin(Supplier, Bill.supplier_id == Supplier.id)
-        .where(Bill.status != "void", or_(*conds))
-        .order_by(func.coalesce(Bill.bill_date, func.substr(Bill.created_at, 1, 10)).desc(), BillLine.line_no.asc())
-        .limit(limit)
-    )
-    out = []
-    for ln, bill, sup in db.execute(stmt).all():
-        exact = bool(key) and batch_no_key(ln.batch_no) == key
-        out.append({"line": ln, "bill": bill, "supplier": sup, "exact_batch": exact})
-    out.sort(key=lambda r: not r["exact_batch"])  # exact batch matches first, order kept otherwise
-    return out
 
 
 def count_drafts(db: Session) -> int:

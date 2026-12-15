@@ -5,6 +5,16 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.11] - 2026-12-15
+
+### Added
+- **Batch Search choices:** "Search in" Both (default), Medicine name, or Batch no. Changing the choice searches again straight away.
+- **Suggestions as you type** (medicine names and batch numbers, most used first, two spellings of one medicine shown once). Picking one searches.
+- **Medicine price list** on Batch Search: one row per medicine from confirmed bills with the last MRP, last rate, suppliers, last bill and how many bills; when the MRP changed it shows "was ₹…", so a wrong OCR MRP stands out.
+
+### Changed
+- Medicine name search matches every typed word in any order ("500 para" finds "PARACETAMOL 500MG"). Before, the words had to be typed exactly as on the bill.
+
 ## [0.1.0-beta.10] - 2026-12-15
 
 ### Added

@@ -63,11 +63,11 @@ from app.ledger.bill_service import (
     reopen_bill_as_draft,
     save_bill_lines,
     save_draft_bill,
-    search_batches,
     search_bill_register,
     void_bill,
 )
 from app.ledger.ledger_service import get_bill_settlement_map
+from app.ledger.medicine_service import SEARCH_MODES, medicine_list, search_lines, suggest
 from app.ledger.pdf_export import render_bill_register_pdf_bytes
 from app.ledger.schemas import BillUpdateInput
 from app.ledger.settings_service import get_shop_name
@@ -977,15 +977,39 @@ def bill_register_page(
 def batch_search_page(
     request: Request,
     q: str = Query(default=""),
+    mode: str = Query(default="both"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
     guard = _guard_staff(db, staff)
     if guard:
         return guard
+    mode = mode if mode in SEARCH_MODES else "both"
+    query = q.strip()
+    medicines = medicine_list(db, query, limit=30) if mode != "batch" and len(query) >= 2 else []
     ctx = build_base_context(request, db, staff)
-    ctx.update({"query": q.strip(), "results": search_batches(db, q)})
+    ctx.update(
+        {
+            "query": query,
+            "mode": mode,
+            "modes": SEARCH_MODES,
+            "results": search_lines(db, query, mode=mode),
+            "medicines": medicines,
+        }
+    )
     return templates.TemplateResponse(request=request, name="batch_search.html", context=ctx)
+
+
+@router.get("/batch-search/suggest")
+def batch_search_suggest(
+    q: str = Query(default=""),
+    mode: str = Query(default="both"),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> JSONResponse:
+    if not staff:
+        return JSONResponse({"items": []}, status_code=401)
+    return JSONResponse({"items": suggest(db, q, mode=mode)})
 
 
 @router.get("/bills/pdf")

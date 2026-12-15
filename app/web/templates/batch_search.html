@@ -10,16 +10,70 @@
     </div>
   </div>
 
-  <form method="get" action="/batch-search" class="toolbar-actions batch-search-form">
-    <input type="search" name="q" value="{{ query }}" placeholder="{{ t('batch_search.placeholder') }}" autofocus autocomplete="off" autocapitalize="characters">
-    <button type="submit" class="btn btn-primary">{{ t("batch_search.search_btn") }}</button>
+  <form method="get" action="/batch-search" class="batch-search-form" data-batch-search>
+    <fieldset class="mode-choice" role="radiogroup" aria-label="{{ t('batch_search.mode_label') }}">
+      <legend class="muted">{{ t("batch_search.mode_label") }}</legend>
+      {% for m in modes %}
+      <label class="mode-option{% if mode == m %} is-active{% endif %}">
+        <input type="radio" name="mode" value="{{ m }}" {% if mode == m %}checked{% endif %}>
+        {{ t("batch_search.mode_" ~ m) }}
+      </label>
+      {% endfor %}
+    </fieldset>
+    <div class="toolbar-actions">
+      <input type="search" name="q" value="{{ query }}" placeholder="{{ t('batch_search.placeholder_' ~ mode) }}"
+             list="batch-suggest" autofocus autocomplete="off" autocapitalize="characters"
+             data-placeholder-both="{{ t('batch_search.placeholder_both') }}"
+             data-placeholder-medicine="{{ t('batch_search.placeholder_medicine') }}"
+             data-placeholder-batch="{{ t('batch_search.placeholder_batch') }}">
+      <datalist id="batch-suggest" data-kind-batch="{{ t('batch_search.mode_batch') }}" data-kind-medicine="{{ t('batch_search.mode_medicine') }}"></datalist>
+      <button type="submit" class="btn btn-primary">{{ t("batch_search.search_btn") }}</button>
+    </div>
   </form>
 
   {% if query and not results %}
   <p class="muted">{{ t("batch_search.no_results", q=query) }}</p>
   {% endif %}
 
+  {% if medicines %}
+  <h2>{{ t("batch_search.medicines_title") }}</h2>
+  <p class="muted">{{ t("batch_search.medicines_hint") }}</p>
+  <div class="register-table-wrap">
+  <table class="register-table">
+    <thead>
+      <tr>
+        <th>{{ t("lines.medicine") }}</th>
+        <th class="num">{{ t("batch_search.last_mrp") }}</th>
+        <th class="num">{{ t("batch_search.last_rate") }}</th>
+        <th>{{ t("batch_search.supplier") }}</th>
+        <th>{{ t("batch_search.last_bill") }}</th>
+        <th class="num">{{ t("batch_search.bill_count") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in medicines %}
+      <tr>
+        <td><strong>{{ m.name }}</strong></td>
+        <td class="num">
+          {% if m.mrp_minor is not none %}&#8377;{{ format_minor(m.mrp_minor) }}{% else %}-{% endif %}
+          {% if m.previous_mrp_minor is not none %}<div class="text-warn">{{ t("batch_search.mrp_was", old=format_minor(m.previous_mrp_minor)) }}</div>{% endif %}
+        </td>
+        <td class="num">{% if m.rate_minor is not none %}&#8377;{{ format_minor(m.rate_minor) }}{% else %}-{% endif %}</td>
+        <td>{{ m.supplier_names | join(", ") if m.supplier_names else "-" }}</td>
+        <td>
+          <a href="/bills/{{ m.bill.id }}" class="btn btn-secondary btn-sm">{{ m.bill.bill_no or t("batch_search.open_bill") }}</a>
+          <div class="muted">{{ m.bill.bill_date or m.bill.received_date or "" }}</div>
+        </td>
+        <td class="num">{{ m.bill_count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
   {% if results %}
+  <h2>{{ t("batch_search.lines_title") }}</h2>
   <p class="muted">{{ t("batch_search.count", count=results|length) }}</p>
   <div class="register-table-wrap">
   <table class="register-table">

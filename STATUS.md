@@ -1,6 +1,6 @@
 # STATUS (keep this short; update it when work finishes)
 
-**Version:** 0.1.0-beta.10 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
+**Version:** 0.1.0-beta.11 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
 
 ## Done
 - Phase 0, Slices 1A, 1B, 2 (ledger and front page), 2B (bank passbook, proof OCR, reports).
@@ -10,11 +10,10 @@
 - 2026-12-15: OCR MRP/rate column fix (beta.7); one date picker on Register, Reports, Bank (dates = day received by default; GST report = invoice date, confirmed only); automatic daily backup + Backup now; Confirm opens the next draft (beta.9). Full review and 7-step plan: https://claude.ai/artifact/FbpxLPWdY2Xoc78Rm4J7Z9
 
 ## Next (in order)
-1. Fast flow done (beta.10). Owner tries it on the phone.
-2. Batch Search suggestions as you type; medicine and price list built from confirmed bills.
-3. Slim the menu and the review screen (owner said: decide; keep it simple for staff).
-4. Rest of 2L: line accuracy report (`FR-OCR-12`) and the per-line "checked" flag (`FR-LINE-01`).
-5. Slice 3: backup and restore button, Windows launcher with portable Python.
+1. Fast flow (beta.10) and Batch Search choices, suggestions and medicine price list (beta.11) done. Owner tries them.
+2. Slim the menu and the review screen (owner said: decide; keep it simple for staff).
+3. Rest of 2L: line accuracy report (`FR-OCR-12`) and the per-line "checked" flag (`FR-LINE-01`).
+4. Slice 3: backup and restore button, Windows launcher with portable Python.
 
 ## Known gaps
 - Some bill layouts still give lines without batch or expiry, or a blank MRP where the reading looked wrong; staff fill them in.

@@ -1198,6 +1198,62 @@
     recalcOldestFirst();
   }
 
+  // Batch Search: Medicine / Batch / Both choice, and suggestions while typing.
+  var batchForm = document.querySelector("form[data-batch-search]");
+  if (batchForm) {
+    var bsInput = batchForm.querySelector("input[name='q']");
+    var bsList = document.getElementById("batch-suggest");
+    var bsMode = function () {
+      var c = batchForm.querySelector("input[name='mode']:checked");
+      return c ? c.value : "both";
+    };
+    batchForm.querySelectorAll("input[name='mode']").forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        batchForm.querySelectorAll(".mode-option").forEach(function (lbl) {
+          lbl.classList.toggle("is-active", lbl.contains(batchForm.querySelector("input[name='mode']:checked")));
+        });
+        var ph = bsInput.getAttribute("data-placeholder-" + bsMode());
+        if (ph) { bsInput.placeholder = ph; }
+        if (bsList) { bsList.innerHTML = ""; }
+        if ((bsInput.value || "").trim().length >= 2) { batchForm.submit(); } else { bsInput.focus(); }
+      });
+    });
+    var bsTimer = null;
+    var bsSeq = 0;
+    var bsLast = "";
+    bsInput.addEventListener("input", function (e) {
+      var q = (bsInput.value || "").trim();
+      // Picking a suggestion searches straight away.
+      if (e.inputType === "insertReplacementText" || (!e.inputType && bsList &&
+          Array.prototype.some.call(bsList.options, function (o) { return o.value === bsInput.value; }))) {
+        batchForm.submit();
+        return;
+      }
+      if (bsTimer) { window.clearTimeout(bsTimer); }
+      if (q.length < 2 || !bsList) { return; }
+      bsTimer = window.setTimeout(function () {
+        var key = bsMode() + "|" + q;
+        if (key === bsLast) { return; }
+        bsLast = key;
+        var mySeq = ++bsSeq;
+        fetch("/batch-search/suggest?q=" + encodeURIComponent(q) + "&mode=" + encodeURIComponent(bsMode()),
+              { credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+          .then(function (data) {
+            if (mySeq !== bsSeq) { return; }  // an older answer arrived late
+            bsList.innerHTML = "";
+            (data.items || []).forEach(function (it) {
+              var opt = document.createElement("option");
+              opt.value = it.value;
+              opt.label = bsList.getAttribute("data-kind-" + it.kind) || "";
+              bsList.appendChild(opt);
+            });
+          })
+          .catch(function () {});
+      }, 200);
+    });
+  }
+
   var sidebarSearch = document.getElementById("supplier-sidebar-search");
   if (sidebarSearch) {
     var supRows = document.querySelectorAll(".supplier-list-item[data-supplier-search]");
