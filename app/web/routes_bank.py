@@ -48,11 +48,12 @@ def _build_bank_page_context(
     date_from: str = "",
     date_to: str = "",
     preset: str = "",
+    period: str = "",
     banner: str | None = None,
     error: str | None = None,
     slip_prefill: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    eff_from, eff_to = resolve_date_preset(preset, date_from, date_to)
+    eff_from, eff_to, active_preset = resolve_date_preset(period, preset, date_from, date_to)
     summaries = list_bank_account_summaries(db)
     selected = None
     if summaries:
@@ -98,6 +99,7 @@ def _build_bank_page_context(
             "sup_by_tx_id": sup_by_tx_id,
             "date_from": eff_from,
             "date_to": eff_to,
+            "active_preset": active_preset,
             "default_date": today_iso(),
             "request_id": new_id(),
             "slip_prefill": slip_prefill or {},
@@ -115,6 +117,7 @@ def bank_passbook_page(
     date_from: str = Query(default=""),
     date_to: str = Query(default=""),
     preset: str = Query(default=""),
+    period: str = Query(default=""),
     banner: str | None = None,
     error: str | None = None,
     db: Session = Depends(get_db),
@@ -131,6 +134,7 @@ def bank_passbook_page(
         date_from=date_from,
         date_to=date_to,
         preset=preset,
+        period=period,
         banner=banner,
         error=error,
     )

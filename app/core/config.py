@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_version: str = "0.1.0-beta.8"
+    app_version: str = "0.1.0-beta.9"
     host: str = "0.0.0.0"
     port: int = 8090
     data_dir: Path = Path("data")
@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     shop_utc_offset_minutes: int = 330  # IST (UTC+05:30)
     locales_dir: Path = Path("locales")
     rules_dir: Path = Path("app/ocr/rules")
+    # Optional second backup place (USB drive or a Google Drive / OneDrive folder), e.g.
+    # PHARMABILL_BACKUP_COPY_DIR=G:\My Drive\PharmaBill-backup in .env
+    backup_copy_dir: str = ""
 
     @property
     def bills_dir(self) -> Path:

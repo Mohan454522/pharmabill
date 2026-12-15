@@ -1,0 +1,24 @@
+{# One date filter for every page (Register, Reports, Bank). Put it inside a GET form.
+   The pressed button is sent as "period"; the active one is kept in the hidden "preset",
+   so Apply / Enter keep it, and typing other From/To dates switches to those dates. #}
+{% macro period_picker(active, date_from, date_to, keys=("today", "yesterday", "week", "month", "last_month", "fy", "all")) %}
+<div class="period-picker no-print">
+  <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("period.apply") }}</button>
+  <input type="hidden" name="preset" value="{{ active }}">
+  <div class="inline-presets">
+    {% for key in keys %}
+    <button type="submit" name="period" value="{{ key }}"
+            class="btn btn-sm {% if active == key %}btn-primary{% else %}btn-secondary{% endif %}"
+            {% if active == key %}aria-pressed="true"{% endif %}>{{ t("period." ~ key) }}</button>
+    {% endfor %}
+  </div>
+  <label class="inline-field">
+    <span>{{ t("period.from") }}</span>
+    <input type="date" name="date_from" value="{{ date_from }}">
+  </label>
+  <label class="inline-field">
+    <span>{{ t("period.to") }}</span>
+    <input type="date" name="date_to" value="{{ date_to }}">
+  </label>
+</div>
+{% endmacro %}

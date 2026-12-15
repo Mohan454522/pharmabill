@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.ids import today_iso
+from app.core.ids import local_date_of, today_iso
 from app.core.money import fmt_rupees
 from app.ledger.bank_service import (
     get_bank_account,
@@ -82,6 +82,43 @@ def resolve_period_dates(
     return eff_from, eff_to, ""
 
 
+PERIOD_KEYS = ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")
+
+
+def resolve_period_choice(
+    period: str = "",
+    preset: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    *,
+    default: str = "",
+    as_of: date | None = None,
+) -> tuple[str, str, str]:
+    """The one rule for every date filter (Register, Reports, Bank).
+
+    period    = the Today/Week/Month... button just pressed: always wins.
+    preset    = the button that was active before (a hidden field), kept when Apply or Enter is
+                pressed, unless the From/To boxes were changed to other dates (then they win).
+    date_from/date_to = typed dates.
+    default   = what to show when nothing is chosen.
+    Returns (from, to, active_button); active_button is "" for typed dates.
+    """
+    clean_period = (period or "").strip().lower()
+    if clean_period in PERIOD_KEYS:
+        return resolve_period_dates(clean_period, as_of=as_of)
+    clean_preset = (preset or "").strip().lower()
+    typed_from, typed_to = (date_from or "").strip(), (date_to or "").strip()
+    if clean_preset in PERIOD_KEYS:
+        p_from, p_to, p_key = resolve_period_dates(clean_preset, as_of=as_of)
+        if (not typed_from and not typed_to) or (typed_from, typed_to) == (p_from, p_to):
+            return p_from, p_to, p_key
+    if typed_from or typed_to:
+        return resolve_period_dates("", typed_from, typed_to, as_of=as_of)
+    if default in PERIOD_KEYS:
+        return resolve_period_dates(default, as_of=as_of)
+    return "", "", ""
+
+
 def _sup_search_blob(sup: Supplier | None) -> str:
     if sup is None:
         return ""
@@ -116,7 +153,7 @@ def build_period_summary_report(
         b
         for b in db.scalars(select(Bill).where(Bill.status == "confirmed")).all()
         if (b.supplier_id in allowed_ids if (supplier_id or clean_q) else True)
-        and _in_date_range(b.bill_date or b.created_at[:10], date_from, date_to)
+        and _in_date_range(b.received_date or local_date_of(b.created_at), date_from, date_to)  # day received, like the Register
     ]
     payments = [
         p
@@ -501,7 +538,7 @@ def build_bills_report(
     date_from: str = "",
     date_to: str = "",
     supplier_id: str | None = None,
-    status_filter: str = "all",
+    status_filter: str = "confirmed",  # GST register: drafts never count
     min_amount_minor: int | None = None,
     max_amount_minor: int | None = None,
     paper_file_no: str = "",

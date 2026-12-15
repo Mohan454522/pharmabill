@@ -1,16 +1,16 @@
 # STATUS (keep this short; update it when work finishes)
 
-**Version:** 0.1.0-beta.8 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
+**Version:** 0.1.0-beta.9 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
 
 ## Done
 - Phase 0, Slices 1A, 1B, 2 (ledger and front page), 2B (bank passbook, proof OCR, reports).
 - Slice 2L, first part: OCR reads medicine lines (name, batch, expiry, MRP, rate, qty); staff edit lines on review; Batch Search.
 - Clean-up 2026-12-14: one Add Bill form for phone and PC; a photo already in the app is skipped; drafts that match a confirmed bill show "Already entered" (Drafts, Register, Review); Discard draft; Smart batch removed (it was never used).
 
-- 2026-12-15: Register date filter = day added (default). OCR MRP/rate column fix (beta.7).
+- 2026-12-15: OCR MRP/rate column fix (beta.7); one date picker on Register, Reports, Bank (dates = day received by default; GST report = invoice date, confirmed only); automatic daily backup + Backup now; Confirm opens the next draft (beta.9). Full review and 7-step plan: https://claude.ai/artifact/FbpxLPWdY2Xoc78Rm4J7Z9
 
 ## Next (in order)
-1. Fast flow: Confirm opens the next draft; take many photos in one go (one draft each).
+1. Fast flow: camera screen that stays open (one draft per photo, sent in the background); Save/Discard go to the next draft; keep typed edits on errors; live Drafts list.
 2. Batch Search suggestions as you type; medicine and price list built from confirmed bills.
 3. Slim the menu and the review screen (owner said: decide; keep it simple for staff).
 4. Rest of 2L: line accuracy report (`FR-OCR-12`) and the per-line "checked" flag (`FR-LINE-01`).

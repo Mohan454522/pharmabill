@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import io
+import logging
 import shutil
 
 import qrcode
@@ -11,6 +12,7 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.core.backup import backup_now, last_backup_at
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import get_db
 from app.core.i18n import t
@@ -32,6 +34,7 @@ from app.web.deps import (
 )
 
 router = APIRouter()
+logger = logging.getLogger("pharmabill")
 
 
 def _lan_base_url(request: Request) -> str:
@@ -63,6 +66,7 @@ def lan_qr_code(request: Request) -> Response:
 @router.get("/", response_class=HTMLResponse)
 def start_page(
     request: Request,
+    banner: str = "",
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -89,9 +93,25 @@ def start_page(
             "local_url": local_url,
             "tesseract_found": tesseract_found,
             "server_started_at": getattr(request.app.state, "started_at", fallback_started),
+            "last_backup": last_backup_at(),
+            "backup_second_place": bool(settings.backup_copy_dir),
+            "banner": {"backup_done": t("start.backup_done"), "backup_failed": t("start.backup_failed")}.get(banner),
         }
     )
     return templates.TemplateResponse(request=request, name="start.html", context=ctx)
+
+
+@router.post("/backup")
+def backup_now_route(db: Session = Depends(get_db), staff=Depends(get_current_staff)) -> Response:
+    """Backup now button on the home page (a copy is also made automatically every day)."""
+    if staff is None:
+        return RedirectResponse(url="/staff/pick", status_code=status.HTTP_303_SEE_OTHER)
+    try:
+        backup_now()
+    except Exception:
+        logger.exception("Backup now failed")
+        return RedirectResponse(url="/?banner=backup_failed", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/?banner=backup_done", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/bootstrap", response_class=HTMLResponse)

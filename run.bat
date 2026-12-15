@@ -1,5 +1,7 @@
 @echo off
 setlocal
+rem Always work in this folder, so a shortcut or another folder never makes a new empty database.
+cd /d "%~dp0"
 set VENV_PY=%~dp0.venv\Scripts\python.exe
 if not exist "%VENV_PY%" (
     echo Virtual environment not found at %VENV_PY%

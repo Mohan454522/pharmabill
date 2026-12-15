@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t("bank.title") }} - {{ t("app.name") }}{% endblock %}
 
+{% from "_period.html" import period_picker with context %}
 {% block content %}
 <section class="card stack">
   <div class="section-head">
@@ -268,12 +269,8 @@
           <h3 style="margin:0;">{{ t("bank.passbook_heading") }}</h3>
           <form method="get" action="/bank" class="inline-action-form no-print">
             <input type="hidden" name="account_id" value="{{ selected.account.id }}">
-            <button type="submit" name="preset" value="today" class="btn btn-secondary btn-sm">{{ t("register.preset_today") }}</button>
-            <button type="submit" name="preset" value="week" class="btn btn-secondary btn-sm">{{ t("register.preset_week") }}</button>
-            <button type="submit" name="preset" value="month" class="btn btn-secondary btn-sm">{{ t("register.preset_month") }}</button>
-            <input type="date" name="date_from" value="{{ date_from }}" aria-label="From date">
-            <input type="date" name="date_to" value="{{ date_to }}" aria-label="To date">
-            <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+            {{ period_picker(active_preset, date_from, date_to, ("today", "week", "month", "last_month", "all")) }}
+            <button type="submit" class="btn btn-secondary btn-sm">{{ t("period.apply") }}</button>
           </form>
         </div>
 

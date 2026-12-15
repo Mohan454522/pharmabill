@@ -43,6 +43,10 @@
     {% endif %}
   </div>
   <div class="review-header-actions">
+    {% if next_draft_id %}
+    <a href="/bills/{{ next_draft_id }}" class="btn btn-secondary">{{ t("review.next_bill_btn", count=drafts_waiting) }}</a>
+    {% endif %}
+    <a href="/bills/new" class="btn btn-secondary">{{ t("review.add_bill_btn") }}</a>
     {% if bill.status == 'confirmed' and bill.supplier_id and settlement and settlement.pending_minor > 0 %}
     <a href="/payments/new?supplier_id={{ bill.supplier_id }}&bill_id={{ bill.id }}" class="btn btn-primary">{{ t("review.record_payment_btn") }}</a>
     {% endif %}
@@ -50,7 +54,7 @@
 </div>
 
 {% if banner %}
-<div class="alert alert-info">{{ banner }}</div>
+<div class="alert alert-info">{{ banner }}{% if prev_bill_id %} <a href="/bills/{{ prev_bill_id }}">{{ t("review.view_previous_link") }}</a>{% endif %}</div>
 {% endif %}
 
 {% if moved_warning %}

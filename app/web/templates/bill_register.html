@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t("register.title") }} - {{ t("app.name") }}{% endblock %}
 
+{% from "_period.html" import period_picker with context %}
 {% block content %}
 <section class="card">
   <div class="section-head">
@@ -60,11 +61,7 @@
     </div>
 
     <div class="register-subfilters">
-      <div class="inline-presets no-print">
-        <button type="submit" name="preset" value="today" class="btn btn-secondary btn-sm">{{ t("register.preset_today") }}</button>
-        <button type="submit" name="preset" value="week" class="btn btn-secondary btn-sm">{{ t("register.preset_week") }}</button>
-        <button type="submit" name="preset" value="month" class="btn btn-secondary btn-sm">{{ t("register.preset_month") }}</button>
-      </div>
+      {{ period_picker(preset, date_from, date_to) }}
       <label class="inline-field">
         <span>{{ t("register.date_field_label") }}</span>
         <select name="date_field">
@@ -72,18 +69,6 @@
           <option value="bill" {% if date_field == 'bill' %}selected{% endif %}>{{ t("register.date_field_bill") }}</option>
           <option value="confirmed" {% if date_field == 'confirmed' %}selected{% endif %}>{{ t("register.date_field_confirmed") }}</option>
         </select>
-      </label>
-      <label class="inline-field">
-        <span>{{ t("register.date_from_label") }}</span>
-        <input type="date" name="date_from" value="{{ date_from }}">
-      </label>
-      <label class="inline-field">
-        <span>{{ t("register.date_to_label") }}</span>
-        <input type="date" name="date_to" value="{{ date_to }}">
-      </label>
-      <label class="inline-field">
-        <span>{{ t("register.month_label") }}</span>
-        <input type="month" name="month" value="{{ month }}">
       </label>
       <label class="inline-field">
         <span>{{ t("register.min_total_label") }}</span>

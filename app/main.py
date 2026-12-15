@@ -12,6 +12,7 @@ from alembic.config import Config as AlembicConfig
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app.core.backup import BackupScheduler
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import configure_database, db_session
 from app.ledger.settings_service import ensure_default_settings
@@ -65,11 +66,14 @@ async def lifespan(_app: FastAPI):
     _app.state.started_at = format_local_started_at()
     worker = get_ocr_worker()
     worker.start()
+    backups = BackupScheduler()
+    backups.start()  # first check right away: a copy is made if the last one is over a day old
     lan_ip = get_lan_ip()
     logger.info("PharmaBill started: http://%s:%s (local: http://localhost:%s)", lan_ip, settings.port, settings.port)
     try:
         yield
     finally:
+        backups.stop()
         worker.stop()
 
 

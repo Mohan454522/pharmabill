@@ -55,11 +55,12 @@ Or from Command Prompt:
    - **Screen** may turn off (optional, e.g., 15 minutes).
    - **Sleep**: set to **Never** so staff phones do not lose connection during the day.
 
-## 6. Weekly Copy of `data/` (Manual Trial Backup)
-Until Slice 3 adds automated daily backups, back up `data\` **once a week**:
-1. Wait until no bill is actively being uploaded/read, or stop the server briefly (`Ctrl+C` in the `run.bat` window).
-2. Copy the entire **`data\`** folder (must include `data\pharmabill.db` and `data\bills\`) to a USB drive or a separate backup folder.
-3. Restart the server with **`run.bat run`**.
+## 6. Backups (automatic)
+- The app copies the database into `data\backups\` every day while it runs (and at start-up if the last copy is over a day old). The newest 14 copies are kept. The home page shows the last copy and has a **Backup now** button.
+- These copies are on the same disk. To survive a disk failure, add a second place in `.env`, for example a Google Drive or OneDrive folder or a USB drive:
+  `PHARMABILL_BACKUP_COPY_DIR=G:\My Drive\PharmaBill-backup`
+  Each daily copy then also goes there, and bill photos not yet copied are added.
+- To restore: stop the app (`run.bat stop`), copy the chosen `pharmabill-YYYYMMDD-HHMMSS.db` over `data\pharmabill.db` (delete `pharmabill.db-wal` and `-shm` first), and start it again.
 
 ---
 

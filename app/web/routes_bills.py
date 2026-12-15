@@ -55,6 +55,7 @@ from app.ledger.bill_service import (
     list_bill_lines,
     list_bill_revisions,
     list_drafts,
+    next_draft,
     parse_rupees_to_minor,
     reopen_bill_as_draft,
     save_bill_lines,
@@ -754,6 +755,7 @@ def _resolve_register_query(
     group_by: str,
     sort_by: str,
     preset: str,
+    period: str = "",
     date_field: str = "entered",
 ) -> tuple[dict[str, Any], dict[str, str], str | None]:
     allowed_statuses = {"all", "draft", "confirmed", "void", "unpaid", "part_paid", "paid", "overdue"}
@@ -761,12 +763,14 @@ def _resolve_register_query(
 
     eff_from = date_from.strip()
     eff_to = date_to.strip()
-    clean_preset = preset.strip()
+    clean_preset = ""
     clean_date_field = date_field if date_field in {"entered", "bill", "confirmed"} else "entered"
 
     filter_error: str | None = None
     try:
-        eff_from, eff_to = resolve_date_preset(preset, date_from, date_to)
+        eff_from, eff_to, clean_preset = resolve_date_preset(period, preset, date_from, date_to)
+        if clean_preset or eff_from or eff_to:
+            month = ""  # a date button or typed dates always beat an old Month value (old links)
         min_minor = parse_rupees_to_minor(min_total)
         max_minor = parse_rupees_to_minor(max_total)
         reg = search_bill_register(
@@ -821,6 +825,7 @@ def bill_register_page(
     group_by: str = Query(default="none"),
     sort_by: str = Query(default="date_desc"),
     preset: str = Query(default=""),
+    period: str = Query(default=""),
     date_field: str = Query(default="entered"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
@@ -843,6 +848,7 @@ def bill_register_page(
         group_by=group_by,
         sort_by=sort_by,
         preset=preset,
+        period=period,
         date_field=date_field,
     )
 
@@ -858,7 +864,7 @@ def bill_register_page(
                 "pages_count": len(docs),
                 "first_preview_url": f"/documents/{docs[0].id}/preview?page=1" if docs else None,
                 "entered_as": find_already_entered(db, bill),
-                "entered_on": local_date_of(bill.created_at),
+                "entered_on": bill.received_date or local_date_of(bill.created_at),
             }
         )
 
@@ -938,6 +944,7 @@ def bill_register_pdf(
     group_by: str = Query(default="none"),
     sort_by: str = Query(default="date_desc"),
     preset: str = Query(default=""),
+    period: str = Query(default=""),
     date_field: str = Query(default="entered"),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
@@ -960,6 +967,7 @@ def bill_register_pdf(
         group_by=group_by,
         sort_by=sort_by,
         preset=preset,
+        period=period,
         date_field=date_field,
     )
     parts: list[str] = []
@@ -998,6 +1006,7 @@ def bill_review_page(
     bill_id: str,
     request: Request,
     banner: str | None = None,
+    prev: str = Query(default=""),
     moved_minor: int = Query(default=0, ge=0),
     edit: int = Query(default=0),
     db: Session = Depends(get_db),
@@ -1020,7 +1029,11 @@ def bill_review_page(
         "rotated": t("review.rotated_banner"),
         "reordered": t("review.reordered_banner"),
         "same_photo": t("review.same_photo_banner"),
+        "all_done": t("review.all_done_banner"),
     }
+    nxt, waiting = next_draft(db, exclude_id=bill.id)
+    if banner == "next":
+        banner_map["next"] = t("review.next_banner", left=waiting + (1 if bill.status == "draft" else 0))
     banner_text = banner_map.get(banner or "")
     moved_warning = (
         t("review.moved_on_account_banner", amount=format_minor_rupees(moved_minor))
@@ -1037,6 +1050,9 @@ def bill_review_page(
         edit_mode=(edit == 1 and bill.status == "confirmed"),
     )
     ctx["moved_warning"] = moved_warning
+    ctx["next_draft_id"] = nxt.id if nxt is not None else None
+    ctx["drafts_waiting"] = waiting
+    ctx["prev_bill_id"] = prev if banner == "next" and prev and get_bill(db, prev) is not None else None
     return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx)
 
 
@@ -1457,7 +1473,11 @@ def confirm_bill_route(
         )
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=400)
 
-    return RedirectResponse(url=f"/bills/{bill.id}?banner=confirmed", status_code=status.HTTP_303_SEE_OTHER)
+    # Straight on to the next bill waiting to be checked, so staff never hunt through the menu.
+    nxt, _ = next_draft(db, exclude_id=bill.id)
+    if nxt is not None:
+        return RedirectResponse(url=f"/bills/{nxt.id}?banner=next&prev={bill.id}", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/bills/{bill.id}?banner=all_done", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/bills/{bill_id}/edit", response_class=HTMLResponse)

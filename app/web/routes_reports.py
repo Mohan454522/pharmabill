@@ -23,7 +23,7 @@ from app.ledger.reports_service import (
     build_payments_report,
     build_period_summary_report,
     render_report_csv_bytes,
-    resolve_period_dates,
+    resolve_period_choice,
 )
 from app.ledger.settings_service import get_shop_name
 from app.ledger.supplier_service import list_suppliers
@@ -37,6 +37,7 @@ def _run_report_query(
     *,
     report: str,
     preset: str,
+    period: str = "",
     date_from: str,
     date_to: str,
     supplier_id: str,
@@ -52,9 +53,6 @@ def _run_report_query(
     sort_by: str,
 ) -> tuple[dict[str, Any], dict[str, str], str | None]:
     report_type = report if report in VALID_REPORT_TYPES else "summary"
-    eff_preset = (preset or "").strip().lower()
-    if not eff_preset and not (date_from or "").strip() and not (date_to or "").strip():
-        eff_preset = "all" if report_type == "dues" else "month"
 
     error: str | None = None
     eff_from = ""
@@ -64,7 +62,9 @@ def _run_report_query(
     max_minor: int | None = None
 
     try:
-        eff_from, eff_to, resolved_preset = resolve_period_dates(eff_preset, date_from, date_to)
+        eff_from, eff_to, resolved_preset = resolve_period_choice(
+            period, preset, date_from, date_to, default="all" if report_type == "dues" else "month"
+        )
         min_minor = parse_rupees_to_minor(min_amount)
         max_minor = parse_rupees_to_minor(max_amount)
     except (ValueError, BillValidationError) as exc:
@@ -93,7 +93,7 @@ def _run_report_query(
             min_amount_minor=min_minor,
             query=q,
             sort_by=sort_by or "pending_desc",
-            as_of_date=eff_to or None,
+            as_of_date=None,  # dues are always as of today; a period chosen on another tab must not leak in
         )
     elif report_type == "bills":
         data = build_bills_report(
@@ -101,7 +101,7 @@ def _run_report_query(
             date_from=eff_from,
             date_to=eff_to,
             supplier_id=clean_sup,
-            status_filter=status_filter or "all",
+            status_filter=status_filter or "confirmed",  # GST register: confirmed bills only
             min_amount_minor=min_minor,
             max_amount_minor=max_minor,
             paper_file_no=paper_file_no,
@@ -190,6 +190,7 @@ def reports_hub_page(
     request: Request,
     report: str = Query(default="summary"),
     preset: str = Query(default=""),
+    period: str = Query(default=""),
     date_from: str = Query(default=""),
     date_to: str = Query(default=""),
     supplier_id: str = Query(default=""),
@@ -214,6 +215,7 @@ def reports_hub_page(
         db,
         report=report,
         preset=preset,
+        period=period,
         date_from=date_from,
         date_to=date_to,
         supplier_id=supplier_id,
@@ -253,6 +255,7 @@ def reports_hub_page(
 def reports_export_pdf(
     report: str = Query(default="summary"),
     preset: str = Query(default=""),
+    period: str = Query(default=""),
     date_from: str = Query(default=""),
     date_to: str = Query(default=""),
     supplier_id: str = Query(default=""),
@@ -277,6 +280,7 @@ def reports_export_pdf(
         db,
         report=report,
         preset=preset,
+        period=period,
         date_from=date_from,
         date_to=date_to,
         supplier_id=supplier_id,
@@ -308,6 +312,7 @@ def reports_export_pdf(
 def reports_export_csv(
     report: str = Query(default="summary"),
     preset: str = Query(default=""),
+    period: str = Query(default=""),
     date_from: str = Query(default=""),
     date_to: str = Query(default=""),
     supplier_id: str = Query(default=""),
@@ -332,6 +337,7 @@ def reports_export_csv(
         db,
         report=report,
         preset=preset,
+        period=period,
         date_from=date_from,
         date_to=date_to,
         supplier_id=supplier_id,

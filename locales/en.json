@@ -86,7 +86,14 @@
     "server_started_label": "Server Started",
     "add_bill_cta": "+ Add New Bill",
     "bank_balance": "Bank Balance",
-    "bank_setup_short": "Setup Bank"
+    "bank_setup_short": "Setup Bank",
+    "backup_title": "Backup",
+    "backup_last": "Last copy: {at}. A copy is made automatically every day (last 14 kept).",
+    "backup_none": "No copy yet. One is made automatically every day.",
+    "backup_same_disk": "Copies are on this PC only. Set a USB or Google Drive folder to protect against a disk failure.",
+    "backup_now_btn": "Backup now",
+    "backup_done": "Backup done.",
+    "backup_failed": "Backup failed. Check that the disk is not full and try again."
   },
   "capture": {
     "title": "Add Bill",
@@ -220,7 +227,12 @@
     "no_revisions": "No edits or void revisions yet.",
     "shortcuts_hint": "Shortcuts: Ctrl+Enter to submit · Alt+R to rotate image · Tab between fields",
     "already_entered_warning": "This looks like a bill that is already confirmed (same bill number). Check it before confirming, or press Discard.",
-    "same_photo_banner": "This photo is already in the app, so no new bill was made. Here is the existing bill."
+    "same_photo_banner": "This photo is already in the app, so no new bill was made. Here is the existing bill.",
+    "next_bill_btn": "Next bill to check ({count}) →",
+    "add_bill_btn": "+ Add bill",
+    "next_banner": "Bill confirmed. Here is the next bill to check ({left} waiting).",
+    "all_done_banner": "Bill confirmed. No more bills waiting to be checked.",
+    "view_previous_link": "See the bill you just confirmed"
   },
   "register": {
     "title": "Bill Register",
@@ -274,8 +286,8 @@
     "col_status": "Status",
     "col_actions": "Image / View",
     "view_btn": "Open",
-    "date_field_entered": "Added on",
-    "col_entered": "Added on"
+    "date_field_entered": "Received on",
+    "col_entered": "Received on"
   },
   "errors": {
     "invalid_staff": "Please enter a valid staff name.",
@@ -377,5 +389,18 @@
     "tab_bills": "Purchase Bills & GST",
     "tab_credit_notes": "Credit Notes & Expiry",
     "tab_bank": "Bank Passbook"
+  },
+  "period": {
+    "apply": "Apply",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "week": "This week",
+    "last_week": "Last week",
+    "month": "This month",
+    "last_month": "Last month",
+    "fy": "This FY (Apr-Mar)",
+    "all": "All time",
+    "from": "From",
+    "to": "To"
   }
 }

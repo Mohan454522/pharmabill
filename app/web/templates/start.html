@@ -2,6 +2,9 @@
 {% block title %}{{ t("start.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
+{% if banner %}
+<div class="alert alert-info">{{ banner }}</div>
+{% endif %}
 <section class="card action-hero">
   <a href="/bills/new" class="btn btn-primary btn-lg btn-block">{{ t("start.add_bill_cta") }}</a>
 </section>
@@ -34,6 +37,19 @@
     <div class="stat-label">{{ t("start.confirmed_today") }}</div>
     <div class="stat-value">{{ summary.confirmed_today }}</div>
   </a>
+</section>
+
+<section class="card backup-card">
+  <form method="post" action="/backup" class="section-head">
+    <div>
+      <strong>{{ t("start.backup_title") }}</strong>
+      <p class="muted" style="margin:0;">
+        {% if last_backup %}{{ t("start.backup_last", at=last_backup.strftime("%d %b %Y, %I:%M %p")) }}{% else %}{{ t("start.backup_none") }}{% endif %}
+        {% if not backup_second_place %}<br>{{ t("start.backup_same_disk") }}{% endif %}
+      </p>
+    </div>
+    <button type="submit" class="btn btn-secondary">{{ t("start.backup_now_btn") }}</button>
+  </form>
 </section>
 
 <section class="card qr-section">

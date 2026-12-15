@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t("reports.title") }} - {{ t("app.name") }}{% endblock %}
 
+{% from "_period.html" import period_picker with context %}
 {% block content %}
 <section class="card stack">
   <div class="section-head">
@@ -39,38 +40,12 @@
   <form method="get" action="/reports" class="stack report-filter-box no-print">
     <input type="hidden" name="report" value="{{ report_type }}">
     {% if report_type != 'dues' %}
-    <div class="inline-presets">
-      <span class="muted" style="font-size:0.84rem; font-weight:600;">Period:</span>
-      {% for p_key, p_lbl in [
-        ('today', 'Today'),
-        ('yesterday', 'Yesterday'),
-        ('week', 'This Week'),
-        ('last_week', 'Last Week'),
-        ('month', 'This Month'),
-        ('last_month', 'Last Month'),
-        ('fy', 'FY (Apr-Mar)'),
-        ('all', 'All Time')
-      ] %}
-      <button type="submit"
-              name="preset"
-              value="{{ p_key }}"
-              class="btn btn-sm {% if params.preset == p_key %}btn-primary{% else %}btn-secondary{% endif %}">{{ p_lbl }}</button>
-      {% endfor %}
-    </div>
+    {{ period_picker(params.preset, params.date_from, params.date_to, ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")) }}
+    {% else %}
+    <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("period.apply") }}</button>
     {% endif %}
 
     <div class="register-subfilters">
-      {% if report_type != 'dues' %}
-      <label class="inline-field">
-        <span>From</span>
-        <input type="date" name="date_from" value="{{ params.date_from }}">
-      </label>
-      <label class="inline-field">
-        <span>To</span>
-        <input type="date" name="date_to" value="{{ params.date_to }}">
-      </label>
-      {% endif %}
-
       {% if report_type != 'bank' %}
       <label class="inline-field">
         <span>Supplier</span>
@@ -123,13 +98,11 @@
       <label class="inline-field">
         <span>Status</span>
         <select name="status_filter">
-          <option value="all" {% if params.status_filter in ('', 'all') %}selected{% endif %}>All Active</option>
+          <option value="confirmed" {% if params.status_filter in ('', 'confirmed') %}selected{% endif %}>All confirmed</option>
           <option value="unpaid" {% if params.status_filter == 'unpaid' %}selected{% endif %}>Unpaid</option>
           <option value="part_paid" {% if params.status_filter == 'part_paid' %}selected{% endif %}>Part Paid</option>
           <option value="paid" {% if params.status_filter == 'paid' %}selected{% endif %}>Paid</option>
           <option value="overdue" {% if params.status_filter == 'overdue' %}selected{% endif %}>Overdue</option>
-          <option value="confirmed" {% if params.status_filter == 'confirmed' %}selected{% endif %}>Confirmed</option>
-          <option value="draft" {% if params.status_filter == 'draft' %}selected{% endif %}>Draft</option>
           <option value="void" {% if params.status_filter == 'void' %}selected{% endif %}>Void</option>
         </select>
       </label>

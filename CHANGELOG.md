@@ -5,6 +5,20 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.9] - 2026-12-15
+
+### Fixed
+- **Today / Week / Month buttons on the Register, Reports and Bank** now work the same everywhere (one shared date picker): the pressed button is highlighted; a leftover Month value no longer overrides it; pressing Enter in a search or date box applies the filter instead of jumping to "Today"; "All time" stays after Apply; typed From/To dates win once changed.
+- Dates mean the day a bill was **received** (set when it is added, editable on review) on the Register and the Reports summary, so today's bills show under Today. The GST / Bills report keeps the invoice date.
+- **GST / Bills report and its CSV/PDF include confirmed bills only** (drafts were counted, so a bill could appear twice).
+- Dues report is always as of today (a period chosen on another tab no longer changes it).
+- Every page loads faster: the menu's drafts count is one query instead of re-adding every supplier's balance.
+- `run.bat` always works in its own folder (a shortcut started elsewhere could create a new empty database).
+
+### Added
+- **Automatic daily backup** of the database (newest 14 kept in `data\backups\`), a **Backup now** button and the last backup time on the home page, and an optional second place (`PHARMABILL_BACKUP_COPY_DIR`, e.g. Google Drive or USB) that also receives new bill photos.
+- **Confirm opens the next bill waiting to be checked**; the review screen has "Next bill to check" and "+ Add bill" buttons.
+
 ## [0.1.0-beta.8] - 2026-12-15
 
 ### Fixed

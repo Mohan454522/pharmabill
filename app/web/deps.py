@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.release_notes import get_release_notes
-from app.ledger.bill_service import format_minor_rupees, get_dashboard_summary
+from app.ledger.bill_service import count_drafts, format_minor_rupees
 from app.ledger.models import Staff
 from app.ledger.settings_service import get_shop_name
 from app.ledger.staff_service import get_staff_by_id, has_any_staff
@@ -87,7 +87,7 @@ def build_base_context(
 ) -> dict[str, object]:
     """Build common Jinja2 template context."""
     settings = get_settings()
-    drafts_count = get_dashboard_summary(db).drafts_waiting if staff is not None else 0
+    drafts_count = count_drafts(db) if staff is not None else 0
     return {
         "request": request,
         "active_path": request.url.path,
@@ -110,12 +110,13 @@ def guard_staff(db: Session, staff: Staff | None) -> RedirectResponse | None:
     return None
 
 
-def resolve_date_preset(preset: str, date_from: str, date_to: str) -> tuple[str, str]:
-    """Resolve Today / Yesterday / Week / Month / FY filter presets cleanly alongside manual dates."""
-    from app.ledger.reports_service import resolve_period_dates
+def resolve_date_preset(
+    period: str, preset: str, date_from: str, date_to: str, *, default: str = ""
+) -> tuple[str, str, str]:
+    """Shared date filter rule for every page; see reports_service.resolve_period_choice."""
+    from app.ledger.reports_service import resolve_period_choice
 
-    eff_from, eff_to, _ = resolve_period_dates(preset, date_from, date_to)
-    return eff_from, eff_to
+    return resolve_period_choice(period, preset, date_from, date_to, default=default)
 
 
 async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document", "ParsedBankProof"]:

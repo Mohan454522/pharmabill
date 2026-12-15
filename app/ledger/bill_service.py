@@ -272,6 +272,20 @@ def search_batches(db: Session, query: str, *, limit: int = 200) -> list[dict[st
     return out
 
 
+def count_drafts(db: Session) -> int:
+    """Drafts waiting to be checked (one cheap query, used by the menu on every page)."""
+    return int(db.scalar(select(func.count()).select_from(Bill).where(Bill.status == "draft")) or 0)
+
+
+def next_draft(db: Session, *, exclude_id: str | None = None) -> tuple[Bill | None, int]:
+    """The draft to check next (oldest first, like a queue) and how many drafts are waiting."""
+    stmt = select(Bill).where(Bill.status == "draft")
+    if exclude_id:
+        stmt = stmt.where(Bill.id != exclude_id)
+    waiting = list(db.scalars(stmt.order_by(Bill.created_at.asc(), Bill.id.asc())).all())
+    return (waiting[0] if waiting else None), len(waiting)
+
+
 def list_drafts(db: Session) -> list[tuple[Bill, Supplier | None]]:
     """Return all draft bills newest first with optional supplier."""
     stmt = (
@@ -314,10 +328,18 @@ def search_bill_register(
         stmt = stmt.where(Bill.supplier_id == supplier_id.strip())
 
     eff_date = func.coalesce(Bill.bill_date, func.substr(Bill.created_at, 1, 10))
-    if date_field in {"entered", "confirmed"}:
-        # Staff think "today's bills" = bills added (or confirmed) today in shop time, not the
-        # supplier's invoice date, which is usually days earlier.
-        stamp = Bill.created_at if date_field == "entered" else Bill.confirmed_at
+    received = func.coalesce(Bill.received_date, func.substr(Bill.created_at, 1, 10))
+    if date_field == "entered":
+        # Staff think "today's bills" = bills received/added today (shop date, set when the photo
+        # is added and editable on review), not the supplier's invoice date, usually days earlier.
+        if date_from and date_from.strip():
+            stmt = stmt.where(received >= validate_iso_date(date_from, "From date"))
+        if date_to and date_to.strip():
+            stmt = stmt.where(received <= validate_iso_date(date_to, "To date"))
+        if month and month.strip():
+            stmt = stmt.where(received.startswith(month.strip()[:7]))
+    elif date_field == "confirmed":
+        stamp = Bill.confirmed_at
         if month and month.strip():
             first = validate_iso_date(month.strip()[:7] + "-01", "Month")
             nxt = (date.fromisoformat(first).replace(day=28) + timedelta(days=4)).replace(day=1)
@@ -360,7 +382,7 @@ def search_bill_register(
     if date_field == "bill":
         stmt = stmt.order_by(eff_date.desc(), Bill.created_at.desc())
     else:
-        stmt = stmt.order_by(Bill.created_at.desc())  # newest added on top
+        stmt = stmt.order_by(received.desc(), Bill.created_at.desc())  # newest received on top
     raw_rows = list(db.execute(stmt).all())
     settlement_map = get_bill_settlement_map(db, bill_ids=[b.id for b, _ in raw_rows])
 
@@ -404,7 +426,10 @@ def search_bill_register(
             if date_field == "bill":
                 bdate = b.bill_date or b.created_at[:10]
             else:
-                bdate = local_date_of(b.confirmed_at if date_field == "confirmed" else b.created_at) or "-"
+                bdate = (
+                    local_date_of(b.confirmed_at) if date_field == "confirmed"
+                    else b.received_date or local_date_of(b.created_at)
+                ) or "-"
             if clean_group == "date":
                 key = bdate
                 label = bdate
