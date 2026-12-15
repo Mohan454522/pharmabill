@@ -16,7 +16,7 @@ from app.core.i18n import t
 from app.core.release_notes import get_release_notes
 from app.ledger.bill_service import count_drafts, format_minor_rupees
 from app.ledger.models import Staff
-from app.ledger.settings_service import get_shop_name
+from app.ledger.settings_service import get_setting, get_shop_name
 from app.ledger.staff_service import get_staff_by_id, has_any_staff
 
 if TYPE_CHECKING:
@@ -95,6 +95,7 @@ def build_base_context(
         "current_staff": staff,
         "has_staff": has_any_staff(db),
         "drafts_count": drafts_count,
+        "default_credit_days": int(get_setting(db, "default_credit_days", 21) or 0),
         "app_version": settings.app_version,
         "static_version": get_static_version(settings.app_version),
         "release_notes": get_release_notes(settings.app_version),

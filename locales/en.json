@@ -17,7 +17,8 @@
     "suppliers": "Suppliers",
     "bank": "Bank",
     "reports": "Reports",
-    "batch_search": "Batch Search"
+    "batch_search": "Batch Search",
+    "settings": "Settings"
   },
   "batch_search": {
     "title": "Batch Search",
@@ -256,7 +257,9 @@
     "next_banner": "Bill confirmed. Here is the next bill to check ({left} waiting).",
     "all_done_banner": "Bill confirmed. No more bills waiting to be checked.",
     "view_previous_link": "See the bill you just confirmed",
-    "discarded_next_banner": "Draft discarded. Here is the next bill to check."
+    "discarded_next_banner": "Draft discarded. Here is the next bill to check.",
+    "already_confirmed_banner": "This bill was already confirmed (on this or another device). Your last changes were not saved; check the bill below and use Edit if something is wrong.",
+    "title_discarded": "Discarded draft"
   },
   "register": {
     "title": "Bill Register",
@@ -311,7 +314,9 @@
     "col_actions": "Image / View",
     "view_btn": "Open",
     "date_field_entered": "Received on",
-    "col_entered": "Received on"
+    "col_entered": "Received on",
+    "discarded_badge": "Discarded",
+    "drafts_not_counted": "{count} draft(s) listed, not counted in the totals"
   },
   "errors": {
     "invalid_staff": "Please enter a valid staff name.",
@@ -426,5 +431,35 @@
     "all": "All time",
     "from": "From",
     "to": "To"
+  },
+  "pin": {
+    "title": "Enter the shop PIN",
+    "subtitle": "Payments, cancelling and settings need the 4-digit PIN. This phone or PC then stays open for {minutes} minutes.",
+    "label": "PIN",
+    "submit": "Open",
+    "cancel": "Back to start",
+    "wrong": "Wrong PIN. Try again.",
+    "locked": "Too many wrong tries. Wait {seconds} seconds."
+  },
+  "settings": {
+    "title": "Settings",
+    "saved": "Settings saved.",
+    "shop_name": "Shop name (as printed on supplier bills)",
+    "shop_name_hint": "Bill reading uses it to skip your own name and pick the supplier's.",
+    "credit_days": "Credit days for new suppliers",
+    "credit_days_hint": "Bills become overdue after this many days. You can change it per supplier.",
+    "bad_credit_days": "Credit days must be a number from 0 to 365.",
+    "pin_title": "Shop PIN",
+    "pin_on": "A PIN is set: payments, cancelling bills or payments, and settings ask for it.",
+    "pin_off": "No PIN yet: anyone on the shop Wi-Fi can make payments or cancel bills. Set a 4-digit PIN below.",
+    "new_pin": "New 4-digit PIN",
+    "new_pin_again": "Type the new PIN again",
+    "remove_pin": "Remove the PIN",
+    "bad_pin": "The PIN must be exactly 4 digits.",
+    "pin_mismatch": "The two PINs are different. Type them again.",
+    "save": "Save settings",
+    "zero_credit_note": "{count} supplier(s) have 0 credit days, so their bills are never shown as overdue.",
+    "zero_credit_btn": "Give them {days} days",
+    "credit_applied": "{count} supplier(s) now have the default credit days. You can still change each one on the Suppliers page."
   }
 }

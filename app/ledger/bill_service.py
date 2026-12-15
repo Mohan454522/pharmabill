@@ -46,6 +46,10 @@ from app.ocr.lines import parse_expiry
 from app.ocr.parser import ParsedBill
 
 
+class AlreadyConfirmedError(ValueError):
+    """Confirm was pressed on a page that is out of date: the bill was confirmed elsewhere meanwhile."""
+
+
 class DuplicateBillError(ValueError):
     """Raised when confirming a bill whose (supplier, bill_no_normalised, bill_date) already exists."""
 
@@ -245,12 +249,37 @@ def count_drafts(db: Session) -> int:
     return int(db.scalar(select(func.count()).select_from(Bill).where(Bill.status == "draft")) or 0)
 
 
+def is_junk_draft(db: Session, bill: Bill) -> bool:
+    """A draft nobody needs to check: a re-photo of a bill already confirmed, or a photo that
+    was never read (no reading ever queued, nothing typed). It stays on the Drafts list to discard."""
+    if bill.status != "draft":
+        return False
+    if find_already_entered(db, bill) is not None:
+        return True
+    if bill.ocr_confidence is not None or bill.bill_no or bill.total_minor is not None:
+        return False
+    from app.capture.models import Document
+    from app.ocr.models import OcrJob
+
+    # Has a photo, but reading was never even queued (old drafts from before the reading queue).
+    # A bill typed by hand has no photo and is never junk.
+    has_photo = db.scalar(
+        select(func.count()).select_from(Document).where(Document.bill_id == bill.id, Document.deleted_at.is_(None))
+    )
+    ever_queued = db.scalar(select(func.count()).select_from(OcrJob).where(OcrJob.bill_id == bill.id))
+    return bool(has_photo) and not ever_queued
+
+
 def next_draft(db: Session, *, exclude_id: str | None = None) -> tuple[Bill | None, int]:
-    """The draft to check next (oldest first, like a queue) and how many drafts are waiting."""
+    """The draft to check next (oldest first, like a queue) and how many are waiting.
+
+    Junk drafts (already entered, never read) are skipped so "Next bill" never lands on them.
+    """
     stmt = select(Bill).where(Bill.status == "draft")
     if exclude_id:
         stmt = stmt.where(Bill.id != exclude_id)
-    waiting = list(db.scalars(stmt.order_by(Bill.created_at.asc(), Bill.id.asc())).all())
+    drafts = db.scalars(stmt.order_by(Bill.created_at.asc(), Bill.id.asc())).all()
+    waiting = [b for b in drafts if not is_junk_draft(db, b)]
     return (waiting[0] if waiting else None), len(waiting)
 
 
@@ -376,11 +405,15 @@ def search_bill_register(
     elif clean_sort == "supplier_asc":
         entries.sort(key=lambda e: (e["supplier"].name if e["supplier"] else "~~~").upper())
 
+    # Money totals count confirmed bills only: a draft is not a bill yet (it may be a re-photo),
+    # and a cancelled or discarded one is not owed. Drafts are still listed, and counted apart.
+    counted = [e for e in entries if e["bill"].status == "confirmed"]
     totals = {
-        "count": len(entries),
-        "billed_minor": sum(int(e["bill"].total_minor or 0) for e in entries if e["bill"].status != "void"),
-        "paid_minor": sum(e["settlement"].settled_minor for e in entries),
-        "pending_minor": sum(e["settlement"].pending_minor for e in entries),
+        "count": len(counted),
+        "drafts": sum(1 for e in entries if e["bill"].status == "draft"),
+        "billed_minor": sum(int(e["bill"].total_minor or 0) for e in counted),
+        "paid_minor": sum(e["settlement"].settled_minor for e in counted),
+        "pending_minor": sum(e["settlement"].pending_minor for e in counted),
     }
 
     groups: list[dict[str, Any]] = []
@@ -411,9 +444,10 @@ def search_bill_register(
                 key,
                 {"key": key, "label": label, "count": 0, "billed_minor": 0, "paid_minor": 0, "pending_minor": 0},
             )
+            if b.status != "confirmed":
+                continue
             grp["count"] += 1
-            if b.status != "void":
-                grp["billed_minor"] += int(b.total_minor or 0)
+            grp["billed_minor"] += int(b.total_minor or 0)
             grp["paid_minor"] += st.settled_minor
             grp["pending_minor"] += st.pending_minor
 
@@ -846,8 +880,13 @@ def confirm_bill(
     staff_id: str | None = None,
     device_label: str = "unknown",
     request_id: str | None = None,
+    lines: list[LineInput] | None = None,
 ) -> Bill:
-    """Validate 4 required fields (FR-REV-04), guard duplicates (FR-CAP-04), and confirm atomically."""
+    """Validate 4 required fields (FR-REV-04), guard duplicates (FR-CAP-04), and confirm atomically.
+
+    The medicine lines are saved only after the checks: a second press of Confirm (same request_id)
+    or an old page on another phone must not add or delete lines on a bill that is already done.
+    """
     acquire_write_lock(db)
     if request_id:
         already = db.scalar(select(Bill).where(Bill.request_id == request_id))
@@ -858,12 +897,14 @@ def confirm_bill(
     if bill is None:
         raise BillValidationError("Bill not found.")
     if bill.status == "confirmed":
-        return bill
+        raise AlreadyConfirmedError("This bill was already confirmed. Nothing was changed.")
     if bill.status == "void":
         raise BillValidationError("Void bills cannot be confirmed.")
     _check_bill_version(db, bill, expected_version)
 
     _validate_confirm_fields(db, form_data)
+    if lines is not None:
+        save_bill_lines(db, bill_id=bill.id, rows=lines, staff_id=staff_id, device_label=device_label)
 
     clean_override_reason = (duplicate_override_reason or "").strip() or None
     if is_duplicate_override:

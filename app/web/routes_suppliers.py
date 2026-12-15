@@ -92,9 +92,11 @@ def _parse_manual_allocations_from_form(form_data) -> list[dict[str, object]]:
 
 
 
-def _parse_days(raw: str) -> int:
-    """Credit days from a form box: blank or junk means 0, never a 422 error page."""
+def _parse_days(raw: str, *, blank: int | None = 0) -> int | None:
+    """Credit days from a form box: junk means 0, never a 422 error page; blank gives `blank`."""
     raw = (raw or "").strip()
+    if not raw:
+        return blank
     return max(0, int(raw)) if raw.isdigit() else 0
 
 @router.get("/suppliers", response_class=HTMLResponse)
@@ -239,7 +241,7 @@ def create_supplier_route(
             email=email,
             address=address,
             licence_no=licence_no,
-            credit_days=_parse_days(credit_days),
+            credit_days=_parse_days(credit_days, blank=None),
             opening_balance_minor=ob_minor,
             opening_balance_date=opening_balance_date or today_iso(),
             aliases=parse_aliases_csv(aliases) if aliases else None,

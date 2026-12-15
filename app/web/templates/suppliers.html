@@ -35,7 +35,7 @@
             </label>
             <label class="field">
               <span>{{ t("review.new_supplier_credit_days") }}</span>
-              <input type="number" name="credit_days" min="0" value="0">
+              <input type="number" name="credit_days" min="0" value="{{ default_credit_days }}">
             </label>
             <label class="field">
               <span>Opening Balance (₹, negative = advance)</span>

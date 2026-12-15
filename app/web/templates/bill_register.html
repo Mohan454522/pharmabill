@@ -93,6 +93,7 @@
            paid=format_minor(totals.paid_minor),
            pending=format_minor(totals.pending_minor)) }}
     </strong>
+    {% if totals.drafts %}<span class="muted"> &middot; {{ t("register.drafts_not_counted", count=totals.drafts) }}</span>{% endif %}
   </div>
 
   {% if groups %}
@@ -154,9 +155,13 @@
           <td data-label="{{ t('register.col_paid') }}" class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.settled_minor) }}{% else %}-{% endif %}</td>
           <td data-label="{{ t('register.col_pending') }}" class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.pending_minor) }}{% else %}-{% endif %}</td>
           <td data-label="{{ t('register.col_status') }}">
+            {% if item.bill.status == 'void' and not item.bill.confirmed_at %}
+            <span class="badge badge-muted">{{ t("register.discarded_badge") }}</span>
+            {% else %}
             <span class="badge {% if item.settlement.computed_status == 'paid' %}badge-ok{% elif item.settlement.computed_status in ('overdue', 'void') %}badge-warn{% elif item.settlement.computed_status == 'part_paid' %}badge-info{% else %}badge-muted{% endif %}">
               {{ item.settlement.computed_status | replace('_', ' ') }}
             </span>
+            {% endif %}
             {% if item.entered_as %}
             <a class="badge badge-warn" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>
             {% endif %}

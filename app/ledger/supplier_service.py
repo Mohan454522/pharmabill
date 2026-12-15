@@ -34,6 +34,13 @@ def list_suppliers(db: Session) -> list[Supplier]:
     return list(db.scalars(stmt).all())
 
 
+def _gstin_is_valid(gstin: str) -> bool:
+    """15 characters with a correct check letter (so an OCR misread does not block a match)."""
+    from app.ocr.parser import validate_gstin_checksum
+
+    return len(gstin) == 15 and validate_gstin_checksum(gstin)
+
+
 def find_supplier_by_gstin(db: Session, gstin: str | None) -> Supplier | None:
     """Match an active supplier by exact 15-char GSTIN."""
     if not gstin:
@@ -69,19 +76,30 @@ def format_aliases_csv(aliases_json: str | None) -> str:
 
 
 def match_supplier(db: Session, *, gstin: str | None, name: str | None) -> tuple[Supplier | None, float]:
-    """Match supplier by GSTIN first, then by exact alias/name or SequenceMatcher (>=0.78)."""
+    """Match supplier by GSTIN first, then by exact alias/name or SequenceMatcher (>=0.78).
+
+    When the bill shows a well-formed GSTIN that no supplier has, a supplier whose own GSTIN is
+    different is never picked by name: "GRAND PHARMA" must not become "RAJA PHARMA" just because
+    the names look alike. Staff then choose or add the supplier themselves.
+    """
     by_gstin = find_supplier_by_gstin(db, gstin)
     if by_gstin is not None:
         return by_gstin, 1.0
 
     if not name:
         return None, 0.0
+    read_gstin = (gstin or "").strip().upper()
+    if not _gstin_is_valid(read_gstin):
+        read_gstin = ""
 
     target = normalise_name(name)
     target_compact = target.replace(" ", "")
     best_supplier: Supplier | None = None
     best_score = 0.0
     for supplier in list_suppliers(db):
+        own_gstin = (supplier.gstin or "").strip().upper()
+        if read_gstin and own_gstin and own_gstin != read_gstin:
+            continue  # a different registered business, however similar the name
         candidates = [supplier.name]
         try:
             aliases = json.loads(supplier.aliases_json or "[]")
@@ -163,7 +181,7 @@ def create_supplier(
     email: str | None = None,
     address: str | None = None,
     licence_no: str | None = None,
-    credit_days: int = 0,
+    credit_days: int | None = None,
     opening_balance_minor: int = 0,
     opening_balance_date: str | None = None,
     aliases: list[str] | None = None,
@@ -171,7 +189,15 @@ def create_supplier(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Supplier:
-    """Create a supplier record (Slice 1A inline Add & Slice 2 full supplier fields)."""
+    """Create a supplier record (Slice 1A inline Add & Slice 2 full supplier fields).
+
+    Credit days left blank (None) take the shop's default from Settings (21 unless changed),
+    so new suppliers' bills can become overdue.
+    """
+    if credit_days is None:
+        from app.ledger.settings_service import get_setting
+
+        credit_days = int(get_setting(db, "default_credit_days", 21) or 0)
     cleaned = _clean_supplier_fields(
         name=name,
         gstin=gstin,

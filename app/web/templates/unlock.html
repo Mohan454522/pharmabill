@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ t("pin.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card narrow-card">
+  <h1>{{ t("pin.title") }}</h1>
+  <p class="muted">{{ t("pin.subtitle", minutes=minutes) }}</p>
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+  <form method="post" action="/unlock" class="stack">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label class="field">
+      <span>{{ t("pin.label") }}</span>
+      <input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4"
+             autocomplete="off" required autofocus class="pin-input">
+    </label>
+    <button type="submit" class="btn btn-primary btn-lg">{{ t("pin.submit") }}</button>
+    <a href="/" class="btn btn-link">{{ t("pin.cancel") }}</a>
+  </form>
+</section>
+{% endblock %}

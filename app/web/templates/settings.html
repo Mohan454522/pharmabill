@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ t("settings.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card narrow-card">
+  <h1>{{ t("settings.title") }}</h1>
+  {% if banner %}<div class="alert alert-info">{{ banner }}</div>{% endif %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+  <form method="post" action="/settings" class="stack">
+    <label class="field">
+      <span>{{ t("settings.shop_name") }}</span>
+      <input type="text" name="shop_name" value="{{ shop_name_value }}" required maxlength="120">
+      <small class="muted">{{ t("settings.shop_name_hint") }}</small>
+    </label>
+    <label class="field">
+      <span>{{ t("settings.credit_days") }}</span>
+      <input type="number" name="default_credit_days" value="{{ credit_days_value }}" min="0" max="365" required inputmode="numeric">
+      <small class="muted">{{ t("settings.credit_days_hint") }}</small>
+    </label>
+    <fieldset class="mode-fieldset">
+      <legend>{{ t("settings.pin_title") }}</legend>
+      <p class="muted">{{ t("settings.pin_on") if pin_set else t("settings.pin_off") }}</p>
+      <label class="field">
+        <span>{{ t("settings.new_pin") }}</span>
+        <input type="password" name="new_pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
+      </label>
+      <label class="field">
+        <span>{{ t("settings.new_pin_again") }}</span>
+        <input type="password" name="new_pin_again" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
+      </label>
+      {% if pin_set %}
+      <label class="radio-row"><input type="checkbox" name="remove_pin" value="true"> {{ t("settings.remove_pin") }}</label>
+      {% endif %}
+    </fieldset>
+    <button type="submit" class="btn btn-primary btn-lg">{{ t("settings.save") }}</button>
+  </form>
+  {% if zero_credit_suppliers %}
+  <hr class="divider">
+  <form method="post" action="/settings/apply-credit-days" class="stack">
+    <p>{{ t("settings.zero_credit_note", count=zero_credit_suppliers, days=credit_days_value) }}</p>
+    <button type="submit" class="btn btn-secondary">{{ t("settings.zero_credit_btn", count=zero_credit_suppliers, days=credit_days_value) }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

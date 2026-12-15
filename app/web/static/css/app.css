@@ -1243,3 +1243,7 @@ input[type="file"]::file-selector-button:hover {
 @media (max-width: 420px) { .capture-buttons { grid-template-columns: 1fr; } }
 .capture-session { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; }
 .capture-status.error-text { color: var(--error-text); }
+
+.is-busy { opacity: 0.55; cursor: progress; }
+.narrow-card { max-width: 520px; }
+.pin-input { font-size: 1.6rem; letter-spacing: 0.5em; max-width: 9rem; }

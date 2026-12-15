@@ -5,6 +5,23 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.14] - 2026-12-15
+
+From the audit report's "Do this week" list. Each fix has a test that failed before it.
+
+### Fixed
+- **Confirm pressed twice** no longer saves the medicine lines twice, and the buttons go grey after one press.
+- **An old page on another phone** can no longer change or empty the lines of a bill already confirmed; it says "already confirmed" instead of "all done".
+- **Wrong supplier picked by a similar name:** when the bill shows a valid GSTIN that belongs to no supplier, a supplier with a different GSTIN is never picked by name (GRAND PHARMA was set to RAJA PHARMA).
+- **No bill could ever be overdue:** new suppliers get the shop's default credit days (21) instead of 0.
+- **Register totals** (and group totals) count confirmed bills only; drafts are still listed and counted apart.
+- **Next bill to check** skips drafts already entered and photos that were never read.
+
+### Added
+- **Settings page** (link at the top, next to Switch): shop name (bill reading uses it to skip your own name), default credit days, and a button to give suppliers with 0 credit days the default.
+- **Shop PIN (optional, 4 digits):** once set in Settings, payments, cancelling a bill, payment, credit note or bank entry, and Settings ask for it. Each phone or PC stays open for 30 minutes. Five wrong tries wait a minute. The PIN is stored only as a salted hash.
+- Discarded drafts show "Discarded", not "Void".
+
 ## [0.1.0-beta.13] - 2026-12-15
 
 ### Changed

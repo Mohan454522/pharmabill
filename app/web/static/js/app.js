@@ -1244,6 +1244,34 @@
     });
   }
 
+  // One press only: once a normal form is sent (Confirm, Save, Pay...), a second tap is ignored
+  // and the buttons go grey until the next page loads. Forms sent in the background are skipped
+  // because their own code already stopped the normal send.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form || (form.method || "").toLowerCase() !== "post") { return; }
+    if (form.getAttribute("data-submitting") === "1") { e.preventDefault(); return; }
+    form.setAttribute("data-submitting", "1");
+    window.setTimeout(function () {
+      form.querySelectorAll("button[type='submit'], input[type='submit']").forEach(function (b) {
+        b.disabled = true;
+        b.classList.add("is-busy");
+      });
+    }, 0);
+    // If the network fails, let them try again after a while.
+    window.setTimeout(function () {
+      form.removeAttribute("data-submitting");
+      form.querySelectorAll(".is-busy").forEach(function (b) { b.disabled = false; b.classList.remove("is-busy"); });
+    }, 20000);
+  });
+  window.addEventListener("pageshow", function (e) {
+    if (!e.persisted) { return; }  // came Back to a cached page: buttons must work again
+    document.querySelectorAll("form[data-submitting]").forEach(function (f) {
+      f.removeAttribute("data-submitting");
+      f.querySelectorAll(".is-busy").forEach(function (b) { b.disabled = false; b.classList.remove("is-busy"); });
+    });
+  });
+
   var sidebarSearch = document.getElementById("supplier-sidebar-search");
   if (sidebarSearch) {
     var supRows = document.querySelectorAll(".supplier-list-item[data-supplier-search]");

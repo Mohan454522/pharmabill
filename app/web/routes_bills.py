@@ -41,6 +41,7 @@ from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import local_date_of, new_id
 from app.ledger.bill_service import (
+    AlreadyConfirmedError,
     BillValidationError,
     DuplicateBillError,
     LineInput,
@@ -1109,6 +1110,7 @@ def bill_review_page(
         "same_photo": t("review.same_photo_banner"),
         "all_done": t("review.all_done_banner"),
         "discarded_next": t("review.discarded_next_banner"),
+        "already_confirmed": t("review.already_confirmed_banner"),
     }
     nxt, waiting = next_draft(db, exclude_id=bill.id)
     if banner == "next":
@@ -1237,7 +1239,7 @@ def add_inline_supplier(
     name: str = Form(...),
     gstin: str | None = Form(default=None),
     phone: str | None = Form(default=None),
-    credit_days: int = Form(default=0),
+    credit_days: str = Form(default=""),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -1251,7 +1253,7 @@ def add_inline_supplier(
             name=name,
             gstin=gstin,
             phone=phone,
-            credit_days=credit_days,
+            credit_days=int(credit_days) if credit_days.strip().isdigit() else None,
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
@@ -1505,13 +1507,6 @@ def confirm_bill_route(
     typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
-        save_bill_lines(
-            db,
-            bill_id=bill.id,
-            rows=typed_lines,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
         confirm_bill(
             db,
             bill_id=bill.id,
@@ -1522,8 +1517,12 @@ def confirm_bill_route(
             staff_id=staff.id,
             device_label=extract_device_label(request),
             request_id=request_id,
+            lines=typed_lines,
         )
         db.commit()
+    except AlreadyConfirmedError:
+        db.rollback()
+        return RedirectResponse(url=f"/bills/{bill.id}?banner=already_confirmed", status_code=status.HTTP_303_SEE_OTHER)
     except VersionConflictError as exc:
         db.rollback()
         bill = get_bill(db, bill_id) or bill

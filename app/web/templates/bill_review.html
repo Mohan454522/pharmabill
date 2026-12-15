@@ -15,7 +15,10 @@
 <div class="review-header">
   <div>
     <h1>
-      {% if bill.status == 'void' %}
+      {% if bill.status == 'void' and not bill.confirmed_at %}
+        {{ t("review.title_discarded") }}
+        <span class="badge badge-muted">{{ t("register.discarded_badge") }}</span>
+      {% elif bill.status == 'void' %}
         {{ t("review.title_void") }}
         <span class="badge badge-warn">{{ t("review.void_badge") }}</span>
       {% elif bill.status == 'confirmed' and edit_mode %}
@@ -446,7 +449,7 @@
           </label>
           <label class="field">
             <span>{{ t("review.new_supplier_credit_days") }}</span>
-            <input type="number" name="credit_days" min="0" value="0">
+            <input type="number" name="credit_days" min="0" value="{{ default_credit_days }}">
           </label>
         </div>
         <div id="inline-sup-error" class="alert alert-error" hidden></div>

@@ -22,6 +22,8 @@ from app.web.routes_bank import router as bank_router
 from app.web.routes_bills import router as bills_router
 from app.web.routes_home import router as home_router
 from app.web.routes_reports import router as reports_router
+from app.web.routes_settings import pin_middleware
+from app.web.routes_settings import router as settings_router
 from app.web.routes_suppliers import router as suppliers_router
 
 logger = logging.getLogger("pharmabill")
@@ -92,6 +94,8 @@ def create_app(*, run_startup_migrations: bool = True) -> FastAPI:
     app.include_router(bank_router)
     app.include_router(reports_router)
     app.include_router(bills_router)
+    app.include_router(settings_router)
+    app.middleware("http")(pin_middleware)
     return app
 
 
