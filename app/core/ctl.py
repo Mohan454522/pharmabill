@@ -164,8 +164,12 @@ def start_server(
             if open_browser:
                 webbrowser.open(f"http://localhost:{existing.port}")
             return 0
-        print(f"Stopping the old PharmaBill (v{(health or {}).get('version', '?')}) to start v{settings.app_version}...")
-        _terminate_and_wait(existing.pid)
+        # Kill only a PharmaBill that answered for this PID: after a power cut the PID file is
+        # stale and Windows may have given that number to another program. (Servers before
+        # beta.15 do not report their pid.)
+        if health is not None and health.get("pid", str(existing.pid)) == str(existing.pid):
+            print(f"Stopping the old PharmaBill (v{health.get('version', '?')}) to start v{settings.app_version}...")
+            _terminate_and_wait(existing.pid)
     remove_pid_record(pid_file)
 
     untracked = probe_health(active_port)

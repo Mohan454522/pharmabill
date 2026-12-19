@@ -38,7 +38,7 @@ PIN_COOKIE_NAME = "pharmabill_pin_ok"
 
 # Pages and actions that move money, cancel something, or change settings.
 PROTECTED_PATH_RE = re.compile(
-    r"^/(payments(/|$)|suppliers/[^/]+/(pay|apply-credit)(/|$)|bills/[^/]+/void$|credit-notes/[^/]+/void$"
+    r"^/(payments(/|$)|suppliers/[^/]+/(pay|apply-credit)(/|$)|bills/[^/]+/(void|reopen)$|credit-notes/[^/]+/void$"
     r"|bank/tx/[^/]+/void$|settings(/|$))"
 )
 

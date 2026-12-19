@@ -187,3 +187,26 @@ def test_register_all_totals_count_confirmed_bills_only_and_discarded_has_its_ow
     void_page = client.get("/bills", params={"status_filter": "void", "period": "all"}).text
     assert "Discarded" in void_page
     assert "Discarded draft" in client.get(f"/bills/{d2_id}").text
+
+
+def test_confirmed_bill_cannot_be_cancelled_by_reopen_and_discard(isolated_env) -> None:
+    from app.ledger.settings_service import set_pin
+
+    client = _client()
+    sup_id, bill_id, version = _draft()
+    client.post(f"/bills/{bill_id}/confirm", data=_confirm_data(sup_id, version, "req-1"), follow_redirects=False)
+    with db_session() as db:
+        set_pin(db, "4821")
+        db.commit()
+    # Without the PIN, Reopen is asked for the PIN like Void.
+    r = client.post(f"/bills/{bill_id}/reopen", headers={"referer": f"http://testserver/bills/{bill_id}"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/unlock")
+    client.post("/unlock", data={"pin": "4821", "next": "/"})
+    client.post(f"/bills/{bill_id}/reopen", data={"reason": "wrong supplier"})
+    with db_session() as db:
+        assert db.get(Bill, bill_id).status == "draft"
+    # A reopened bill is not thrown away with Discard (no reason); it needs Void.
+    client.post(f"/bills/{bill_id}/discard")
+    with db_session() as db:
+        assert db.get(Bill, bill_id).status == "draft"

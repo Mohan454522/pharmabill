@@ -164,3 +164,19 @@ def test_release_notes_parser_and_live_changelog(tmp_path: Path) -> None:
     updated = get_release_notes("0.2.0", changelog_path=custom_log)
     assert updated.highlights == ("Updated note",)
 
+
+
+def test_ctl_start_never_kills_another_program_named_by_a_stale_pid_file(isolated_env) -> None:
+    """After a power cut the PID file may name a program that is not PharmaBill: leave it alone."""
+    import subprocess
+    import sys
+
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    port = _find_free_port()
+    try:
+        write_pid_record(get_pid_file(isolated_env.data_dir), ServerRecord(pid=other.pid, port=port, started_at=utc_now_iso()))
+        assert start_server(port=port, migrate=False, wait_seconds=15.0) == 0
+        assert other.poll() is None  # still running
+    finally:
+        stop_server(port=port)
+        other.kill()

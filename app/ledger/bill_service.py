@@ -1069,6 +1069,9 @@ def discard_draft(
         raise BillValidationError("Bill not found.")
     if bill.status != "draft":
         raise BillValidationError("Only a draft can be discarded. Use Void for a confirmed bill.")
+    # A reopened bill was confirmed before: it needs Void (PIN and reason), not Discard.
+    if db.scalar(select(BillRevision.id).where(BillRevision.bill_id == bill.id).limit(1)):
+        raise BillValidationError("This bill was confirmed before. Confirm it again, then use Void with a reason.")
     bill.status = "void"
     bill.request_id = None
     bill.version += 1

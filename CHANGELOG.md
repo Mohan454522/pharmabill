@@ -5,6 +5,12 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.16] - 2026-12-19
+
+### Fixed
+- Start no longer force-closes another program after a power cut (an old PID file could name Chrome or Tally); it stops only a PharmaBill that answers for that PID.
+- A confirmed bill can no longer be cancelled without the PIN: Reopen now asks for the PIN, and a bill that was confirmed before cannot be Discarded (confirm it again and Void it with a reason).
+
 ## [0.1.0-beta.15] - 2026-12-15
 
 ### Fixed

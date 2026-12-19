@@ -1,6 +1,6 @@
 # STATUS (keep this short; update it when work finishes)
 
-**Version:** 0.1.0-beta.15 (2026-12-15). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
+**Version:** 0.1.0-beta.16 (2026-12-19). Database at Alembic head `20261214_0007`. Git: branch `main`, private GitHub repo on account Mohan454522.
 
 ## Done
 - Phase 0, Slices 1A, 1B, 2 (ledger and front page), 2B (bank passbook, proof OCR, reports).
@@ -10,6 +10,7 @@
 - 2026-12-15: OCR MRP/rate column fix (beta.7); one date picker on Register, Reports, Bank (dates = day received by default; GST report = invoice date, confirmed only); automatic daily backup + Backup now; Confirm opens the next draft (beta.9). Full review and 7-step plan: https://claude.ai/artifact/FbpxLPWdY2Xoc78Rm4J7Z9
 
 - 2026-12-15 beta.14: audit "Do this week" fixes (Confirm safe on double tap and old pages, Settings page with shop name / credit days / 4-digit PIN, GSTIN guard on supplier match, 21 credit days default, Next bill skips junk drafts, Register totals confirmed-only, Discarded label). Audit report: https://claude.ai/artifact/3YrittN6JoqF14htmGuvQr
+- 2026-12-19 beta.16: audit fixes: Start never kills a program named by a stale PID file; Reopen needs the PIN; a once-confirmed bill cannot be Discarded.
 
 ## Next (in order)
 1. Fast flow (beta.10) and Batch Search choices, suggestions and medicine price list (beta.11) done. Owner tries them.
