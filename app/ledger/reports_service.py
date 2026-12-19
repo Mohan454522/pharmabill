@@ -15,6 +15,7 @@ from app.core.money import fmt_rupees
 from app.ledger.bank_service import (
     get_bank_account,
     get_bank_passbook,
+    is_before_opening,
     list_bank_account_summaries,
     list_bank_accounts,
 )
@@ -705,6 +706,7 @@ def build_bank_report(
                     "bank_name": acc_obj.name if acc_obj else "",
                     "supplier_name": sup_name,
                     "running_minor": item["running_minor"],
+                    "before_opening": item["before_opening"],
                 }
             )
     else:
@@ -738,6 +740,7 @@ def build_bank_report(
                     "bank_name": b_name,
                     "supplier_name": sup_name,
                     "running_minor": None,
+                    "before_opening": b_obj is not None and is_before_opening(b_obj, tx),
                 }
             )
 
@@ -746,7 +749,8 @@ def build_bank_report(
     elif sort_by == "amount_desc":
         rows.sort(key=lambda r: abs(r["tx"].signed_amount_minor), reverse=True)
 
-    confirmed = [r["tx"] for r in rows if r["tx"].status == "confirmed"]
+    # Entries inside an opening balance are listed but not counted, so opening + in - out = closing.
+    confirmed = [r["tx"] for r in rows if r["tx"].status == "confirmed" and not r["before_opening"]]
     totals = {
         "count": len(rows),
         "period_opening_minor": period_open,

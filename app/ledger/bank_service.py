@@ -27,6 +27,15 @@ class BankAccountSummary:
     tx_count: int
 
 
+def is_before_opening(acc: BankAccount, tx: BankTransaction) -> bool:
+    """An entry dated before the opening-balance date is already inside the opening balance.
+
+    It is listed (marked) but never added on top. A zero opening balance has no real "as of"
+    date (the form fills today's date), so then every entry counts.
+    """
+    return bool(acc.opening_balance_minor and acc.opening_balance_date and tx.tx_date < acc.opening_balance_date)
+
+
 def list_bank_accounts(db: Session) -> list[BankAccount]:
     return list(
         db.scalars(
@@ -322,14 +331,16 @@ def get_bank_account_summary(db: Session, account_id: str) -> BankAccountSummary
     if acc is None:
         raise ValueError("Bank account not found.")
 
-    rows = list(
-        db.scalars(
+    rows = [
+        r
+        for r in db.scalars(
             select(BankTransaction).where(
                 BankTransaction.bank_account_id == account_id,
                 BankTransaction.status == "confirmed",
             )
         ).all()
-    )
+        if not is_before_opening(acc, r)
+    ]
     deposits = sum(r.signed_amount_minor for r in rows if r.kind == "deposit")
     withdrawals = sum(-r.signed_amount_minor for r in rows if r.kind == "withdrawal")
     sup_outflows = sum(-r.signed_amount_minor for r in rows if r.kind == "supplier_payment")
@@ -377,17 +388,21 @@ def get_bank_passbook(
     period_open = int(acc.opening_balance_minor or 0)
     visible: list[dict[str, Any]] = []
     for r in rows:
+        before = is_before_opening(acc, r)
         if clean_from and r.tx_date < clean_from:
-            if r.status == "confirmed":
+            if r.status == "confirmed" and not before:
                 period_open += r.signed_amount_minor
             continue
         if clean_to and r.tx_date > clean_to:
             continue
-        visible.append({"tx": r})
+        visible.append({"tx": r, "before_opening": before})
 
     running = period_open
     for item in visible:
         tx: BankTransaction = item["tx"]
+        if item["before_opening"]:
+            item["running_minor"] = None  # shown, but already inside the opening balance
+            continue
         if tx.status == "confirmed":
             running += tx.signed_amount_minor
         item["running_minor"] = running

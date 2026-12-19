@@ -163,3 +163,26 @@ def test_migration_backfills_due_dates_of_confirmed_bills_only_once(isolated_env
         assert db.get(Bill, old_id).due_date == "2026-10-22"
         assert db.get(Bill, typed_id).due_date == "2026-10-05"
         assert db.get(Bill, draft_id).due_date is None
+
+
+def test_bank_entries_before_the_opening_date_are_not_added_to_the_opening_balance(isolated_env) -> None:
+    from app.ledger.bank_service import get_bank_account_summary, get_bank_passbook
+
+    with db_session() as db:
+        acc = create_bank_account(db, name="Shop", opening_balance_minor=100000, opening_balance_date="2026-11-10")
+        old = record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=5000)
+        record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-12", kind="deposit", signed_amount_minor=2000)
+        zero = create_bank_account(db, name="New", opening_balance_minor=0, opening_balance_date="2026-11-10")
+        record_bank_transaction(db, bank_account_id=zero.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=700)
+        db.commit()
+
+        book = get_bank_passbook(db, bank_account_id=acc.id)
+        assert book["closing_minor"] == 102000
+        assert get_bank_account_summary(db, acc.id).current_balance_minor == 102000
+        shown = {r["tx"].id: r for r in book["rows"]}
+        assert shown[old.id]["before_opening"] and shown[old.id]["running_minor"] is None
+        assert get_bank_passbook(db, bank_account_id=acc.id, date_from="2026-11-11")["period_opening_minor"] == 100000
+        # A zero opening balance has no real "as of" date (the form fills today): everything counts.
+        assert get_bank_account_summary(db, zero.id).current_balance_minor == 700
+        report = build_bank_report(db, bank_account_id=acc.id)["totals"]
+        assert report["period_opening_minor"] + report["inflows_minor"] - report["outflows_minor"] == report["closing_minor"]
