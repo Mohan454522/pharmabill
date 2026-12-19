@@ -93,6 +93,7 @@ def build_base_context(
         "active_path": request.url.path,
         "shop_name": get_shop_name(db),
         "current_staff": staff,
+        "is_owner": bool(staff is not None and staff.is_owner),
         "has_staff": has_any_staff(db),
         "drafts_count": drafts_count,
         "default_credit_days": int(get_setting(db, "default_credit_days", 21) or 0),

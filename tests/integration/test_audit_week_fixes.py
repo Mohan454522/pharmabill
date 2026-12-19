@@ -92,7 +92,8 @@ def test_settings_page_changes_shop_name_and_pin_guards_money_actions(isolated_e
     assert client.get("/payments/new").status_code == 200  # no PIN yet: open
 
     r = client.post("/settings", data={"shop_name": "Sri Ganapathy Medicals Karadivavi", "default_credit_days": "21",
-                                      "new_pin": "4821", "new_pin_again": "4821"}, follow_redirects=False)
+                                      "new_pin": "4821", "new_pin_again": "4821", "pin_for_staff_money": "true"},
+                    follow_redirects=False)
     assert r.status_code == 303
     with db_session() as db:
         assert get_shop_name(db) == "Sri Ganapathy Medicals Karadivavi"

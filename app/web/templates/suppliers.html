@@ -157,7 +157,7 @@
       {% if selected.on_account_minor > 0 %}
       <div class="alert alert-info" style="margin:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem;">
         <span>{{ t("suppliers.advance_note", amount=format_minor(selected.on_account_minor)) }}</span>
-        {% if has_open_items %}
+        {% if has_open_items and is_owner %}
         <form method="post" action="/suppliers/{{ selected.supplier.id }}/apply-credit" style="margin:0;">
           <button type="submit" class="btn btn-primary btn-sm">{{ t("suppliers.apply_credit_btn") }}</button>
         </form>
@@ -165,7 +165,7 @@
       </div>
       {% endif %}
 
-      <details class="collapsible">
+      {% if is_owner %}<details class="collapsible">
         <summary>{{ t("suppliers.edit_company_toggle") }}</summary>
         <div class="collapsible-body">
           <form method="post" action="/suppliers/{{ selected.supplier.id }}/edit" class="stack">
@@ -219,7 +219,7 @@
             <button type="submit" class="btn btn-secondary">{{ t("review.edit_supplier_save") }}</button>
           </form>
         </div>
-      </details>
+      </details>{% endif %}
 
       <div>
         <h3>{{ t("suppliers.bills_heading") }} ({{ bills_rows | length }})</h3>
@@ -316,7 +316,7 @@
                 {% if row.payment.status == 'void' %}
                 <span class="badge badge-warn">{{ t("suppliers.void_badge") }}</span>
                 <div class="muted">{{ row.payment.void_reason }}</div>
-                {% else %}
+                {% elif is_owner %}
                 <a href="/payments/{{ row.payment.id }}/edit" class="btn btn-secondary btn-sm">{{ t("suppliers.change_split_btn") }}</a>
                 <form method="post" action="/payments/{{ row.payment.id }}/void" class="inline-action-form">
                   <input type="hidden" name="expected_version" value="{{ row.payment.version }}">
@@ -367,7 +367,7 @@
                 <span class="badge {% if row.credit_note.status == 'confirmed' %}badge-ok{% else %}badge-warn{% endif %}">{{ row.credit_note.status }}</span>
               </td>
               <td>
-                {% if row.credit_note.status != 'void' %}
+                {% if row.credit_note.status != 'void' and is_owner %}
                 <form method="post" action="/credit-notes/{{ row.credit_note.id }}/void" class="inline-action-form">
                   <input type="hidden" name="supplier_id" value="{{ selected.supplier.id }}">
                   <input type="text" name="reason" placeholder="Void reason" required style="width:120px; min-height:30px;">

@@ -22,9 +22,7 @@ from app.ledger.bill_service import get_dashboard_summary
 from app.ledger.settings_service import ensure_default_settings, set_setting
 from app.ledger.staff_service import (
     create_staff,
-    get_staff_by_id,
     has_any_staff,
-    list_active_staff,
 )
 from app.web.deps import (
     STAFF_COOKIE_NAME,
@@ -155,79 +153,9 @@ def bootstrap_submit(
 
     ensure_default_settings(db)
     device_label = extract_device_label(request)
-    staff = create_staff(db, name=clean_staff, device_label=device_label)
+    staff = create_staff(db, name=clean_staff, role="owner", device_label=device_label)
     set_setting(db, "shop_name", clean_shop, staff_id=staff.id, device_label=device_label)
     db.commit()
-
-    resp = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    resp.set_cookie(
-        key=STAFF_COOKIE_NAME,
-        value=staff.id,
-        max_age=365 * 86400,
-        httponly=False,
-        samesite="lax",
-    )
-    return resp
-
-
-@router.get("/staff/pick", response_class=HTMLResponse)
-def pick_staff_page(
-    request: Request,
-    db: Session = Depends(get_db),
-    current_staff=Depends(get_current_staff),
-) -> Response:
-    if not has_any_staff(db):
-        return RedirectResponse(url="/bootstrap", status_code=status.HTTP_303_SEE_OTHER)
-    ctx = build_base_context(request, db, current_staff)
-    ctx.update({"staff_list": list_active_staff(db), "error": None})
-    return templates.TemplateResponse(request=request, name="pick_staff.html", context=ctx)
-
-
-@router.post("/staff/select")
-def select_staff_submit(
-    staff_id: str = Form(...),
-    db: Session = Depends(get_db),
-) -> Response:
-    staff = get_staff_by_id(db, staff_id)
-    if staff is None:
-        return RedirectResponse(url="/staff/pick", status_code=status.HTTP_303_SEE_OTHER)
-
-    resp = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    resp.set_cookie(
-        key=STAFF_COOKIE_NAME,
-        value=staff.id,
-        max_age=365 * 86400,
-        httponly=False,
-        samesite="lax",
-    )
-    return resp
-
-
-@router.post("/staff/add", response_class=HTMLResponse)
-def add_staff_submit(
-    request: Request,
-    staff_name: str = Form(...),
-    db: Session = Depends(get_db),
-    current_staff=Depends(get_current_staff),
-) -> Response:
-    device_label = extract_device_label(request)
-    try:
-        staff = create_staff(
-            db,
-            name=staff_name,
-            actor_staff_id=current_staff.id if current_staff else None,
-            device_label=device_label,
-        )
-        db.commit()
-    except ValueError as exc:
-        ctx = build_base_context(request, db, current_staff)
-        ctx.update({"staff_list": list_active_staff(db), "error": str(exc)})
-        return templates.TemplateResponse(
-            request=request,
-            name="pick_staff.html",
-            context=ctx,
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
 
     resp = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
     resp.set_cookie(

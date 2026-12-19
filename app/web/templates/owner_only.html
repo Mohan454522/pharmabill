@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ t("owner_only.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card narrow-card stack">
+  <h1>{{ t("owner_only.title") }}</h1>
+  <p>{{ t("owner_only.body") }}</p>
+  <a class="btn btn-secondary" href="/">{{ t("pin.cancel") }}</a>
+</section>
+{% endblock %}

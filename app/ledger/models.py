@@ -20,14 +20,19 @@ from app.core.ids import new_id, utc_now_iso
 
 
 class Staff(Base):
-    """Staff member names used for accountability without passwords (D2a)."""
+    """Staff member names used for accountability. role: "owner" (one person, guarded by the shop PIN) or "staff"."""
 
     __tablename__ = "staff"
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="staff", server_default="staff")
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
+
+    @property
+    def is_owner(self) -> bool:
+        return self.role == "owner"
 
 
 class Setting(Base):

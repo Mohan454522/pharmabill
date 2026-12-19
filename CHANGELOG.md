@@ -5,6 +5,12 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.17] - 2026-12-19
+
+### Added
+- **Owner and Staff.** The first person set up is the Owner. Only the Owner sees Settings and can add staff, cancel (void) or reopen bills, edit confirmed bills, change payment splits, cancel payments, credit notes and bank entries, and change opening balances and bank accounts. Staff see no such buttons.
+- **The PIN is the owner's.** Picking the Owner's name asks for it. In Settings the Owner switches whether staff need the PIN for payments, bank entries and credit notes.
+
 ## [0.1.0-beta.16] - 2026-12-19
 
 ### Fixed

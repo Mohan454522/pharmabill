@@ -17,6 +17,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "total_tolerance_minor": 200,
     "default_credit_days": 21,
     "payment_modes": ["Cash", "UPI", "Bank transfer", "Cheque", "Card"],
+    # Owner's switch: staff need the PIN for payments, bank entries and credit notes.
+    "pin_for_staff_money": True,
 }
 
 
@@ -80,8 +82,9 @@ def get_shop_name(db: Session) -> str:
 
 
 # ---- Shop PIN -----------------------------------------------------------------------------
-# A 4-digit PIN guards money and cancel actions (payments, cancelling a bill or payment,
-# settings) so a customer on the shop Wi-Fi cannot use them. No PIN set = no question asked.
+# The PIN is the owner's secret. It guards the owner's name and owner-only actions (settings,
+# voids, edits of confirmed bills, opening balances, staff), and, when the owner's switch
+# "pin_for_staff_money" is on, payments, bank entries and credit notes. No PIN set = no question asked.
 
 PIN_UNLOCK_MINUTES = 30
 _PIN_ITERATIONS = 120_000

@@ -12,22 +12,16 @@
 
   <div class="staff-grid">
     {% for person in staff_list %}
-    <form method="post" action="/staff/select">
+    <form method="post" action="/staff/select" class="stack">
       <input type="hidden" name="staff_id" value="{{ person.id }}">
-      <button type="submit" class="btn btn-secondary btn-block">{{ person.name }}</button>
+      {% if person.is_owner and pin_set %}
+      <input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required
+             autocomplete="current-password" placeholder="{{ t('staff_picker.owner_pin') }}" aria-label="{{ t('staff_picker.owner_pin') }}">
+      {% endif %}
+      <button type="submit" class="btn btn-secondary btn-block">{{ person.name }}{% if person.is_owner %} ({{ t("staff_picker.owner_tag") }}){% endif %}</button>
     </form>
     {% endfor %}
   </div>
 
-  <hr class="divider">
-
-  <form method="post" action="/staff/add" class="stack">
-    <label class="field">
-      <span>{{ t("staff_picker.add_new_label") }}</span>
-      <input type="text" name="staff_name" required maxlength="80"
-             placeholder="{{ t('staff_picker.add_new_placeholder') }}">
-    </label>
-    <button type="submit" class="btn btn-primary">{{ t("staff_picker.add_new_button") }}</button>
-  </form>
 </section>
 {% endblock %}

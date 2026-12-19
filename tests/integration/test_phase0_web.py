@@ -59,9 +59,14 @@ def test_phase0_bootstrap_staff_pick_and_start(isolated_env) -> None:
     assert r_fresh.status_code == 303
     assert r_fresh.headers["location"] == "/staff/pick"
 
-    # Add second staff from picker
+    # A device with no name picked cannot add staff; the owner adds them in Settings.
     r_add = fresh_client.post("/staff/add", data={"staff_name": "Ramesh"}, follow_redirects=False)
-    assert r_add.status_code == 303
+    assert r_add.headers["location"] == "/staff/pick"
+    r_add = client.post("/staff/add", data={"staff_name": "Ramesh"}, follow_redirects=False)
+    assert r_add.headers["location"] == "/settings?staff_added=1"
+    pick = fresh_client.get("/staff/pick").text
+    ramesh_id = pick.split('value="')[-1].split('"')[0]
+    fresh_client.post("/staff/select", data={"staff_id": ramesh_id})
     home2 = fresh_client.get("/")
     assert home2.status_code == 200
     assert "Ramesh" in home2.text

@@ -36,6 +36,7 @@ def create_staff(
     db: Session,
     *,
     name: str,
+    role: str = "staff",
     actor_staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Staff:
@@ -52,6 +53,7 @@ def create_staff(
         id=new_id(),
         name=clean_name,
         active=True,
+        role=role,
         created_at=utc_now_iso(),
     )
     db.add(staff)
@@ -64,6 +66,6 @@ def create_staff(
         entity_id=staff.id,
         staff_id=actor_staff_id or staff.id,
         device_label=device_label,
-        after={"id": staff.id, "name": staff.name},
+        after={"id": staff.id, "name": staff.name, "role": staff.role},
     )
     return staff

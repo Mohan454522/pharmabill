@@ -99,7 +99,7 @@
 | ID | Status | Decision | Reason |
 |---|---|---|---|
 | D1 | OWNER | **Local only.** The app runs on the shop PC. The PC and phones on the same Wi-Fi use it in a browser. | One computer in the shop; keep it simple. |
-| D2 | OWNER | **No login, no PIN, no password in Phase 1.** | Owner does not want it for now. |
+| D2 | OWNER | **No login, no password.** Changed 2026-12-19: roles Owner and Staff. The 4-digit PIN is the owner's: it guards the owner's name and owner-only actions (settings, staff, voids, reopen, edit of confirmed bills and payments, opening balances, bank accounts). An owner-only switch decides whether staff need the PIN for payments, bank entries and credit notes. Staff names stay free to pick. | Owner decision 2026-12-19. |
 | D2a | DEFAULT | Each phone or PC asks once "Who is using this device?" with a list of staff names (no password). The choice is remembered on that device and recorded as "entered by" on every change. "Keep user assets" is read as: keep staff names and bill files inside the **new** app. On first launch with no staff, the app asks for the shop name and the first staff name. The top bar shows "Using as: [Name] (Switch)". | Accountability with 3 people, without passwords. |
 | D3 | OWNER | **No cloud, no tunnel, no domain, no in-app tunnel page, no Postgres.** | Later decision. |
 | D4 | OWNER | **Fresh start.** No ERPNext, no earlier prototype code or data. Nothing is migrated. The new code lives in a new `pharmabill/` folder (rule 5 in section 0). | Owner decision. |

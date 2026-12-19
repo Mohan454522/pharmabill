@@ -28,11 +28,24 @@
         <span>{{ t("settings.new_pin_again") }}</span>
         <input type="password" name="new_pin_again" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
       </label>
+      <label class="radio-row"><input type="checkbox" name="pin_for_staff_money" value="true" {% if pin_for_staff_money %}checked{% endif %}> {{ t("settings.pin_for_staff_money") }}</label>
       {% if pin_set %}
       <label class="radio-row"><input type="checkbox" name="remove_pin" value="true"> {{ t("settings.remove_pin") }}</label>
       {% endif %}
     </fieldset>
     <button type="submit" class="btn btn-primary btn-lg">{{ t("settings.save") }}</button>
+  </form>
+  <hr class="divider">
+  <h2>{{ t("settings.staff_title") }}</h2>
+  <ul>
+    {% for person in staff_list %}<li>{{ person.name }}{% if person.is_owner %} ({{ t("staff_picker.owner_tag") }}){% endif %}</li>{% endfor %}
+  </ul>
+  <form method="post" action="/staff/add" class="stack">
+    <label class="field">
+      <span>{{ t("settings.add_staff_label") }}</span>
+      <input type="text" name="staff_name" required maxlength="80">
+    </label>
+    <button type="submit" class="btn btn-secondary">{{ t("settings.add_staff_btn") }}</button>
   </form>
   {% if zero_credit_suppliers %}
   <hr class="divider">

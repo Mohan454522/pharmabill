@@ -79,9 +79,8 @@
   "staff_picker": {
     "title": "Who is using this device?",
     "subtitle": "Pick your name so every bill and change records who entered it.",
-    "add_new_label": "Or add a new staff member",
-    "add_new_placeholder": "Staff name",
-    "add_new_button": "Add & Continue"
+    "owner_pin": "Owner PIN",
+    "owner_tag": "Owner"
   },
   "start": {
     "title": "Shop Home",
@@ -433,8 +432,8 @@
     "to": "To"
   },
   "pin": {
-    "title": "Enter the shop PIN",
-    "subtitle": "Payments, cancelling and settings need the 4-digit PIN. This phone or PC then stays open for {minutes} minutes.",
+    "title": "Enter the owner PIN",
+    "subtitle": "This needs the owner's 4-digit PIN. This phone or PC then stays open for {minutes} minutes.",
     "label": "PIN",
     "submit": "Open",
     "cancel": "Back to start",
@@ -449,9 +448,9 @@
     "credit_days": "Credit days for new suppliers",
     "credit_days_hint": "Bills become overdue after this many days. You can change it per supplier.",
     "bad_credit_days": "Credit days must be a number from 0 to 365.",
-    "pin_title": "Shop PIN",
-    "pin_on": "A PIN is set: payments, cancelling bills or payments, and settings ask for it.",
-    "pin_off": "No PIN yet: anyone on the shop Wi-Fi can make payments or cancel bills. Set a 4-digit PIN below.",
+    "pin_title": "Owner PIN",
+    "pin_on": "A PIN is set: your name, settings, cancelling or changing confirmed bills and payments, and opening balances need it.",
+    "pin_off": "No PIN yet: anyone on the shop Wi-Fi can pick your name and use owner actions. Set a 4-digit PIN below.",
     "new_pin": "New 4-digit PIN",
     "new_pin_again": "Type the new PIN again",
     "remove_pin": "Remove the PIN",
@@ -460,6 +459,15 @@
     "save": "Save settings",
     "zero_credit_note": "{count} supplier(s) have 0 credit days, so their bills are never shown as overdue.",
     "zero_credit_btn": "Give them {days} days",
-    "credit_applied": "{count} supplier(s) now have the default credit days. You can still change each one on the Suppliers page."
+    "credit_applied": "{count} supplier(s) now have the default credit days. You can still change each one on the Suppliers page.",
+    "pin_for_staff_money": "Staff need the PIN for payments, bank entries and credit notes",
+    "staff_title": "Staff",
+    "add_staff_label": "Add a staff member",
+    "add_staff_btn": "Add staff",
+    "staff_added": "Staff member added. They can now pick their name on any phone."
+  },
+  "owner_only": {
+    "title": "Only the owner can do this",
+    "body": "Ask the owner. They can do it after picking their name with the PIN."
   }
 }

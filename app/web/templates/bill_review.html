@@ -549,7 +549,7 @@
         </div>
       </details>
 
-      {% if bill.status == 'confirmed' %}
+      {% if bill.status == 'confirmed' and is_owner %}
       <div class="form-actions-bar">
         <a href="/bills/{{ bill.id }}?edit=1" class="btn btn-primary btn-lg" id="edit-confirmed-btn">{{ t("review.edit_bill_btn") }}</a>
       </div>

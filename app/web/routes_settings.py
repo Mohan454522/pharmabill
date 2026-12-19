@@ -24,7 +24,9 @@ from app.ledger.settings_service import (
     unlock_token_ok,
     valid_pin_format,
 )
+from app.ledger.staff_service import create_staff, get_staff_by_id, has_any_staff, list_active_staff
 from app.web.deps import (
+    STAFF_COOKIE_NAME,
     build_base_context,
     extract_device_label,
     get_current_staff,
@@ -36,10 +38,15 @@ router = APIRouter()
 
 PIN_COOKIE_NAME = "pharmabill_pin_ok"
 
-# Pages and actions that move money, cancel something, or change settings.
-PROTECTED_PATH_RE = re.compile(
-    r"^/(payments(/|$)|suppliers/[^/]+/(pay|apply-credit)(/|$)|bills/[^/]+/(void|reopen)$|credit-notes/[^/]+/void$"
-    r"|bank/tx/[^/]+/void$|settings(/|$))"
+# Owner only (and the PIN, once one is set): settings, staff, cancelling or changing confirmed
+# records, opening balances and bank accounts.
+OWNER_PATH_RE = re.compile(
+    r"^/(settings(/|$)|staff/add$|bills/[^/]+/(void|reopen|edit)$|credit-notes/[^/]+/void$|bank/tx/[^/]+/void$"
+    r"|bank/accounts(/|$)|payments/[^/]+/(void|allocations|edit)$|suppliers/[^/]+/(edit|apply-credit)$)"
+)
+# Everyday money entries: any staff member, with the PIN only while the owner's switch is on.
+STAFF_MONEY_PATH_RE = re.compile(
+    r"^/(payments/new(-from-proof)?$|suppliers/[^/]+/(pay|credit-notes)(/|$)|bank/[^/]+/(tx|read-slip)$)"
 )
 
 # Wrong PINs: after 5 tries the PIN screen waits a minute (kept in memory; a restart clears it).
@@ -62,15 +69,26 @@ def _safe_next(raw: str | None) -> str:
 
 
 async def pin_middleware(request: Request, call_next):
-    """Ask for the PIN before a protected page or action, once per device every 30 minutes."""
-    if not PROTECTED_PATH_RE.match(request.url.path):
+    """Owner-only actions need the owner; owner actions and (switch on) staff money entries need the PIN."""
+    path = request.url.path
+    owner_only = bool(OWNER_PATH_RE.match(path))
+    if not owner_only and not STAFF_MONEY_PATH_RE.match(path):
         return await call_next(request)
     db = get_session_factory()()
     try:
-        needed = pin_is_set(db) and not unlock_token_ok(db, request.cookies.get(PIN_COOKIE_NAME), int(time.time()))
+        staff = get_staff_by_id(db, request.cookies.get(STAFF_COOKIE_NAME))
+        if staff is not None and owner_only and not staff.is_owner:
+            ctx = build_base_context(request, db, staff)
+            return templates.TemplateResponse(request=request, name="owner_only.html", context=ctx, status_code=403)
+        needed = (
+            staff is not None
+            and pin_is_set(db)
+            and (owner_only or bool(get_setting(db, "pin_for_staff_money", True)))
+            and not unlock_token_ok(db, request.cookies.get(PIN_COOKIE_NAME), int(time.time()))
+        )
     finally:
         db.close()
-    if not needed:
+    if not needed:  # no staff picked yet: the page itself sends them to pick a name
         return await call_next(request)
     if request.method == "GET":
         target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
@@ -145,6 +163,8 @@ def _settings_ctx(request: Request, db: Session, staff, **extra) -> dict:
             "shop_name_value": get_shop_name(db),
             "credit_days_value": int(get_setting(db, "default_credit_days", 21) or 0),
             "pin_set": pin_is_set(db),
+            "pin_for_staff_money": bool(get_setting(db, "pin_for_staff_money", True)),
+            "staff_list": list_active_staff(db),
             "zero_credit_suppliers": _zero_credit_suppliers(db),
             "error": None,
             "banner": None,
@@ -159,6 +179,7 @@ def settings_page(
     request: Request,
     saved: int = 0,
     credit_applied: int = -1,
+    staff_added: int = 0,
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ):
@@ -166,6 +187,8 @@ def settings_page(
     if guard:
         return guard
     banner = t("settings.saved") if saved else None
+    if staff_added:
+        banner = t("settings.staff_added")
     if credit_applied >= 0:
         banner = t("settings.credit_applied", count=credit_applied)
     ctx = _settings_ctx(request, db, staff, banner=banner)
@@ -180,6 +203,7 @@ def settings_save(
     new_pin: str = Form(default=""),
     new_pin_again: str = Form(default=""),
     remove_pin: bool = Form(default=False),
+    pin_for_staff_money: bool = Form(default=False),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -207,6 +231,8 @@ def settings_save(
         set_setting(db, "shop_name", clean_shop, staff_id=staff.id, device_label=device)
     if int(days_txt) != int(get_setting(db, "default_credit_days", 21) or 0):
         set_setting(db, "default_credit_days", int(days_txt), staff_id=staff.id, device_label=device)
+    if pin_for_staff_money != bool(get_setting(db, "pin_for_staff_money", True)):
+        set_setting(db, "pin_for_staff_money", pin_for_staff_money, staff_id=staff.id, device_label=device)
     resp = RedirectResponse(url="/settings?saved=1", status_code=status.HTTP_303_SEE_OTHER)
     if pin_txt:
         set_pin(db, pin_txt, staff_id=staff.id, device_label=device)
@@ -244,3 +270,73 @@ def apply_default_credit_days(request: Request, db: Session = Depends(get_db), s
         changed += 1
     db.commit()
     return RedirectResponse(url=f"/settings?credit_applied={changed}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+# ---- Who is using this device ---------------------------------------------------------------
+
+def _set_staff_cookie(resp: Response, staff_id: str) -> None:
+    resp.set_cookie(key=STAFF_COOKIE_NAME, value=staff_id, max_age=365 * 86400, httponly=False, samesite="lax")
+
+
+def _pick_page(request: Request, db: Session, staff, *, error: str | None = None, status_code: int = 200) -> Response:
+    ctx = build_base_context(request, db, staff)
+    ctx.update({"staff_list": list_active_staff(db), "pin_set": pin_is_set(db), "error": error})
+    return templates.TemplateResponse(request=request, name="pick_staff.html", context=ctx, status_code=status_code)
+
+
+@router.get("/staff/pick", response_class=HTMLResponse)
+def pick_staff_page(request: Request, db: Session = Depends(get_db), current_staff=Depends(get_current_staff)) -> Response:
+    if not has_any_staff(db):
+        return RedirectResponse(url="/bootstrap", status_code=status.HTTP_303_SEE_OTHER)
+    return _pick_page(request, db, current_staff)
+
+
+@router.post("/staff/select", response_class=HTMLResponse)
+def select_staff_submit(
+    request: Request,
+    staff_id: str = Form(...),
+    pin: str = Form(default=""),
+    db: Session = Depends(get_db),
+    current_staff=Depends(get_current_staff),
+) -> Response:
+    """Staff names are free to pick; the owner's name needs the PIN (once one is set)."""
+    person = get_staff_by_id(db, staff_id)
+    if person is None:
+        return RedirectResponse(url="/staff/pick", status_code=status.HTTP_303_SEE_OTHER)
+    resp = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+    if person.is_owner and pin_is_set(db):
+        wait = _locked_for(request)
+        if wait or not check_pin(db, pin.strip()):
+            if not wait:
+                _failures.setdefault(_client_key(request), []).append(time.time())
+                wait = _locked_for(request)
+            error = t("pin.locked", seconds=wait) if wait else t("pin.wrong")
+            return _pick_page(request, db, current_staff, error=error, status_code=403)
+        _failures.pop(_client_key(request), None)
+        resp.set_cookie(PIN_COOKIE_NAME, make_unlock_token(db, int(time.time())),
+                        max_age=PIN_UNLOCK_MINUTES * 60, httponly=True, samesite="lax")
+    else:
+        resp.delete_cookie(PIN_COOKIE_NAME)  # a new person: the last one's PIN unlock ends here
+    _set_staff_cookie(resp, person.id)
+    return resp
+
+
+@router.post("/staff/add", response_class=HTMLResponse)
+def add_staff_submit(
+    request: Request,
+    staff_name: str = Form(...),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    """Owner only (see OWNER_PATH_RE): add a staff member from Settings."""
+    guard = _guard_staff(db, staff)
+    if guard:
+        return guard
+    try:
+        create_staff(db, name=staff_name, actor_staff_id=staff.id, device_label=extract_device_label(request))
+    except ValueError as exc:
+        db.rollback()
+        ctx = _settings_ctx(request, db, staff, error=str(exc))
+        return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
+    db.commit()
+    return RedirectResponse(url="/settings?staff_added=1", status_code=status.HTTP_303_SEE_OTHER)
