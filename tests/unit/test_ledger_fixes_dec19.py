@@ -83,3 +83,27 @@ def test_paid_means_money_paid_and_settled_adds_credit_notes_everywhere(isolated
         statement = build_supplier_statement(db, supplier_id=sup.id)
         assert (statement["total_paid_minor"], statement["total_credit_notes_minor"]) == (60000, 20000)
         assert get_supplier_balance_summary(db, sup.id).paid_minor == 60000
+
+
+def test_gst_totals_count_only_confirmed_bills_and_summary_uses_register_dates(isolated_env) -> None:
+    from app.ledger.bill_service import search_bill_register
+    from app.ledger.reports_service import build_bills_report, build_period_summary_report
+    from app.ledger.supplier_service import create_supplier
+
+    with db_session() as db:
+        sup = create_supplier(db, name="Gst Co", gstin=None)
+        _confirmed_bill(db, sup.id, "G-1", 118000, taxable_minor=100000, tax_total_minor=18000)
+        draft = create_draft_bill(db)
+        draft.taxable_minor, draft.tax_total_minor, draft.total_minor = 50000, 9000, 59000
+        # An old bill with no received date: both screens must use the same fallback day.
+        late = _confirmed_bill(db, sup.id, "G-2", 1000)
+        late.received_date, late.created_at = None, "2026-11-30T20:00:00Z"
+        db.commit()
+
+        gst = build_bills_report(db, status_filter="all")["totals"]
+        assert (gst["billed_minor"], gst["taxable_minor"], gst["tax_minor"]) == (119000, 100000, 18000)
+
+        day = "2026-11-30"
+        reg = search_bill_register(db, status_filter="confirmed", date_from=day, date_to=day)["totals"]
+        summary = build_period_summary_report(db, date_from=day, date_to=day)["totals"]
+        assert summary["bills_count"] == reg["count"]

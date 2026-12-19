@@ -296,8 +296,14 @@ def search_bill_register(
 ) -> dict[str, Any]:
     """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings.
 
-    Totals and groups use the ledger words (see ledger_service): paid_minor, credit_notes_minor,
-    settled_minor (= paid + credit notes) and pending_minor, over confirmed bills only.
+    Which day a bill belongs to (date_field):
+    - "entered" (default): the day it was received in the shop (received_date, else the day it was
+      added). The Register and the period Summary both use this, so their counts agree.
+    - "bill": the supplier's invoice date. Only the GST register uses it, as GST returns need.
+    - "confirmed": the day it was confirmed.
+    Totals and groups count confirmed bills only (drafts are listed, counted apart), in the ledger
+    words (see ledger_service): paid_minor, credit_notes_minor, settled_minor (= paid + credit
+    notes), pending_minor, plus taxable_minor and tax_minor for the GST register.
     """
     stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)
 
@@ -400,6 +406,8 @@ def search_bill_register(
         "count": len(counted),
         "drafts": sum(1 for e in entries if e["bill"].status == "draft"),
         "billed_minor": sum(int(e["bill"].total_minor or 0) for e in counted),
+        "taxable_minor": sum(int(e["bill"].taxable_minor or 0) for e in counted),
+        "tax_minor": sum(int(e["bill"].tax_total_minor or 0) for e in counted),
         "paid_minor": sum(e["settlement"].paid_minor for e in counted),
         "credit_notes_minor": sum(e["settlement"].credited_minor for e in counted),
         "settled_minor": sum(e["settlement"].settled_minor for e in counted),

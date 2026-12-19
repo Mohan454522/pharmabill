@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.ids import local_date_of, today_iso
+from app.core.ids import today_iso
 from app.core.money import fmt_rupees
 from app.ledger.bank_service import (
     get_bank_account,
@@ -155,11 +155,12 @@ def build_period_summary_report(
     sup_by_id = {s.id: s for s in suppliers}
     allowed_ids = set(sup_by_id.keys())
 
+    # The Register's own search picks the bills, so both go by the same received-date rule.
+    reg = search_bill_register(
+        db, status_filter="confirmed", supplier_id=supplier_id, date_from=date_from or None, date_to=date_to or None
+    )
     bills = [
-        b
-        for b in db.scalars(select(Bill).where(Bill.status == "confirmed")).all()
-        if (b.supplier_id in allowed_ids if (supplier_id or clean_q) else True)
-        and _in_date_range(b.received_date or local_date_of(b.created_at), date_from, date_to)  # day received, like the Register
+        e["bill"] for e in reg["entries"] if (e["bill"].supplier_id in allowed_ids if (supplier_id or clean_q) else True)
     ]
     payments = [
         p
@@ -559,7 +560,11 @@ def build_bills_report(
     group_by: str = "none",
     sort_by: str = "date_desc",
 ) -> dict[str, Any]:
-    """Build Purchase Bills & CA GST Input Tax report reusing search_bill_register."""
+    """Build Purchase Bills & CA GST Input Tax report reusing search_bill_register.
+
+    Goes by invoice date (date_field="bill"), as GST returns need; the Register and Summary go by
+    received date. All totals (billed, taxable, tax, paid...) count the same confirmed bills.
+    """
     reg = search_bill_register(
         db,
         query=query,
@@ -576,12 +581,6 @@ def build_bills_report(
     )
     reg["report_type"] = "bills"
     reg["rows"] = reg["entries"]
-    reg["totals"]["taxable_minor"] = sum(
-        int(e["bill"].taxable_minor or 0) for e in reg["entries"] if e["bill"].status != "void"
-    )
-    reg["totals"]["tax_minor"] = sum(
-        int(e["bill"].tax_total_minor or 0) for e in reg["entries"] if e["bill"].status != "void"
-    )
     return reg
 
 
