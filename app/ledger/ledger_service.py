@@ -142,6 +142,14 @@ def get_payment_modes(db: Session) -> list[str]:
     return ["Cash", "UPI", "Bank transfer", "Cheque", "Card"]
 
 
+def is_bank_payment(payment: Payment) -> bool:
+    """Cash vs bank, the one rule: "bank" when a shop bank account was charged, otherwise cash.
+
+    The mode alone does not decide it: a UPI paid from a phone not linked to a shop account is cash.
+    """
+    return payment.bank_account_id is not None
+
+
 def _effective_due_date(bill: Bill, supplier: Supplier | None) -> str | None:
     if bill.due_date:
         return bill.due_date

@@ -23,6 +23,7 @@ from app.ledger.ledger_service import (
     format_minor_rupees,
     get_bill_settlement_map,
     get_supplier_balance_summary,
+    is_bank_payment,
     list_payment_allocations,
     validate_iso_date,
 )
@@ -185,11 +186,10 @@ def build_period_summary_report(
         row["paid_minor"] += int(p.amount_minor)
         row["adj_minor"] += int(p.adjustment_minor or 0)
         row["settled_minor"] += int(p.amount_minor) - int(p.adjustment_minor or 0)
-        # Same rule as record_payment: money left the bank only if a bank account was charged.
-        if p.bank_account_id is None:
-            cash_mode_minor += int(p.amount_minor)
-        else:
+        if is_bank_payment(p):
             bank_mode_minor += int(p.amount_minor)
+        else:
+            cash_mode_minor += int(p.amount_minor)
 
     sup_rows: list[dict[str, Any]] = []
     for sup in suppliers:
@@ -287,7 +287,7 @@ def build_payments_report(
         if clean_mode and pay.mode.lower() != clean_mode:
             continue
         if clean_bank:
-            if clean_bank == "cash_only" and pay.bank_account_id is not None:
+            if clean_bank == "cash_only" and is_bank_payment(pay):
                 continue
             if clean_bank != "cash_only" and pay.bank_account_id != clean_bank:
                 continue
@@ -329,7 +329,7 @@ def build_payments_report(
             {
                 "payment": pay,
                 "supplier": sup,
-                "bank_name": bank_map.get(pay.bank_account_id or "", "Cash Drawer" if pay.mode.lower() == "cash" else "-"),
+                "bank_name": bank_map.get(pay.bank_account_id or "", "-" if is_bank_payment(pay) else "Cash Drawer"),
                 "adjustment_minor": adj,
                 "effective_settled_minor": int(pay.amount_minor) - adj,
                 "alloc_labels": alloc_labels,
@@ -385,8 +385,8 @@ def build_payments_report(
     totals = {
         "count": len(rows),
         "paid_cash_minor": sum(int(r["payment"].amount_minor) for r in rows),
-        "cash_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if r["payment"].mode.lower() == "cash"),
-        "bank_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if r["payment"].mode.lower() != "cash"),
+        "cash_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if not is_bank_payment(r["payment"])),
+        "bank_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if is_bank_payment(r["payment"])),
         "adjustments_minor": sum(r["adjustment_minor"] for r in rows),
         "settled_minor": sum(r["effective_settled_minor"] for r in rows),
     }
