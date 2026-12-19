@@ -294,7 +294,11 @@ def search_bill_register(
     sort_by: str = "date_desc",
     date_field: str = "entered",
 ) -> dict[str, Any]:
-    """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings."""
+    """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings.
+
+    Totals and groups use the ledger words (see ledger_service): paid_minor, credit_notes_minor,
+    settled_minor (= paid + credit notes) and pending_minor, over confirmed bills only.
+    """
     stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)
 
     computed_filters = {"unpaid", "part_paid", "paid", "overdue"}
@@ -396,7 +400,9 @@ def search_bill_register(
         "count": len(counted),
         "drafts": sum(1 for e in entries if e["bill"].status == "draft"),
         "billed_minor": sum(int(e["bill"].total_minor or 0) for e in counted),
-        "paid_minor": sum(e["settlement"].settled_minor for e in counted),
+        "paid_minor": sum(e["settlement"].paid_minor for e in counted),
+        "credit_notes_minor": sum(e["settlement"].credited_minor for e in counted),
+        "settled_minor": sum(e["settlement"].settled_minor for e in counted),
         "pending_minor": sum(e["settlement"].pending_minor for e in counted),
     }
 
@@ -426,13 +432,18 @@ def search_bill_register(
                 label = s.name if s else "Supplier not set"
             grp = buckets.setdefault(
                 key,
-                {"key": key, "label": label, "count": 0, "billed_minor": 0, "paid_minor": 0, "pending_minor": 0},
+                {
+                    "key": key, "label": label, "count": 0, "billed_minor": 0, "paid_minor": 0,
+                    "credit_notes_minor": 0, "settled_minor": 0, "pending_minor": 0,
+                },
             )
             if b.status != "confirmed":
                 continue
             grp["count"] += 1
             grp["billed_minor"] += int(b.total_minor or 0)
-            grp["paid_minor"] += st.settled_minor
+            grp["paid_minor"] += st.paid_minor
+            grp["credit_notes_minor"] += st.credited_minor
+            grp["settled_minor"] += st.settled_minor
             grp["pending_minor"] += st.pending_minor
 
         groups = list(buckets.values())

@@ -51,3 +51,35 @@ def test_cash_vs_bank_split_is_the_same_in_summary_and_payments_report(isolated_
         payments = build_payments_report(db)["totals"]
         assert (summary["cash_mode_minor"], summary["bank_mode_minor"]) == (50000, 50000)
         assert (payments["cash_mode_minor"], payments["bank_mode_minor"]) == (50000, 50000)
+
+
+def test_paid_means_money_paid_and_settled_adds_credit_notes_everywhere(isolated_env) -> None:
+    from app.ledger.bill_service import search_bill_register
+    from app.ledger.ledger_service import (
+        build_supplier_statement,
+        create_credit_note,
+        get_supplier_balance_summary,
+        record_payment,
+    )
+    from app.ledger.reports_service import build_bills_report, build_period_summary_report
+    from app.ledger.supplier_service import create_supplier
+
+    with db_session() as db:
+        sup = create_supplier(db, name="Words Co", gstin=None)
+        _confirmed_bill(db, sup.id, "W-1", 100000)
+        # Rs 500 handed over with a Rs 100 discount: Rs 600 of the bill is paid.
+        record_payment(db, supplier_id=sup.id, payment_date="2026-11-20", amount_minor=50000, adjustment_minor=-10000, mode="Cash")
+        create_credit_note(db, supplier_id=sup.id, note_date="2026-11-21", number="CN1", amount_minor=20000)
+        db.commit()
+
+        reg = search_bill_register(db, group_by="supplier")
+        expected = {"paid_minor": 60000, "credit_notes_minor": 20000, "settled_minor": 80000, "pending_minor": 20000}
+        assert {k: reg["totals"][k] for k in expected} == expected
+        assert {k: reg["groups"][0][k] for k in expected} == expected
+        assert {k: build_bills_report(db, status_filter="all")["totals"][k] for k in expected} == expected
+
+        summary = build_period_summary_report(db)["totals"]
+        assert (summary["paid_minor"], summary["credit_notes_minor"], summary["settled_minor"]) == (60000, 20000, 80000)
+        statement = build_supplier_statement(db, supplier_id=sup.id)
+        assert (statement["total_paid_minor"], statement["total_credit_notes_minor"]) == (60000, 20000)
+        assert get_supplier_balance_summary(db, sup.id).paid_minor == 60000

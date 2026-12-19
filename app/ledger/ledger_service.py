@@ -1,4 +1,13 @@
-"""Slice 2 Supplier Ledger: balances, computed bill status, payments, credit notes, D22 rebalance, and statements."""
+"""Slice 2 Supplier Ledger: balances, computed bill status, payments, credit notes, D22 rebalance, and statements.
+
+Words used for money in every service, report and screen (data keys use the same names):
+- "Paid" (paid_minor): money paid to the supplier in cash or from the bank, net of the payment's
+  adjustment (net_paid_minor). Credit notes are never part of it.
+- "Credit notes" (credit_notes_minor; credited_minor on one bill): credit notes and expiry returns.
+- "Settled" (settled_minor): Paid + Credit notes, the part of a bill or balance no longer owed.
+- "Paid out" (paid_cash_minor): the amount handed over before the adjustment; only the cash vs
+  bank split (is_bank_payment) uses it, because that is what left the drawer or the bank.
+"""
 
 from __future__ import annotations
 
@@ -107,6 +116,8 @@ def check_record_version(
 
 @dataclass(frozen=True)
 class BillSettlement:
+    """One bill's money: paid_minor (payments + advance), credited_minor (credit notes), settled = both."""
+
     bill_id: str
     paid_minor: int
     credited_minor: int
@@ -140,6 +151,11 @@ def get_payment_modes(db: Session) -> list[str]:
     if isinstance(raw, list) and raw:
         return [str(x).strip() for x in raw if str(x).strip()]
     return ["Cash", "UPI", "Bank transfer", "Cheque", "Card"]
+
+
+def net_paid_minor(payment: Payment) -> int:
+    """What a payment counts as "Paid": the amount handed over minus its adjustment."""
+    return int(payment.amount_minor) - int(payment.adjustment_minor or 0)
 
 
 def is_bank_payment(payment: Payment) -> bool:
@@ -1443,7 +1459,7 @@ def build_supplier_statement(
         )
     for p in payments:
         adj = int(p.adjustment_minor or 0)
-        settled = int(p.amount_minor) - adj
+        settled = net_paid_minor(p)
         detail_parts = []
         if adj != 0:
             sign_label = "Adj -" if adj < 0 else "Adj +"
