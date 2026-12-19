@@ -5,6 +5,11 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.19] - 2026-12-19
+
+### Changed
+- **Suppliers opens as one table of all suppliers**: bills, billed, paid, pending and overdue, with totals and a search box. Tap a name to open that supplier's bills, payments and statement ("All suppliers" goes back).
+
 ## [0.1.0-beta.18] - 2026-12-19
 
 ### Added

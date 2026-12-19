@@ -373,7 +373,14 @@
     "proof_read_banner": "Proof image attached and details pre-filled below. Review before saving.",
     "proof_upload_title": "Attach GPay / Cheque Photo & Auto-Read",
     "proof_upload_help": "Extracts amount, date, UTR / cheque number, bank, and payee name.",
-    "read_proof_btn": "Read Proof Photo"
+    "read_proof_btn": "Read Proof Photo",
+    "col_supplier": "Supplier",
+    "col_bills": "Bills",
+    "col_paid": "Paid",
+    "col_pending": "Pending",
+    "col_overdue": "Overdue",
+    "col_total": "Total",
+    "all_suppliers": "All suppliers"
   },
   "bank": {
     "title": "Bank Accounts & Passbook",

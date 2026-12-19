@@ -73,7 +73,47 @@
 
   {% if not summaries %}
   <p class="muted">{{ t("suppliers.empty") }}</p>
+  {% elif not selected %}
+  <input type="search" id="supplier-sidebar-search" class="sidebar-search-input"
+         placeholder="{{ t('suppliers.sidebar_search_placeholder') }}" aria-label="{{ t('suppliers.sidebar_search_placeholder') }}">
+  <div class="register-table-wrap">
+  <table class="register-table cards-on-phone">
+    <thead>
+      <tr>
+        <th>{{ t("suppliers.col_supplier") }}</th>
+        <th class="num">{{ t("suppliers.col_bills") }}</th>
+        <th class="num">{{ t("suppliers.metric_billed") }}</th>
+        <th class="num">{{ t("suppliers.col_paid") }}</th>
+        <th class="num">{{ t("suppliers.col_pending") }}</th>
+        <th class="num">{{ t("suppliers.col_overdue") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in summaries %}
+      <tr data-supplier-search="{{ (item.supplier.name ~ ' ' ~ (item.supplier.gstin or '') ~ ' ' ~ aliases_by_supplier_id.get(item.supplier.id, '')) | lower }}">
+        <td data-label="{{ t('suppliers.col_supplier') }}"><a href="/suppliers?supplier_id={{ item.supplier.id }}"><strong>{{ item.supplier.name }}</strong></a></td>
+        <td class="num" data-label="{{ t('suppliers.col_bills') }}">{{ item.bill_count }}{% if item.unpaid_bill_count %} <span class="muted">({{ t("suppliers.unpaid_count_label", count=item.unpaid_bill_count) }})</span>{% endif %}</td>
+        <td class="num" data-label="{{ t('suppliers.metric_billed') }}">&#8377;{{ format_minor(item.billed_minor) }}</td>
+        <td class="num" data-label="{{ t('suppliers.col_paid') }}">&#8377;{{ format_minor(item.paid_minor) }}</td>
+        <td class="num" data-label="{{ t('suppliers.col_pending') }}"><strong class="{% if item.pending_minor > 0 %}text-warn{% endif %}">&#8377;{{ format_minor(item.pending_minor) }}</strong></td>
+        <td class="num" data-label="{{ t('suppliers.col_overdue') }}">{% if overdue_by_id.get(item.supplier.id, 0) > 0 %}<strong class="text-warn">&#8377;{{ format_minor(overdue_by_id[item.supplier.id]) }}</strong>{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <th>{{ t("suppliers.col_total") }}</th>
+        <th class="num">{{ summaries | sum(attribute="bill_count") }}</th>
+        <th class="num">&#8377;{{ format_minor(summaries | sum(attribute="billed_minor")) }}</th>
+        <th class="num">&#8377;{{ format_minor(summaries | sum(attribute="paid_minor")) }}</th>
+        <th class="num">&#8377;{{ format_minor(summaries | sum(attribute="pending_minor")) }}</th>
+        <th class="num">&#8377;{{ format_minor(overdue_by_id.values() | sum) }}</th>
+      </tr>
+    </tfoot>
+  </table>
+  </div>
   {% else %}
+  <p><a href="/suppliers">&larr; {{ t("suppliers.all_suppliers") }}</a></p>
   <div class="suppliers-layout">
     <!-- Company list sidebar (stacked above detail on mobile) -->
     <aside class="suppliers-sidebar" aria-label="Suppliers">

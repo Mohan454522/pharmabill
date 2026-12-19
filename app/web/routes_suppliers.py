@@ -55,6 +55,7 @@ from app.ledger.ledger_service import (
 )
 from app.ledger.models import Bill
 from app.ledger.settings_service import get_shop_name
+from app.ledger.reports_service import build_dues_aging_report
 from app.ledger.supplier_service import (
     add_supplier_alias,
     create_supplier,
@@ -114,12 +115,13 @@ def suppliers_page(
         return guard
 
     summaries = list_supplier_balance_summaries(db)
-    selected_summary = None
-    if summaries:
-        if supplier_id:
-            selected_summary = next((s for s in summaries if s.supplier.id == supplier_id), summaries[0])
-        else:
-            selected_summary = summaries[0]
+    # No supplier chosen: the page is the table of all suppliers (pending, overdue). One chosen: its ledger.
+    selected_summary = next((s for s in summaries if s.supplier.id == supplier_id), None) if supplier_id else None
+    overdue_by_id = (
+        {r["supplier"].id: r["overdue_minor"] for r in build_dues_aging_report(db, status_filter="all")["rows"]}
+        if selected_summary is None
+        else {}
+    )
 
     bills_rows: list[dict[str, object]] = []
     payments_rows: list[dict[str, object]] = []
@@ -195,6 +197,7 @@ def suppliers_page(
     ctx.update(
         {
             "summaries": summaries,
+            "overdue_by_id": overdue_by_id,
             "aliases_by_supplier_id": aliases_by_supplier_id,
             "selected": selected_summary,
             "selected_aliases_csv": selected_aliases_csv,

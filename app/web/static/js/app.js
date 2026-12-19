@@ -1274,7 +1274,7 @@
 
   var sidebarSearch = document.getElementById("supplier-sidebar-search");
   if (sidebarSearch) {
-    var supRows = document.querySelectorAll(".supplier-list-item[data-supplier-search]");
+    var supRows = document.querySelectorAll("[data-supplier-search]");
     sidebarSearch.addEventListener("input", function () {
       var q = (sidebarSearch.value || "").trim().toLowerCase();
       supRows.forEach(function (row) {
