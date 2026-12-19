@@ -39,11 +39,29 @@ def to_paise(raw: object, *, allow_negative: bool = True, max_rupees: int | None
     return int((dec * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def fmt_rupees(minor: int | None, *, empty: str = "", grouped: bool = False, prefix: str = "") -> str:
-    """Format integer paise as rupees with 2 decimals (exact integer maths, no float)."""
+def _indian_group(whole: int) -> str:
+    """1842000 -> "18,42,000": the last 3 digits, then pairs (lakh, crore)."""
+    text = str(whole)
+    if len(text) <= 3:
+        return text
+    head, tail = text[:-3], text[-3:]
+    pairs = []
+    while len(head) > 2:
+        pairs.insert(0, head[-2:])
+        head = head[:-2]
+    return ",".join([head, *pairs, tail])
+
+
+def fmt_rupees(
+    minor: int | None, *, empty: str = "", grouped: bool = False, prefix: str = "", minus: str = "-"
+) -> str:
+    """Format integer paise as rupees with 2 decimals (exact integer maths, no float).
+
+    grouped=True uses Indian grouping: 18420000 paise -> "1,84,200.00".
+    """
     if minor is None:
         return empty
-    sign = "-" if minor < 0 else ""
+    sign = minus if minor < 0 else ""
     whole, paise = divmod(abs(int(minor)), 100)
-    whole_txt = f"{whole:,}" if grouped else str(whole)
+    whole_txt = _indian_group(whole) if grouped else str(whole)
     return f"{sign}{prefix}{whole_txt}.{paise:02d}"

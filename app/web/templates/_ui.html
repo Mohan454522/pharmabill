@@ -1,0 +1,116 @@
+{# Shared UI macros (docs/design.md). Import with context:
+   {% from "_ui.html" import page_header, money, status_chip, bill_chip, stat_tile, export_menu, confirm_button, empty_state, toast, icon with context %} #}
+
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>{% endmacro %}
+
+{# ₹1,84,200.00 / −₹500.00 / – (for None), tabular figures, never wraps #}
+{% macro money(minor, cls="") %}<span class="money{% if cls %} {{ cls }}{% endif %}">{{ rupees(minor) }}</span>{% endmacro %}
+
+{# Page title + optional sub line; buttons go in a call block:
+   {% call page_header(t("register.title"), sub) %}<a class="btn btn-secondary" href="...">...</a>{% endcall %} #}
+{% macro page_header(title, sub="") %}
+<header class="page-head">
+  <div>
+    <h1 class="page-title">{{ title }}</h1>
+    {% if sub %}<p class="page-sub">{{ sub }}</p>{% endif %}
+  </div>
+  {% if caller is defined %}<div class="page-actions">{{ caller() }}</div>{% endif %}
+</header>
+{% endmacro %}
+
+{# One label + colour per status key (locale group "status"). #}
+{% macro status_chip(status) %}
+{%- set tones = {"draft": "muted", "unpaid": "warn", "part_paid": "warn", "paid": "ok", "overdue": "bad",
+                 "confirmed": "ok", "void": "muted", "discarded": "muted"} -%}
+<span class="badge badge-{{ tones.get(status, 'muted') }}">{{ t("status." ~ status) }}</span>
+{%- endmacro %}
+
+{# A bill's chip: To check / Unpaid / Part paid / Paid / Overdue / Void / Discarded (void, never confirmed). #}
+{% macro bill_chip(bill, settlement=None) %}
+{%- if bill.status == "draft" -%}{{ status_chip("draft") }}
+{%- elif bill.status == "void" -%}{{ status_chip("void" if bill.confirmed_at else "discarded") }}
+{%- elif settlement -%}{{ status_chip(settlement.computed_status) }}
+{%- else -%}{{ status_chip("confirmed") }}{%- endif -%}
+{% endmacro %}
+
+{# Stat tile; tone: "" | "ok" | "due" | "bad". value is already formatted (money(...) or a count). #}
+{% macro stat_tile(label, value, href="", sub="", tone="", icon_name="") %}
+<{{ "a" if href else "div" }} class="stat{% if tone %} is-{{ tone }}{% endif %}"{% if href %} href="{{ href }}"{% endif %}>
+  <span class="stat-label">{% if icon_name %}{{ icon(icon_name) }}{% endif %}{{ label }}</span>
+  <span class="stat-value">{{ value }}</span>
+  {% if sub %}<span class="stat-sub">{{ sub }}</span>{% endif %}
+</{{ "a" if href else "div" }}>
+{% endmacro %}
+
+{# One Export menu per list: only the items whose route exists. #}
+{% macro export_menu(pdf_url="", csv_url="", print=True) %}
+<details class="menu no-print">
+  <summary class="btn btn-secondary">{{ icon("download") }}{{ t("ui.export") }}</summary>
+  <div class="menu-panel">
+    {% if pdf_url %}<a class="menu-item" href="{{ pdf_url }}" target="_blank" rel="noopener">{{ t("ui.pdf") }}</a>{% endif %}
+    {% if csv_url %}<a class="menu-item" href="{{ csv_url }}" download>{{ t("ui.csv") }}</a>{% endif %}
+    {% if print %}<button type="button" class="menu-item" data-print>{{ t("ui.print") }}</button>{% endif %}
+  </div>
+</details>
+{% endmacro %}
+
+{# A button that opens a confirm dialog which POSTs to `action`. Never put it inside another <form>.
+   fields: hidden inputs the route reads (expected_version, supplier_id, account_id...).
+   reason=True adds a required "Reason" box (name="reason"). danger=False for non-destructive actions. #}
+{% macro confirm_button(label, action, title, text, ok_label="", reason=False, danger=True, fields={}, trigger_class="btn btn-secondary") %}
+<button type="button" class="{{ trigger_class }}" data-dialog-open>{{ label }}</button>
+<dialog class="dialog" aria-label="{{ title }}">
+  <form method="post" action="{{ action }}">
+    {% for name, value in fields.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <h2 class="dialog-title">{{ title }}</h2>
+    <p class="dialog-text">{{ text }}</p>
+    {% if reason %}
+    <label class="field">
+      <span>{{ t("ui.reason") }}</span>
+      <textarea name="reason" rows="2" maxlength="500" required></textarea>
+      <span class="field-hint">{{ t("ui.reason_hint") }}</span>
+    </label>
+    {% endif %}
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary" data-dialog-close>{{ t("ui.cancel") }}</button>
+      <button type="submit" class="btn {{ 'btn-danger' if danger else 'btn-primary' }}">{{ ok_label or label }}</button>
+    </div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{# Empty list: one sentence + the single action that fixes it. #}
+{% macro empty_state(title, text="", action_url="", action_label="", icon_name="check") %}
+<div class="empty">
+  {{ icon(icon_name) }}
+  <p class="empty-title">{{ title }}</p>
+  {% if text %}<p class="empty-text">{{ text }}</p>{% endif %}
+  {% if action_url %}<a class="btn btn-primary" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+</div>
+{% endmacro %}
+
+{# Put inside {% block toasts %}. tone: "" | "warn" | "error" (error toasts stay until closed). #}
+{% macro toast(text, tone="") %}
+<div class="toast{% if tone %} toast-{{ tone }}{% endif %}" role="status">
+  <span>{{ text }}</span>
+  <button type="button" class="toast-close" data-toast-close>{{ t("ui.close") }}</button>
+</div>
+{% endmacro %}
+
+{# What changed in this version (CHANGELOG.md); shown in Settings. #}
+{% macro release_notes_card() %}
+<section class="card">
+  <div class="release-head">
+    <h2 class="card-title">{{ t("app.version_changes_title", version=app_version) }}</h2>
+    {% if release_notes and release_notes.release_date %}<span class="muted">{{ release_notes.release_date }}</span>{% endif %}
+  </div>
+  {% if release_notes and release_notes.highlights %}
+  <ul class="release-list">
+    {% for item in release_notes.highlights %}<li>{{ item }}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("app.version_changes_empty") }}</p>
+  {% endif %}
+  <p class="muted">{% if release_notes and release_notes.extra_count %}{{ t("app.version_changes_more", count=release_notes.extra_count) }}{% else %}{{ t("app.version_changes_source") }}{% endif %}</p>
+</section>
+{% endmacro %}

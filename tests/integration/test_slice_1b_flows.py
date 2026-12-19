@@ -97,7 +97,7 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
 
     start_html = client.get("/").text
     assert "This month" in start_html and "Bills (1)" in start_html
-    assert "1200.00" in start_html
+    assert "₹1,200.00" in start_html
 
     # Open Edit mode (?edit=1) and test stale version conflict + valid edit creating Revision #1
     edit_page = client.get(f"{b1_url}?edit=1").text
@@ -169,7 +169,7 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
     assert dup_override_ok.status_code == 303
 
     # Start page reflects 1250.50 + 400.00 = 1650.50 this month
-    assert "1650.50" in client.get("/").text
+    assert "₹1,650.50" in client.get("/").text
 
     # Two-step Void requires confirmation checkbox and reason
     bad_void = client.post(

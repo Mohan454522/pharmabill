@@ -1,21 +1,49 @@
 {
   "app": {
     "name": "PharmaBill",
-    "no_login_notice": "No login: anyone on this Wi-Fi can open PharmaBill.",
     "version_changes_title": "What changed in v{version}",
     "version_changes_source": "Synced from CHANGELOG.md",
     "version_changes_more": "+{count} more updates in CHANGELOG.md",
-    "version_changes_empty": "No release notes recorded for this version yet."
+    "version_changes_empty": "No release notes recorded for this version yet.",
+    "skip_to_content": "Skip to content"
   },
   "nav": {
     "using_as": "Using as",
-    "switch_staff": "Switch",
-    "add_bill": "Add Bill",
+    "switch_staff": "Switch person",
+    "add_bill": "Add bill",
     "suppliers": "Suppliers",
     "bank": "Bank",
     "settings": "Settings",
     "bills": "Bills",
-    "payments": "Payments"
+    "payments": "Payments",
+    "label": "Main menu",
+    "home": "Home",
+    "drafts_count": "bills to check"
+  },
+  "ui": {
+    "export": "Export",
+    "pdf": "PDF",
+    "csv": "CSV (Excel)",
+    "print": "Print",
+    "cancel": "Cancel",
+    "ok": "Yes, continue",
+    "save": "Save",
+    "reason": "Reason",
+    "reason_hint": "Kept in the history with your name.",
+    "back": "Back",
+    "more_filters": "More filters",
+    "clear": "Clear",
+    "close": "Close"
+  },
+  "status": {
+    "draft": "To check",
+    "unpaid": "Unpaid",
+    "part_paid": "Part paid",
+    "paid": "Paid",
+    "overdue": "Overdue",
+    "confirmed": "Confirmed",
+    "void": "Void",
+    "discarded": "Discarded"
   },
   "batch_search": {
     "title": "Batch Search",
@@ -73,12 +101,12 @@
     "owner_tag": "Owner"
   },
   "start": {
-    "title": "Shop Home",
+    "title": "Home",
     "connect_phone_title": "Open on Staff Phones (Same Wi-Fi)",
     "connect_phone_help": "Scan this QR code with your phone camera or type the address below in your phone browser.",
     "lan_url_label": "Shop Wi-Fi Address",
     "local_url_label": "This PC Address",
-    "drafts_waiting": "Drafts waiting",
+    "drafts_waiting": "Bills to check",
     "confirmed_today": "Confirmed today",
     "total_pending": "Total pending",
     "ocr_status": "OCR Engine",
@@ -86,10 +114,9 @@
     "tesseract_missing": "RapidOCR only (Tesseract not installed)",
     "app_version_label": "App Version",
     "server_started_label": "Server Started",
-    "bank_balance": "Bank Balance",
-    "bank_setup_short": "Setup Bank",
+    "bank_balance": "Bank balance",
     "backup_title": "Backup",
-    "backup_last": "Last copy: {at}. A copy is made automatically every day (last 14 kept).",
+    "backup_last": "Last copy {at}. A copy is made automatically every day (last 14 kept).",
     "backup_none": "No copy yet. One is made automatically every day.",
     "backup_same_disk": "Copies are on this PC only. Set a USB or Google Drive folder to protect against a disk failure.",
     "backup_now_btn": "Backup now",
@@ -97,10 +124,20 @@
     "backup_failed": "Backup failed. Check that the disk is not full and try again.",
     "month_title": "This month (bills by day received)",
     "month_billed": "Bills ({count})",
-    "month_gst": "Taxable ₹{taxable} + GST ₹{gst}",
+    "month_gst": "Taxable {taxable} + GST {gst}",
     "month_paid": "Paid to suppliers ({count})",
-    "month_cash_bank": "Cash ₹{cash} · Bank/UPI ₹{bank}",
-    "month_credit_notes": "Credit notes ({count})"
+    "month_cash_bank": "Cash {cash} · Bank/UPI {bank}",
+    "month_credit_notes": "Credit notes ({count})",
+    "today_title": "Today",
+    "hello": "Using as {name}",
+    "drafts_some": "Open and confirm them",
+    "drafts_none": "All checked",
+    "pending_overdue": "{amount} overdue",
+    "pending_none_overdue": "Nothing overdue",
+    "bank_none": "No bank account yet. Add one in Bank.",
+    "pin_nudge_title": "Set an owner PIN",
+    "pin_nudge_text": "Without a PIN anyone can tap your name and do owner things like voiding bills.",
+    "pin_nudge_btn": "Set PIN in Settings"
   },
   "capture": {
     "title": "Add Bill",
@@ -421,7 +458,8 @@
     "fy": "This FY (Apr-Mar)",
     "all": "All time",
     "from": "From",
-    "to": "To"
+    "to": "To",
+    "label": "Period"
   },
   "pin": {
     "title": "Enter the owner PIN",
@@ -479,5 +517,7 @@
   },
   "payments_list": {
     "pay_btn": "Pay a supplier"
-  }
+  },
+  "gst": {},
+  "dues": {}
 }

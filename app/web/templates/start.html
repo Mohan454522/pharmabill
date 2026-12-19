@@ -1,64 +1,64 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, money, page_header, stat_tile, export_menu, toast with context %}
 {% block title %}{{ t("start.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
-{% if banner %}
-<div class="alert alert-info">{{ banner }}</div>
+{{ page_header(t("start.today_title"), t("start.hello", name=current_staff.name)) }}
+
+{% if is_owner and not pin_set %}
+<div class="alert alert-warn">
+  <strong class="alert-title">{{ t("start.pin_nudge_title") }}</strong>
+  {{ t("start.pin_nudge_text") }}
+  <div class="alert-actions"><a class="btn btn-secondary btn-sm" href="/settings">{{ icon("lock") }}{{ t("start.pin_nudge_btn") }}</a></div>
+</div>
 {% endif %}
 
-<section class="stats-grid">
-  <a href="/drafts" class="stat-card stat-link">
-    <div class="stat-label">{{ t("start.drafts_waiting") }}</div>
-    <div class="stat-value">{{ summary.drafts_waiting }}</div>
-  </a>
-  <a href="/suppliers" class="stat-card stat-link">
-    <div class="stat-label">{{ t("start.total_pending") }}</div>
-    <div class="stat-value">&#8377;{{ format_minor(summary.total_pending_minor) }}</div>
-  </a>
-  <a href="/bank" class="stat-card stat-link">
-    <div class="stat-label">{% if default_bank_summary %}{{ default_bank_summary.account.name }}{% else %}{{ t("start.bank_balance") }}{% endif %}</div>
-    <div class="stat-value">{% if default_bank_summary %}&#8377;{{ format_minor(default_bank_summary.current_balance_minor) }}{% else %}{{ t("start.bank_setup_short") }}{% endif %}</div>
-  </a>
-  <a href="/bills?preset=today&date_field=confirmed&status_filter=confirmed" class="stat-card stat-link">
-    <div class="stat-label">{{ t("start.confirmed_today") }}</div>
-    <div class="stat-value">{{ summary.confirmed_today }}</div>
-  </a>
+<section class="section" aria-label="{{ t('start.today_title') }}">
+  <div class="grid grid-stats">
+    {{ stat_tile(t("start.drafts_waiting"), summary.drafts_waiting, href="/drafts",
+                 sub=t("start.drafts_some") if summary.drafts_waiting else t("start.drafts_none"),
+                 tone="due" if summary.drafts_waiting else "", icon_name="bill") }}
+    {{ stat_tile(t("start.total_pending"), money(summary.total_pending_minor), href="/suppliers",
+                 sub=t("start.pending_overdue", amount=rupees(overdue_minor)) if overdue_minor > 0 else t("start.pending_none_overdue"),
+                 tone="bad" if overdue_minor > 0 else "", icon_name="supplier") }}
+    {% if default_bank_summary %}
+    {{ stat_tile(default_bank_summary.account.name, money(default_bank_summary.current_balance_minor), href="/bank", icon_name="bank") }}
+    {% else %}
+    {{ stat_tile(t("start.bank_balance"), "–", href="/bank", sub=t("start.bank_none"), icon_name="bank") }}
+    {% endif %}
+    {{ stat_tile(t("start.confirmed_today"), summary.confirmed_today, href="/bills?preset=today&date_field=confirmed&status_filter=confirmed", icon_name="check") }}
+  </div>
 </section>
 
-<section class="card stack">
+<section class="section">
   <div class="section-head">
-    <h2 style="margin:0;">{{ t("start.month_title") }}</h2>
-    <a href="/reports/export.pdf?report=summary&amp;preset=month" target="_blank" class="btn btn-secondary btn-sm">{{ t("reports.download_pdf") }}</a>
+    <h2 class="section-title">{{ t("start.month_title") }}</h2>
+    {{ export_menu(pdf_url="/reports/export.pdf?report=summary&preset=month", print=False) }}
   </div>
-  <div class="stats-grid">
-    <a href="/bills?preset=month&amp;status_filter=confirmed" class="stat-card stat-link">
-      <div class="stat-label">{{ t("start.month_billed", count=month.bills_count) }}</div>
-      <div class="stat-value">&#8377;{{ format_minor(month.billed_minor) }}</div>
-      <div class="stat-sub muted">{{ t("start.month_gst", taxable=format_minor(month.taxable_minor), gst=format_minor(month.tax_minor)) }}</div>
-    </a>
-    <a href="/payments?preset=month" class="stat-card stat-link">
-      <div class="stat-label">{{ t("start.month_paid", count=month.payments_count) }}</div>
-      <div class="stat-value">&#8377;{{ format_minor(month.paid_cash_minor) }}</div>
-      <div class="stat-sub muted">{{ t("start.month_cash_bank", cash=format_minor(month.cash_mode_minor), bank=format_minor(month.bank_mode_minor)) }}</div>
-    </a>
-    <a href="/payments?report=credit_notes&amp;preset=month" class="stat-card stat-link">
-      <div class="stat-label">{{ t("start.month_credit_notes", count=month.credit_notes_count) }}</div>
-      <div class="stat-value">&#8377;{{ format_minor(month.credit_notes_minor) }}</div>
-    </a>
+  <div class="grid grid-stats">
+    {{ stat_tile(t("start.month_billed", count=month.bills_count), money(month.billed_minor), href="/bills?preset=month&status_filter=confirmed",
+                 sub=t("start.month_gst", taxable=rupees(month.taxable_minor), gst=rupees(month.tax_minor))) }}
+    {{ stat_tile(t("start.month_paid", count=month.payments_count), money(month.paid_cash_minor), href="/payments?preset=month",
+                 sub=t("start.month_cash_bank", cash=rupees(month.cash_mode_minor), bank=rupees(month.bank_mode_minor))) }}
+    {{ stat_tile(t("start.month_credit_notes", count=month.credit_notes_count), money(month.credit_notes_minor), href="/payments?report=credit_notes&preset=month") }}
   </div>
 </section>
 
-<section class="card backup-card">
-  <form method="post" action="/backup" class="section-head">
-    <div>
-      <strong>{{ t("start.backup_title") }}</strong>
-      <p class="muted" style="margin:0;">
-        {% if last_backup %}{{ t("start.backup_last", at=last_backup.strftime("%d %b %Y, %I:%M %p")) }}{% else %}{{ t("start.backup_none") }}{% endif %}
-        {% if not backup_second_place %}<br>{{ t("start.backup_same_disk") }}{% endif %}
-      </p>
-    </div>
-    <button type="submit" class="btn btn-secondary">{{ t("start.backup_now_btn") }}</button>
-  </form>
-</section>
-
+{% set backup_text = t("start.backup_last", at=last_backup.isoformat() | dmy_time) if last_backup else t("start.backup_none") %}
+<form method="post" action="/backup">
+  {% if backup_stale or not backup_second_place %}
+  <div class="alert alert-warn">
+    <strong class="alert-title">{{ t("start.backup_title") }}</strong>
+    {{ backup_text }}{% if not backup_second_place %} {{ t("start.backup_same_disk") }}{% endif %}
+    <div class="alert-actions"><button type="submit" class="btn btn-secondary btn-sm">{{ icon("backup") }}{{ t("start.backup_now_btn") }}</button></div>
+  </div>
+  {% else %}
+  <p class="cluster muted">
+    {{ icon("backup") }}<span>{{ backup_text }}</span>
+    <button type="submit" class="btn btn-ghost btn-sm">{{ t("start.backup_now_btn") }}</button>
+  </p>
+  {% endif %}
+</form>
 {% endblock %}
+
+{% block toasts %}{% if banner %}{{ toast(banner, "error" if banner_is_error else "") }}{% endif %}{% endblock %}

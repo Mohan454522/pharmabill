@@ -2,78 +2,97 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
   <title>{% block title %}{{ t("app.name") }}{% endblock %}</title>
   <link rel="stylesheet" href="/static/css/app.css?v={{ static_version }}">
   <script src="/static/js/app.js?v={{ static_version }}" defer></script>
 </head>
-<body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="topbar-left">
-        <a class="brand" href="/">{{ shop_name or t("app.name") }}</a>
-        {% if current_staff %}
-        <nav class="nav-links" aria-label="Main navigation">
-          <a class="nav-pill nav-pill-primary" href="/bills/new">+ {{ t("nav.add_bill") }}</a>
-          {% set p = active_path %}
-          <a class="nav-pill {% if p in ('/drafts', '/bills', '/medicines', '/batch-search', '/gst') or (p.startswith('/bills/') and p != '/bills/new') %}active{% endif %}" href="/bills">{{ t("nav.bills") }}{% if drafts_count %} ({{ drafts_count }}){% endif %}</a>
-          <a class="nav-pill {% if (p.startswith('/suppliers') and not p.endswith('/pay')) or p == '/dues' %}active{% endif %}" href="/suppliers">{{ t("nav.suppliers") }}</a>
-          <a class="nav-pill {% if p.startswith('/payments') or p.endswith('/pay') %}active{% endif %}" href="/payments">{{ t("nav.payments") }}</a>
-          <a class="nav-pill {% if p.startswith('/bank') %}active{% endif %}" href="/bank">{{ t("nav.bank") }}</a>
-        </nav>
+<body{% if current_staff %} class="has-nav"{% endif %}>
+  {# Icons for {{ icon("name") }} from _ui.html (list in docs/design.md) #}
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></symbol>
+    <symbol id="i-bill" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+    <symbol id="i-supplier" viewBox="0 0 24 24"><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="1.8"/><circle cx="16.5" cy="18" r="1.8"/></symbol>
+    <symbol id="i-payment" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20.5h18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-switch" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4M20 7H9M8 21l-4-4 4-4M4 17h11"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-backup" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  </svg>
+  <a class="skip-link" href="#main">{{ t("app.skip_to_content") }}</a>
+
+  {% set p = active_path %}
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-plus"></use></svg></span>
+        <span class="brand-name">{{ shop_name or t("app.name") }}</span>
+      </a>
+      {% if current_staff %}
+      <nav class="mainnav" aria-label="{{ t('nav.label') }}">
+        {# Raised above the tab bar on phones, top of the rail on PC; left out where it would cover a bill being entered. #}
+        {% if not p.startswith('/bills/') %}
+        <a class="btn btn-primary addbill" href="/bills/new"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>{{ t("nav.add_bill") }}</a>
         {% endif %}
-      </div>
-      <div class="topbar-right">
-        {% if current_staff %}
-        <div class="staff-badge">
-          <span>{{ t("nav.using_as") }}: <strong>{{ current_staff.name }}</strong></span>
-          <a class="btn-link" href="/staff/pick">{{ t("nav.switch_staff") }}</a>
-          {% if is_owner %}<a class="btn-link" href="/settings">{{ t("nav.settings") }}</a>{% endif %}
-        </div>
-        {% endif %}
-        <div class="version-hover">
-          <button
-            type="button"
-            class="version-pill"
-            aria-label="{{ t('app.version_changes_title', version=app_version) }}"
-          >
-            v{{ app_version }}
-          </button>
-          <div class="version-card" role="region" aria-label="{{ t('app.version_changes_title', version=app_version) }}">
-            <div class="version-card-head">
-              <strong>{{ t("app.version_changes_title", version=app_version) }}</strong>
-              {% if release_notes and release_notes.release_date %}
-              <span class="version-card-date">{{ release_notes.release_date }}</span>
-              {% endif %}
-            </div>
-            {% if release_notes and release_notes.highlights %}
-            <ul class="version-card-list">
-              {% for item in release_notes.highlights %}
-              <li>{{ item }}</li>
-              {% endfor %}
-            </ul>
-            {% else %}
-            <p class="version-card-empty">{{ t("app.version_changes_empty") }}</p>
+        <a class="mainnav-link" href="/" {% if p == '/' %}aria-current="page"{% endif %}>
+          <svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg><span class="mainnav-label">{{ t("nav.home") }}</span>
+        </a>
+        <a class="mainnav-link" href="/bills" {% if p in ('/drafts', '/bills', '/medicines', '/batch-search', '/gst') or (p.startswith('/bills/') and p != '/bills/new') %}aria-current="page"{% endif %}>
+          <svg class="icon" aria-hidden="true"><use href="#i-bill"></use></svg><span class="mainnav-label">{{ t("nav.bills") }}</span>
+          {% if drafts_count %}<span class="nav-count">{{ drafts_count }}<span class="visually-hidden"> {{ t("nav.drafts_count") }}</span></span>{% endif %}
+        </a>
+        <a class="mainnav-link" href="/suppliers" {% if (p.startswith('/suppliers') and not p.endswith('/pay')) or p == '/dues' %}aria-current="page"{% endif %}>
+          <svg class="icon" aria-hidden="true"><use href="#i-supplier"></use></svg><span class="mainnav-label">{{ t("nav.suppliers") }}</span>
+        </a>
+        <a class="mainnav-link" href="/payments" {% if p.startswith('/payments') or p.endswith('/pay') %}aria-current="page"{% endif %}>
+          <svg class="icon" aria-hidden="true"><use href="#i-payment"></use></svg><span class="mainnav-label">{{ t("nav.payments") }}</span>
+        </a>
+        <a class="mainnav-link" href="/bank" {% if p.startswith('/bank') %}aria-current="page"{% endif %}>
+          <svg class="icon" aria-hidden="true"><use href="#i-bank"></use></svg><span class="mainnav-label">{{ t("nav.bank") }}</span>
+        </a>
+      </nav>
+      <div class="appbar-tools">
+        <details class="menu staff-badge">
+          <summary class="person-btn">
+            <span class="staff-avatar" aria-hidden="true">{{ current_staff.name[:1] }}</span>
+            <span class="staff-name"><span class="visually-hidden">{{ t("nav.using_as") }}: </span>{{ current_staff.name }}</span>
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>
+          </summary>
+          <div class="menu-panel">
+            <a class="menu-item" href="/staff/pick"><svg class="icon" aria-hidden="true"><use href="#i-switch"></use></svg>{{ t("nav.switch_staff") }}</a>
+            {% if is_owner %}
+            <a class="menu-item" href="/settings" {% if p.startswith('/settings') %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>{{ t("nav.settings") }}</a>
             {% endif %}
-            <div class="version-card-foot">
-              {% if release_notes and release_notes.extra_count %}
-              <span>{{ t("app.version_changes_more", count=release_notes.extra_count) }}</span>
-              {% else %}
-              <span>{{ t("app.version_changes_source") }}</span>
-              {% endif %}
-            </div>
           </div>
-        </div>
+        </details>
       </div>
+      {% endif %}
     </div>
   </header>
 
-  <main class="container">
+  <main class="page" id="main">
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="footer">
-    <p>{{ t("app.no_login_notice") }} &middot; v{{ app_version }}</p>
-  </footer>
+  {# Toasts: pages put toast(...) from _ui.html in this block; app.js hides them after a few seconds. #}
+  <div class="toast-region" aria-live="polite" data-close-label="{{ t('ui.close') }}">{% block toasts %}{% endblock %}</div>
+
+  {# The one yes/no box for any form or button with data-confirm="question" (opened by app.js). #}
+  <dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-dialog-text">
+    <form method="dialog">
+      <p class="dialog-text" id="confirm-dialog-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn btn-secondary">{{ t("ui.cancel") }}</button>
+        <button type="submit" value="ok" class="btn btn-danger" data-confirm-ok>{{ t("ui.ok") }}</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

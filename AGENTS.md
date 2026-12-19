@@ -28,5 +28,6 @@ Read more only when the task needs it:
 Always call tools as `.\.venv\Scripts\python.exe -m ...` (plain `.exe` wrappers can be blocked by Windows, WinError 4551).
 - Run: `Start-PharmaBill.bat` (Control Panel; option 1 stops an older running version, migrates, starts, opens the browser). Also `Start-PharmaBill start | stop | status | open | test`. `run.bat` only passes on to it.
 - After changing code, bump `app_version`: Start replaces a running server whose version differs. Tell the owner to open the Control Panel and press 1.
+- Trying the app on a copy: set BOTH `PHARMABILL_DATA_DIR` and `PHARMABILL_DB_PATH` to a temp folder (the database path defaults to `data/pharmabill.db` on its own), and use another port.
 - OCR tools have no launcher: `.\.venv\Scripts\python.exe -m app.ocr.eval --folder sample`, `-m app.ocr.prefill --folder sample`, `-m app.ocr.learn --write-rules`.
 - Git: commit each finished change on `main`. The owner pushes to the private GitHub repo (account Mohan454522) with `git push`.

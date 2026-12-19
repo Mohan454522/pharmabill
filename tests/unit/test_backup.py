@@ -41,4 +41,4 @@ def test_backup_copies_database_keeps_14_and_fills_second_place(isolated_env, tm
     r = client.post("/backup", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/?banner=backup_done"
     home = client.get("/?banner=backup_done").text
-    assert "Backup done." in home and "Last copy:" in home
+    assert "Backup done." in home and "Last copy " in home

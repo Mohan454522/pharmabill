@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import logging
+from datetime import datetime, timedelta
 
 import qrcode
 from fastapi import APIRouter, Depends, Form, Request, status
@@ -15,10 +16,11 @@ from app.core.backup import backup_now, last_backup_at
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
+from app.core.ids import shop_tz
 from app.ledger.bank_service import list_bank_account_summaries
 from app.ledger.bill_service import get_dashboard_summary
-from app.ledger.reports_service import build_period_summary_report, resolve_period_dates
-from app.ledger.settings_service import ensure_default_settings, set_setting
+from app.ledger.reports_service import build_dues_aging_report, build_period_summary_report, resolve_period_dates
+from app.ledger.settings_service import ensure_default_settings, pin_is_set, set_setting
 from app.ledger.staff_service import (
     create_staff,
     has_any_staff,
@@ -74,15 +76,21 @@ def start_page(
     default_bank_summary = bank_summaries[0] if bank_summaries else None
     month_from, month_to, _ = resolve_period_dates("month")
 
+    last_backup = last_backup_at()
     ctx = build_base_context(request, db, staff)
     ctx.update(
         {
             "summary": summary,
+            "overdue_minor": build_dues_aging_report(db, status_filter="all")["totals"]["overdue_minor"],
+            "pin_set": pin_is_set(db),
+            # The backup line turns into a warning when the newest copy is older than 2 days.
+            "backup_stale": last_backup is None or datetime.now(shop_tz()) - last_backup > timedelta(days=2),
             "month": build_period_summary_report(db, date_from=month_from, date_to=month_to)["totals"],
             "default_bank_summary": default_bank_summary,
-            "last_backup": last_backup_at(),
+            "last_backup": last_backup,
             "backup_second_place": bool(settings.backup_copy_dir),
             "banner": {"backup_done": t("start.backup_done"), "backup_failed": t("start.backup_failed")}.get(banner),
+            "banner_is_error": banner == "backup_failed",
         }
     )
     return templates.TemplateResponse(request=request, name="start.html", context=ctx)

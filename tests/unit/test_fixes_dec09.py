@@ -8,7 +8,7 @@ import threading
 import pytest
 
 from app.core.db import acquire_write_lock, db_session, get_session_factory
-from app.core.ids import local_day_utc_bounds, today_iso
+from app.core.ids import fmt_date, fmt_datetime, local_day_utc_bounds, today_iso
 from app.core.keys import bill_no_key
 from app.core.money import fmt_rupees, to_paise
 from app.ledger.bank_service import (
@@ -52,8 +52,16 @@ def test_money_helper_parses_commas_symbols_and_rejects_nan() -> None:
     assert to_paise("-5", allow_negative=False) is None
     assert fmt_rupees(1250050) == "12500.50"
     assert fmt_rupees(-5) == "-0.05"
-    assert fmt_rupees(123456789, grouped=True, prefix="Rs ") == "Rs 1,234,567.89"
+    # Indian grouping: last 3 digits, then pairs (lakh, crore)
+    assert fmt_rupees(123456789, grouped=True, prefix="Rs ") == "Rs 12,34,567.89"
+    assert fmt_rupees(18420000, grouped=True) == "1,84,200.00"
+    assert fmt_rupees(99900, grouped=True) == "999.00" and fmt_rupees(100000, grouped=True) == "1,000.00"
+    assert fmt_rupees(-50000, grouped=True, prefix="₹", minus="−") == "−₹500.00"
     assert fmt_rupees(None, empty="-") == "-"
+    # Dates on screen: "19 Dec 2020"; stored UTC timestamps shown in shop time (IST)
+    assert fmt_date("2020-12-19") == "19 Dec 2020" and fmt_date(None) == "–"
+    assert fmt_date(today_iso(), short=True).count(" ") == 1
+    assert fmt_datetime("2020-12-19T10:35:00Z") == "19 Dec 2020, 4:05 pm"
     assert bill_no_key("inv/12") == bill_no_key("INV-12") == bill_no_key("INV 12") == "INV12"
 
 

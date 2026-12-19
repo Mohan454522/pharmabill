@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
+from app.core.config import get_settings
 from app.core.ids import local_date_of, local_day_utc_bounds, new_id, today_iso, utc_now_iso
 from app.core.keys import bill_no_key
 from app.ledger.ledger_service import (
@@ -308,8 +309,10 @@ def search_bill_register(
     if supplier_id and supplier_id.strip():
         stmt = stmt.where(Bill.supplier_id == supplier_id.strip())
 
-    eff_date = func.coalesce(Bill.bill_date, func.substr(Bill.created_at, 1, 10))
-    received = func.coalesce(Bill.received_date, func.substr(Bill.created_at, 1, 10))
+    # created_at is UTC; its shop-time day (like local_date_of) so bills added after midnight IST count today.
+    added_day = func.substr(func.datetime(Bill.created_at, f"{get_settings().shop_utc_offset_minutes:+d} minutes"), 1, 10)
+    eff_date = func.coalesce(Bill.bill_date, added_day)
+    received = func.coalesce(Bill.received_date, added_day)
     if date_field == "entered":
         # Staff think "today's bills" = bills received/added today (shop date, set when the photo
         # is added and editable on review), not the supplier's invoice date, usually days earlier.

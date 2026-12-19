@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_ui.html" import release_notes_card with context %}
 {% block title %}{{ t("settings.title") }} - {{ t("app.name") }}{% endblock %}
 
 {% block content %}
@@ -85,4 +86,6 @@
     </div>
   </div>
 </section>
+
+<div class="narrow-card">{{ release_notes_card() }}</div>
 {% endblock %}

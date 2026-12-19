@@ -5,20 +5,15 @@
 <div class="period-picker no-print">
   <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("period.apply") }}</button>
   <input type="hidden" name="preset" value="{{ active }}">
-  <div class="inline-presets">
+  <div class="seg" role="group" aria-label="{{ t('period.label') }}">
     {% for key in keys %}
-    <button type="submit" name="period" value="{{ key }}"
-            class="btn btn-sm {% if active == key %}btn-primary{% else %}btn-secondary{% endif %}"
+    <button type="submit" name="period" value="{{ key }}" class="seg-btn"
             {% if active == key %}aria-pressed="true"{% endif %}>{{ t("period." ~ key) }}</button>
     {% endfor %}
   </div>
-  <label class="inline-field">
-    <span>{{ t("period.from") }}</span>
-    <input type="date" name="date_from" value="{{ date_from }}">
-  </label>
-  <label class="inline-field">
-    <span>{{ t("period.to") }}</span>
-    <input type="date" name="date_to" value="{{ date_to }}">
-  </label>
+  <div class="date-range">
+    <label><span>{{ t("period.from") }}</span><input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label><span>{{ t("period.to") }}</span><input type="date" name="date_to" value="{{ date_to }}"></label>
+  </div>
 </div>
 {% endmacro %}

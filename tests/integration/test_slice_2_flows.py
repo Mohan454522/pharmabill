@@ -176,7 +176,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
     home_html = client.get("/").text
     assert "Paid to suppliers" in home_html
     assert "Total pending" in home_html
-    assert "1600.00" in home_html
+    assert "₹1,600.00" in home_html
 
     # 7. Check Bill Register filters + Totals Bar + Group By Date / Supplier (FR-VIEW-02/03/09)
     reg_all = client.get("/bills?group_by=supplier").text

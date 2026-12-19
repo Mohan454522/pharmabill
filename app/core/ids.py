@@ -58,3 +58,32 @@ def local_date_of(ts: str | None) -> str | None:
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
     return when.astimezone(shop_tz()).date().isoformat()
+
+
+def fmt_date(day_iso: str | None, *, short: bool = False, empty: str = "–") -> str:
+    """'2026-12-19' -> '19 Dec 2026' (short=True drops the year when it is this year)."""
+    if not day_iso:
+        return empty
+    try:
+        day = date.fromisoformat(str(day_iso)[:10])
+    except ValueError:
+        return str(day_iso)
+    if short and day.year == datetime.now(shop_tz()).year:
+        return f"{day.day} {day:%b}"
+    return f"{day.day} {day:%b %Y}"
+
+
+def fmt_datetime(ts: str | None, *, empty: str = "–") -> str:
+    """'2026-12-19T10:35:00Z' (UTC, as stored) -> '19 Dec, 4:05 pm' in shop time (year added if not this year)."""
+    if not ts:
+        return empty
+    try:
+        when = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return str(ts)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    local = when.astimezone(shop_tz())
+    hour = local.hour % 12 or 12
+    year = "" if local.year == datetime.now(shop_tz()).year else f" {local.year}"
+    return f"{local.day} {local:%b}{year}, {hour}:{local:%M} {'am' if local.hour < 12 else 'pm'}"

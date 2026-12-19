@@ -1,3 +1,142 @@
+// PharmaBill browser code. The shared part comes first (read-only for page packages); each page
+// package (docs/screens.md section 10) edits only between its own "// == Pn ==" markers.
+
+// == shared ==
+(function () {
+  "use strict";
+
+  // Yes/no box for any form or submit button with data-confirm="question" (data-confirm-ok="Discard"
+  // names the yes button). Uses the one <dialog id="confirm-dialog"> in base.html.
+  var confirmDlg = document.getElementById("confirm-dialog");
+  var confirmOk = confirmDlg && confirmDlg.querySelector("[data-confirm-ok]");
+  var confirmOkDefault = confirmOk ? confirmOk.textContent : "";
+  function askYes(message, okLabel) {
+    if (!confirmDlg || !confirmDlg.showModal) return Promise.resolve(window.confirm(message));
+    confirmDlg.querySelector(".dialog-text").textContent = message;
+    confirmOk.textContent = okLabel || confirmOkDefault;
+    confirmDlg.returnValue = "";
+    confirmDlg.showModal();
+    return new Promise(function (resolve) {
+      confirmDlg.addEventListener("close", function () { resolve(confirmDlg.returnValue === "ok"); }, { once: true });
+    });
+  }
+  // Capture phase: runs before the one-press handler below, which then sees the cancelled send.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    var btn = e.submitter || null;
+    var asker = btn && btn.hasAttribute("data-confirm") ? btn : form;
+    var msg = asker.getAttribute && asker.getAttribute("data-confirm");
+    if (!msg || form.getAttribute("data-confirmed") === "1") return;
+    e.preventDefault();
+    askYes(msg, asker.getAttribute("data-confirm-ok")).then(function (yes) {
+      if (!yes) return;
+      form.setAttribute("data-confirmed", "1");
+      if (form.requestSubmit) { form.requestSubmit(btn); } else { form.submit(); }
+      form.removeAttribute("data-confirmed");
+    });
+  }, true);
+
+  // Clicks: open/close dialogs, close menus, print.
+  document.addEventListener("click", function (e) {
+    var target = e.target;
+    document.querySelectorAll("details.menu[open]").forEach(function (m) {
+      if (!m.contains(target) || target.closest(".menu-item")) m.open = false;
+    });
+    var opener = target.closest("[data-dialog-open]");
+    if (opener) {
+      // data-dialog-open="id", or empty for the <dialog> right after the button (confirm_button macro)
+      var id = opener.getAttribute("data-dialog-open");
+      var dlg = id ? document.getElementById(id) : opener.nextElementSibling;
+      if (dlg && dlg.showModal) dlg.showModal();
+      return;
+    }
+    var closer = target.closest("[data-dialog-close]");
+    if (closer) { closer.closest("dialog").close(); return; }
+    if (target.tagName === "DIALOG" && target.open) {
+      // A click on the dimmed backdrop lands on the <dialog> itself, outside its box.
+      var r = target.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) target.close();
+      return;
+    }
+    if (target.closest("[data-print]")) { window.print(); return; }
+    var tClose = target.closest("[data-toast-close]");
+    if (tClose) dismissToast(tClose.closest(".toast"));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll("details.menu[open]").forEach(function (m) {
+      m.open = false;
+      m.querySelector("summary").focus();
+    });
+  });
+
+  // Toasts: leave after 5 s (kept while the pointer rests on them); error toasts stay until closed.
+  var toastRegion = document.querySelector(".toast-region");
+  function dismissToast(el) {
+    if (!el || el.classList.contains("is-leaving")) return;
+    el.classList.add("is-leaving");
+    window.setTimeout(function () { el.remove(); }, 220);
+  }
+  function armToast(el) {
+    if (el.classList.contains("toast-error")) return;
+    var timer = window.setTimeout(function () { dismissToast(el); }, 5000);
+    el.addEventListener("pointerenter", function () { window.clearTimeout(timer); });
+    el.addEventListener("pointerleave", function () { timer = window.setTimeout(function () { dismissToast(el); }, 2000); });
+  }
+  document.querySelectorAll(".toast-region .toast").forEach(armToast);
+
+  // For page code: PB.toast("Saved"), PB.toast("Could not save", "error"); PB.confirm("Sure?").then(...)
+  window.PB = {
+    confirm: askYes,
+    toast: function (text, tone) {
+      if (!toastRegion) return;
+      var el = document.createElement("div");
+      el.className = "toast" + (tone ? " toast-" + tone : "");
+      el.setAttribute("role", "status");
+      var span = document.createElement("span");
+      span.textContent = text;
+      var close = document.createElement("button");
+      close.type = "button";
+      close.className = "toast-close";
+      close.setAttribute("data-toast-close", "");
+      close.textContent = toastRegion.getAttribute("data-close-label") || "Close";
+      el.appendChild(span);
+      el.appendChild(close);
+      toastRegion.appendChild(el);
+      armToast(el);
+    }
+  };
+  // One press only: once a normal form is sent (Confirm, Save, Pay...), a second tap is ignored
+  // and the buttons go grey until the next page loads. Forms sent in the background are skipped
+  // because their own code already stopped the normal send.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form || (form.method || "").toLowerCase() !== "post") { return; }
+    if (form.getAttribute("data-submitting") === "1") { e.preventDefault(); return; }
+    form.setAttribute("data-submitting", "1");
+    window.setTimeout(function () {
+      form.querySelectorAll("button[type='submit'], input[type='submit']").forEach(function (b) {
+        b.disabled = true;
+        b.classList.add("is-busy");
+      });
+    }, 0);
+    // If the network fails, let them try again after a while.
+    window.setTimeout(function () {
+      form.removeAttribute("data-submitting");
+      form.querySelectorAll(".is-busy").forEach(function (b) { b.disabled = false; b.classList.remove("is-busy"); });
+    }, 20000);
+  });
+  window.addEventListener("pageshow", function (e) {
+    if (!e.persisted) { return; }  // came Back to a cached page: buttons must work again
+    document.querySelectorAll("form[data-submitting]").forEach(function (f) {
+      f.removeAttribute("data-submitting");
+      f.querySelectorAll(".is-busy").forEach(function (b) { b.disabled = false; b.classList.remove("is-busy"); });
+    });
+  });
+})();
+// == end shared ==
+
+// == P1 bills-check ==
 (function () {
   "use strict";
 
@@ -294,18 +433,6 @@
     if (navigator.onLine !== false) {
       flushUploadQueue(false);
     }
-  });
-
-  // Forms that need a yes first (e.g. Discard draft)
-  document.querySelectorAll("form[data-confirm]").forEach(function (f) {
-    f.addEventListener("submit", function (evt) {
-      if (!window.confirm(f.getAttribute("data-confirm"))) evt.preventDefault();
-    });
-  });
-  document.querySelectorAll("button[data-confirm]").forEach(function (b) {
-    b.addEventListener("click", function (evt) {
-      if (!window.confirm(b.getAttribute("data-confirm"))) evt.preventDefault();
-    });
   });
 
   // 2. Image Viewer: page switching, zoom, pinch-zoom polish, and PC shortcuts (FR-REV-02 / FR-REV-07)
@@ -804,6 +931,64 @@
     };
     window.setTimeout(pollDrafts, 1200);
   }
+})();
+// == end P1 ==
+
+// == P2 bills-lists ==
+(function () {
+  "use strict";
+
+  // Batch Search: the result rows refresh while typing (no Enter, no pop-up), and when the
+  // Medicine / Batch / Both choice changes. The address bar keeps the search, so Back works.
+  var batchForm = document.querySelector("form[data-batch-search]");
+  var batchResults = document.getElementById("batch-results");
+  if (batchForm && batchResults) {
+    var bsInput = batchForm.querySelector("input[name='q']");
+    var bsTimer = null;
+    var bsSeq = 0;
+    var bsMode = function () {
+      var c = batchForm.querySelector("input[name='mode']:checked");
+      return c ? c.value : "both";
+    };
+    var bsRefresh = function () {
+      var params = "q=" + encodeURIComponent((bsInput.value || "").trim()) + "&mode=" + encodeURIComponent(bsMode());
+      var mySeq = ++bsSeq;
+      fetch("/batch-search?" + params + "&partial=1", { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) { throw new Error("search failed"); } return r.text(); })
+        .then(function (html) {
+          if (mySeq !== bsSeq) { return; }  // a newer search is on its way
+          batchResults.innerHTML = html;
+          window.history.replaceState(null, "", "/batch-search?" + params);
+        })
+        .catch(function () {});
+    };
+    bsInput.addEventListener("input", function () {
+      if (bsTimer) { window.clearTimeout(bsTimer); }
+      bsTimer = window.setTimeout(bsRefresh, 150);
+    });
+    batchForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (bsTimer) { window.clearTimeout(bsTimer); }
+      bsRefresh();
+    });
+    batchForm.querySelectorAll("input[name='mode']").forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        var checked = batchForm.querySelector("input[name='mode']:checked");
+        batchForm.querySelectorAll(".mode-option").forEach(function (lbl) {
+          lbl.classList.toggle("is-active", lbl.contains(checked));
+        });
+        var ph = bsInput.getAttribute("data-placeholder-" + bsMode());
+        if (ph) { bsInput.placeholder = ph; }
+        bsRefresh();
+      });
+    });
+  }
+})();
+// == end P2 ==
+
+// == P3 money ==
+(function () {
+  "use strict";
 
   // 7. Unified Make Payment: searchable supplier combobox, live bill load, +/- adjustment & waterfall
   var payForm = document.getElementById("payment-form");
@@ -1198,80 +1383,6 @@
     recalcOldestFirst();
   }
 
-  // Batch Search: the result rows refresh while typing (no Enter, no pop-up), and when the
-  // Medicine / Batch / Both choice changes. The address bar keeps the search, so Back works.
-  var batchForm = document.querySelector("form[data-batch-search]");
-  var batchResults = document.getElementById("batch-results");
-  if (batchForm && batchResults) {
-    var bsInput = batchForm.querySelector("input[name='q']");
-    var bsTimer = null;
-    var bsSeq = 0;
-    var bsMode = function () {
-      var c = batchForm.querySelector("input[name='mode']:checked");
-      return c ? c.value : "both";
-    };
-    var bsRefresh = function () {
-      var params = "q=" + encodeURIComponent((bsInput.value || "").trim()) + "&mode=" + encodeURIComponent(bsMode());
-      var mySeq = ++bsSeq;
-      fetch("/batch-search?" + params + "&partial=1", { credentials: "same-origin" })
-        .then(function (r) { if (!r.ok) { throw new Error("search failed"); } return r.text(); })
-        .then(function (html) {
-          if (mySeq !== bsSeq) { return; }  // a newer search is on its way
-          batchResults.innerHTML = html;
-          window.history.replaceState(null, "", "/batch-search?" + params);
-        })
-        .catch(function () {});
-    };
-    bsInput.addEventListener("input", function () {
-      if (bsTimer) { window.clearTimeout(bsTimer); }
-      bsTimer = window.setTimeout(bsRefresh, 150);
-    });
-    batchForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      if (bsTimer) { window.clearTimeout(bsTimer); }
-      bsRefresh();
-    });
-    batchForm.querySelectorAll("input[name='mode']").forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        var checked = batchForm.querySelector("input[name='mode']:checked");
-        batchForm.querySelectorAll(".mode-option").forEach(function (lbl) {
-          lbl.classList.toggle("is-active", lbl.contains(checked));
-        });
-        var ph = bsInput.getAttribute("data-placeholder-" + bsMode());
-        if (ph) { bsInput.placeholder = ph; }
-        bsRefresh();
-      });
-    });
-  }
-
-  // One press only: once a normal form is sent (Confirm, Save, Pay...), a second tap is ignored
-  // and the buttons go grey until the next page loads. Forms sent in the background are skipped
-  // because their own code already stopped the normal send.
-  document.addEventListener("submit", function (e) {
-    var form = e.target;
-    if (e.defaultPrevented || !form || (form.method || "").toLowerCase() !== "post") { return; }
-    if (form.getAttribute("data-submitting") === "1") { e.preventDefault(); return; }
-    form.setAttribute("data-submitting", "1");
-    window.setTimeout(function () {
-      form.querySelectorAll("button[type='submit'], input[type='submit']").forEach(function (b) {
-        b.disabled = true;
-        b.classList.add("is-busy");
-      });
-    }, 0);
-    // If the network fails, let them try again after a while.
-    window.setTimeout(function () {
-      form.removeAttribute("data-submitting");
-      form.querySelectorAll(".is-busy").forEach(function (b) { b.disabled = false; b.classList.remove("is-busy"); });
-    }, 20000);
-  });
-  window.addEventListener("pageshow", function (e) {
-    if (!e.persisted) { return; }  // came Back to a cached page: buttons must work again
-    document.querySelectorAll("form[data-submitting]").forEach(function (f) {
-      f.removeAttribute("data-submitting");
-      f.querySelectorAll(".is-busy").forEach(function (b) { b.disabled = false; b.classList.remove("is-busy"); });
-    });
-  });
-
   var sidebarSearch = document.getElementById("supplier-sidebar-search");
   if (sidebarSearch) {
     var supRows = document.querySelectorAll("[data-supplier-search]");
@@ -1291,3 +1402,7 @@
     });
   }
 })();
+// == end P3 ==
+
+// == P4 bank-people ==
+// == end P4 ==

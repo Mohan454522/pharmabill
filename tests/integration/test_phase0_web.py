@@ -30,23 +30,18 @@ def test_phase0_bootstrap_staff_pick_and_start(isolated_env) -> None:
     assert r.status_code == 303
     assert r.headers["location"] == "/"
 
-    # Start page loads cleanly with staff badge, version, hover release notes, server start time, and LAN QR code
+    # Start page loads cleanly with the shop name and the person menu
     home = client.get("/")
     assert home.status_code == 200
     assert "Sri Ganapathy Medicals" in home.text
     assert "Mohan" in home.text
-    assert f"v{isolated_env.app_version}" in home.text
-    assert "version-pill" in home.text
-    assert "version-card-list" in home.text
-    assert f"What changed in v{isolated_env.app_version}" in home.text
-    # The phone QR code and technical details live in Settings (owner only).
+    # The phone QR code, technical details and release notes live in Settings (owner only).
     settings_page = client.get("/settings").text
     assert "/qr.png" in settings_page and "App Version" in settings_page and "Server Started" in settings_page
+    assert f"What changed in v{isolated_env.app_version}" in settings_page and "release-list" in settings_page
 
-    # Unauthenticated staff picker page also shows top-corner version hover card
     pick = client.get("/staff/pick")
     assert pick.status_code == 200
-    assert f"What changed in v{isolated_env.app_version}" in pick.text
 
     qr = client.get("/qr.png")
     assert qr.status_code == 200

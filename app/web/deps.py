@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import get_db
 from app.core.i18n import t
+from app.core.ids import fmt_date, fmt_datetime
+from app.core.money import fmt_rupees
 from app.core.release_notes import get_release_notes
 from app.ledger.bill_service import count_drafts, format_minor_rupees
 from app.ledger.models import Staff
@@ -41,18 +43,23 @@ def format_expiry_mmyy(expiry_date: str | None, expiry_raw: str | None = None) -
 def get_static_version(fallback: str) -> str:
     """Return mtime-based asset cache key so browsers fetch updated CSS/JS immediately."""
     try:
-        mtimes = [
-            int((STATIC_DIR / "css" / "app.css").stat().st_mtime),
-            int((STATIC_DIR / "js" / "app.js").stat().st_mtime),
-        ]
-        return f"{fallback}-{max(mtimes)}"
+        mtimes = [int(p.stat().st_mtime) for p in STATIC_DIR.rglob("*") if p.is_file()]
+        return f"{fallback}-{max(mtimes)}" if mtimes else fallback
     except OSError:
         return fallback
 
 
+def rupees(minor: int | None) -> str:
+    """Money on screen: 18420000 -> "₹1,84,200.00", -50000 -> "−₹500.00", None -> "–"."""
+    return fmt_rupees(minor, empty="–", grouped=True, prefix="₹", minus="−")
+
+
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["t"] = t
-templates.env.globals["format_minor"] = format_minor_rupees
+templates.env.globals["format_minor"] = format_minor_rupees  # input values only (plain 1842.50)
+templates.env.globals["rupees"] = rupees
+templates.env.filters["dmy"] = lambda d, short=False: fmt_date(d, short=short)
+templates.env.filters["dmy_time"] = fmt_datetime
 templates.env.globals["format_expiry"] = format_expiry_mmyy
 
 

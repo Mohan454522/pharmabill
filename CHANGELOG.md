@@ -5,6 +5,16 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.22] - 2026-12-20
+
+### Changed
+- **New look, part 1:** calm white-and-teal design; on phones a bottom menu (Home, Bills, Suppliers, Payments, Bank) with a raised Add bill button, on PC a left menu. Your name menu (top right) has Switch person and Settings.
+- **New Home:** bills to check, pending (with overdue), bank balance, confirmed today, and This month with Export. Backup turns into a warning when the last copy is old.
+- Rupees shown Indian style (1,84,200.00), also in PDFs. Yes/No boxes replace the browser's pop-ups. Version notes moved to Settings.
+
+### Fixed
+- Bills added after midnight now count as "today" in All bills (the day was read in UTC until 5:30 am).
+
 ## [0.1.0-beta.21] - 2026-12-19
 
 ### Changed
