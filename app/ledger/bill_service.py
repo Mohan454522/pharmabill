@@ -140,6 +140,11 @@ def list_bill_lines(db: Session, bill_id: str) -> list[BillLine]:
     return list(db.scalars(stmt).all())
 
 
+def _line_dict(ln: BillLine) -> dict[str, Any]:
+    """Every saved field of a line, so history can show it and a revision can put it back."""
+    return {c.key: getattr(ln, c.key) for c in BillLine.__table__.columns if c.key != "bill_id"}
+
+
 @dataclass
 class LineInput:
     """One row of the editable medicine-lines table on the review screen."""
@@ -164,9 +169,11 @@ def save_bill_lines(
     """Save staff corrections to a bill's medicine lines. An empty name removes the line.
 
     Corrected lines are marked is_user_edited so a later OCR run never overwrites them.
-    Returns how many lines changed. Lines never block Confirm.
+    The audit row keeps each changed line before and after. Returns how many lines changed.
+    Lines never block Confirm.
     """
     existing = {ln.id: ln for ln in list_bill_lines(db, bill_id)}
+    before = {lid: _line_dict(ln) for lid, ln in existing.items()}
     changed = 0
     next_no = max((ln.line_no for ln in existing.values()), default=0) + 1
     for row in rows:
@@ -176,6 +183,7 @@ def save_bill_lines(
             continue
         if ln is not None and not desc:
             db.delete(ln)
+            del existing[ln.id]
             changed += 1
             continue
         exp_iso, exp_raw = parse_expiry(row.expiry) if (row.expiry or "").strip() else (None, None)
@@ -191,7 +199,9 @@ def save_bill_lines(
             "qty": _parse_qty(row.qty, desc),
         }
         if ln is None:
-            db.add(BillLine(id=new_id(), bill_id=bill_id, line_no=next_no, raw_text="", is_user_edited=True, **values))
+            ln = BillLine(id=new_id(), bill_id=bill_id, line_no=next_no, raw_text="", is_user_edited=True, **values)
+            db.add(ln)
+            existing[ln.id] = ln
             next_no += 1
             changed += 1
             continue
@@ -207,6 +217,8 @@ def save_bill_lines(
             changed += 1
     if changed:
         db.flush()
+        after = {lid: _line_dict(ln) for lid, ln in existing.items()}
+        touched = [lid for lid in {**before, **after} if before.get(lid) != after.get(lid)]
         record_audit(
             db,
             action="bill.lines_edit",
@@ -214,7 +226,8 @@ def save_bill_lines(
             entity_id=bill_id,
             staff_id=staff_id,
             device_label=device_label,
-            after={"changed_lines": changed},
+            before={"lines": [before[lid] for lid in touched if lid in before]},
+            after={"changed_lines": changed, "lines": [after[lid] for lid in touched if lid in after]},
         )
     return changed
 
@@ -771,9 +784,10 @@ def _validate_confirm_fields(db: Session, form_data: BillUpdateInput) -> None:
         raise BillValidationError("Total amount must be non-negative.")
 
 
-def _bill_snapshot(bill: Bill) -> dict[str, Any]:
-    """Serialize immutable pre-change bill header state for BillRevision and AuditLog."""
+def _bill_snapshot(db: Session, bill: Bill) -> dict[str, Any]:
+    """Serialize the bill's header and medicine lines for BillRevision and AuditLog (enough to restore it)."""
     return {
+        "lines": [_line_dict(ln) for ln in list_bill_lines(db, bill.id)],
         "supplier_id": bill.supplier_id,
         "bill_no": bill.bill_no,
         "bill_no_normalised": bill.bill_no_normalised,
@@ -986,8 +1000,12 @@ def edit_confirmed_bill(
     duplicate_override_reason: str | None = None,
     staff_id: str | None = None,
     device_label: str = "unknown",
+    lines: list[LineInput] | None = None,
 ) -> Bill:
-    """FR-REV-06 [1B]: Edit a confirmed bill with optimistic version lock & BillRevision."""
+    """FR-REV-06 [1B]: Edit a confirmed bill with optimistic version lock & BillRevision.
+
+    The revision is taken before the medicine lines change, so it holds the old lines too.
+    """
     acquire_write_lock(db)
     bill = get_bill(db, bill_id)
     if bill is None:
@@ -1020,7 +1038,7 @@ def edit_confirmed_bill(
         if dup is not None:
             raise DuplicateBillError(dup.id)
 
-    before_snap = _bill_snapshot(bill)
+    before_snap = _bill_snapshot(db, bill)
     _record_bill_revision(
         db,
         bill,
@@ -1028,6 +1046,8 @@ def edit_confirmed_bill(
         changed_by=staff_id,
         reason=clean_reason,
     )
+    if lines is not None:
+        save_bill_lines(db, bill_id=bill.id, rows=lines, staff_id=staff_id, device_label=device_label)
 
     _apply_form_fields_to_bill(bill, form_data)
     _store_due_date(db, bill)
@@ -1059,7 +1079,7 @@ def edit_confirmed_bill(
         staff_id=staff_id,
         device_label=device_label,
         before=before_snap,
-        after=_bill_snapshot(bill),
+        after=_bill_snapshot(db, bill),
         reason=clean_reason,
     )
     return bill
@@ -1126,7 +1146,7 @@ def void_bill(
         return bill
     _check_bill_version(db, bill, expected_version)
 
-    before_snap = _bill_snapshot(bill)
+    before_snap = _bill_snapshot(db, bill)
     _record_bill_revision(
         db,
         bill,
@@ -1158,7 +1178,7 @@ def void_bill(
         staff_id=staff_id,
         device_label=device_label,
         before=before_snap,
-        after=_bill_snapshot(bill),
+        after=_bill_snapshot(db, bill),
         reason=clean_reason,
     )
     return bill
@@ -1182,7 +1202,7 @@ def reopen_bill_as_draft(
         raise BillValidationError("Only confirmed bills can be reopened as draft.")
     _check_bill_version(db, bill, expected_version)
 
-    before = _bill_snapshot(bill)
+    before = _bill_snapshot(db, bill)
     _record_bill_revision(
         db,
         bill,

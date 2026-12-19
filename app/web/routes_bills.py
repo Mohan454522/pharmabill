@@ -1646,13 +1646,6 @@ def edit_confirmed_bill_route(
     typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
-        save_bill_lines(
-            db,
-            bill_id=bill.id,
-            rows=typed_lines,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
         edited = edit_confirmed_bill(
             db,
             bill_id=bill.id,
@@ -1663,6 +1656,7 @@ def edit_confirmed_bill_route(
             duplicate_override_reason=duplicate_override_reason,
             staff_id=staff.id,
             device_label=extract_device_label(request),
+            lines=typed_lines,
         )
         moved_minor = int(getattr(edited, "_rebalanced_on_account_minor", 0) or 0)
         db.commit()

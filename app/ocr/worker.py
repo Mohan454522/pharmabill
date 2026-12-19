@@ -293,8 +293,9 @@ LINES_PARSER_VERSION = 3  # 3: MRP/rate column fix (Dec 14)
 def reparse_stored_lines(db: Session) -> int:
     """Re-read medicine lines of stored bills with the current parser, once per parser version.
 
-    Uses the OCR text already saved (no new OCR). Skips void bills and any bill where
-    staff corrected a line. Returns the number of bills updated.
+    Uses the OCR text already saved (no new OCR). Drafts only: a confirmed bill's lines change
+    only through Edit (with history). Skips any draft where staff corrected a line.
+    Returns the number of bills updated.
     """
     from app.ledger.bill_service import replace_ocr_lines
     from app.ledger.models import Bill, BillLine
@@ -305,7 +306,7 @@ def reparse_stored_lines(db: Session) -> int:
     if int(get_setting(db, "lines_parser_version", 0) or 0) >= LINES_PARSER_VERSION:
         return 0
     edited = set(db.scalars(select(BillLine.bill_id).where(BillLine.is_user_edited.is_(True))).all())
-    bill_ids = list(db.scalars(select(Bill.id).where(Bill.status != "void")).all())
+    bill_ids = list(db.scalars(select(Bill.id).where(Bill.status == "draft")).all())
     updated = 0
     for bill_id in bill_ids:
         if bill_id in edited:

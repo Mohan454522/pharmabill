@@ -200,3 +200,51 @@ def test_rupee_text_with_currency_marks_and_strict_form_input() -> None:
     for typed in ("1e3", "10.125", "1.5.0"):
         with pytest.raises(BillValidationError):
             parse_rupees_to_minor(typed)
+
+
+def test_line_edits_on_a_confirmed_bill_keep_before_and_after_and_a_restorable_revision(isolated_env) -> None:
+    import json
+
+    from sqlalchemy import select
+
+    from app.core.audit import AuditLog
+    from app.ledger.bill_service import LineInput, edit_confirmed_bill, list_bill_lines
+    from app.ledger.models import BillRevision
+    from app.ledger.supplier_service import create_supplier
+
+    with db_session() as db:
+        sup = create_supplier(db, name="Lines Co", gstin=None)
+        bill = create_draft_bill(db)
+        form = BillUpdateInput(supplier_id=sup.id, bill_no="L-1", bill_date="2026-11-01", total_minor=1000)
+        confirm_bill(db, bill_id=bill.id, form_data=form, lines=[LineInput("new", "DOLO", "B1", "", "", "", "10")])
+        old = list_bill_lines(db, bill.id)[0]
+        edit_confirmed_bill(
+            db, bill_id=bill.id, form_data=form, expected_version=bill.version, reason="typo",
+            lines=[LineInput(old.id, "", "", "", "", "", ""), LineInput("new", "DOLO 650", "B1", "", "", "", "10")],
+        )
+        db.commit()
+
+        assert [ln.description for ln in list_bill_lines(db, bill.id)] == ["DOLO 650"]
+        rev = db.scalars(select(BillRevision).where(BillRevision.bill_id == bill.id)).one()
+        assert [ln["description"] for ln in json.loads(rev.snapshot_json)["lines"]] == ["DOLO"]
+        log = db.scalars(select(AuditLog).where(AuditLog.action == "bill.lines_edit", AuditLog.entity_id == bill.id)).all()[-1]
+        assert [ln["description"] for ln in json.loads(log.before_json)["lines"]] == ["DOLO"]
+        assert [ln["description"] for ln in json.loads(log.after_json)["lines"]] == ["DOLO 650"]
+
+
+def test_rereading_stored_lines_touches_drafts_only(isolated_env, monkeypatch) -> None:
+    from app.ledger import bill_service
+    from app.ocr import lines as ocr_lines
+    from app.ocr import worker
+    from app.ledger.supplier_service import create_supplier
+
+    rewritten: list[str] = []
+    monkeypatch.setattr(worker, "_collect_bill_pages", lambda db, bill_id: (["page"], []))
+    monkeypatch.setattr(ocr_lines, "extract_lines", lambda pages, grouper: [])
+    monkeypatch.setattr(bill_service, "replace_ocr_lines", lambda db, bill_id, lines: rewritten.append(bill_id))
+    with db_session() as db:
+        sup = create_supplier(db, name="Reread Co", gstin=None)
+        done = _confirmed_bill(db, sup.id, "R-1", 1000)
+        draft = create_draft_bill(db)
+        worker.reparse_stored_lines(db)
+        assert rewritten == [draft.id] and done.id not in rewritten
