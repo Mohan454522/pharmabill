@@ -18,7 +18,8 @@
     "bank": "Bank",
     "reports": "Reports",
     "batch_search": "Batch Search",
-    "settings": "Settings"
+    "settings": "Settings",
+    "medicines": "Medicines"
   },
   "batch_search": {
     "title": "Batch Search",
@@ -37,13 +38,6 @@
     "placeholder_both": "Batch no. or medicine name",
     "placeholder_medicine": "First letters of the medicine",
     "placeholder_batch": "Batch no., dashes not needed",
-    "medicines_title": "Medicines",
-    "medicines_hint": "Worked out from your confirmed bills each time you search (nothing extra is stored). Last MRP and rate; \"was\" shows an MRP that changed, so a wrong one stands out.",
-    "last_mrp": "Last MRP",
-    "last_rate": "Last rate",
-    "last_bill": "Last bill",
-    "bill_count": "Bills",
-    "mrp_was": "was ₹{old}",
     "lines_title": "Lines on bills",
     "found_in_both": "Found {count} line(s) when searching Both. Show them"
   },
@@ -469,5 +463,13 @@
   "owner_only": {
     "title": "Only the owner can do this",
     "body": "Ask the owner. They can do it after picking their name with the PIN."
+  },
+  "medicines": {
+    "title": "Medicines",
+    "hint": "Every medicine on your confirmed bills, worked out each time (nothing extra is stored). Tap one to see each purchase: supplier, bill, batch, expiry and price. \"was\" shows an MRP that changed, so a wrong one stands out.",
+    "see_list": "See all medicines",
+    "count": "{count} medicine(s).",
+    "mrp_was": "(was ₹{old})",
+    "bill_count": "{count} bill(s)"
   }
 }

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ t("medicines.title") }} - {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="section-head">
+    <div>
+      <h1>{{ t("medicines.title") }}</h1>
+      <p class="muted">{{ t("medicines.hint") }}</p>
+    </div>
+  </div>
+
+  <form method="get" action="/medicines" class="toolbar-actions">
+    <input type="search" name="q" value="{{ query }}" placeholder="{{ t('batch_search.placeholder_medicine') }}"
+           autocomplete="off" autocapitalize="characters" aria-label="{{ t('medicines.title') }}">
+    <button type="submit" class="btn btn-primary">{{ t("batch_search.search_btn") }}</button>
+  </form>
+
+  <p class="muted">{{ t("medicines.count", count=medicines|length) }}</p>
+  {% if query and not medicines %}<p class="muted">{{ t("batch_search.no_results", q=query) }}</p>{% endif %}
+
+  {% for m in medicines %}
+  <details class="collapsible">
+    <summary>
+      <strong>{{ m.name }}</strong>
+      &middot; {{ t("lines.mrp") }} {% if m.mrp_minor is not none %}&#8377;{{ format_minor(m.mrp_minor) }}{% else %}-{% endif %}
+      {% if m.previous_mrp_minor is not none %}<span class="text-warn">{{ t("medicines.mrp_was", old=format_minor(m.previous_mrp_minor)) }}</span>{% endif %}
+      &middot; {{ t("lines.rate") }} {% if m.rate_minor is not none %}&#8377;{{ format_minor(m.rate_minor) }}{% else %}-{% endif %}
+      &middot; {{ m.supplier_names | join(", ") if m.supplier_names else "-" }}
+      &middot; {{ t("medicines.bill_count", count=m.bill_count) }}
+    </summary>
+    <div class="register-table-wrap">
+    <table class="register-table cards-on-phone">
+      <thead>
+        <tr>
+          <th>{{ t("batch_search.supplier") }}</th>
+          <th>{{ t("batch_search.bill") }}</th>
+          <th>{{ t("lines.batch") }}</th>
+          <th>{{ t("lines.expiry") }}</th>
+          <th class="num">{{ t("lines.mrp") }}</th>
+          <th class="num">{{ t("lines.rate") }}</th>
+          <th class="num">{{ t("lines.qty") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in m.purchases %}
+        <tr>
+          <td data-label="{{ t('batch_search.supplier') }}">{{ p.supplier.name if p.supplier else "-" }}</td>
+          <td data-label="{{ t('batch_search.bill') }}">
+            <a href="/bills/{{ p.bill.id }}">{{ p.bill.bill_no or t("batch_search.open_bill") }}</a>
+            <div class="muted">{{ p.bill.bill_date or p.bill.received_date or "" }}</div>
+          </td>
+          <td data-label="{{ t('lines.batch') }}">{{ p.line.batch_no or "-" }}</td>
+          <td data-label="{{ t('lines.expiry') }}">{{ format_expiry(p.line.expiry_date, p.line.expiry_raw) }}</td>
+          <td class="num" data-label="{{ t('lines.mrp') }}">{% if p.line.mrp_minor is not none %}&#8377;{{ format_minor(p.line.mrp_minor) }}{% endif %}</td>
+          <td class="num" data-label="{{ t('lines.rate') }}">{% if p.line.rate_minor is not none %}&#8377;{{ format_minor(p.line.rate_minor) }}{% endif %}</td>
+          <td class="num" data-label="{{ t('lines.qty') }}">{{ '%g'|format(p.line.qty) if p.line.qty is not none else '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -20,6 +20,7 @@
           <a class="nav-pill {% if active_path.startswith('/suppliers') and not active_path.endswith('/pay') %}active{% endif %}" href="/suppliers">{{ t("nav.suppliers") }}</a>
           <a class="nav-pill {% if active_path.startswith('/bank') %}active{% endif %}" href="/bank">{{ t("nav.bank") }}</a>
           <a class="nav-pill {% if active_path == '/bills' %}active{% endif %}" href="/bills">{{ t("nav.register") }}</a>
+          <a class="nav-pill {% if active_path == '/medicines' %}active{% endif %}" href="/medicines">{{ t("nav.medicines") }}</a>
           <a class="nav-pill {% if active_path == '/batch-search' %}active{% endif %}" href="/batch-search">{{ t("nav.batch_search") }}</a>
           <a class="nav-pill {% if active_path.startswith('/reports') %}active{% endif %}" href="/reports">{{ t("nav.reports") }}</a>
         </nav>

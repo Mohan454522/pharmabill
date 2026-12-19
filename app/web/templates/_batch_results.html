@@ -6,43 +6,6 @@
   {% endif %}
   {% endif %}
 
-  {% if medicines %}
-  <h2>{{ t("batch_search.medicines_title") }}</h2>
-  <p class="muted">{{ t("batch_search.medicines_hint") }}</p>
-  <div class="register-table-wrap">
-  <table class="register-table">
-    <thead>
-      <tr>
-        <th>{{ t("lines.medicine") }}</th>
-        <th class="num">{{ t("batch_search.last_mrp") }}</th>
-        <th class="num">{{ t("batch_search.last_rate") }}</th>
-        <th>{{ t("batch_search.supplier") }}</th>
-        <th>{{ t("batch_search.last_bill") }}</th>
-        <th class="num">{{ t("batch_search.bill_count") }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for m in medicines %}
-      <tr>
-        <td><strong>{{ m.name }}</strong></td>
-        <td class="num">
-          {% if m.mrp_minor is not none %}&#8377;{{ format_minor(m.mrp_minor) }}{% else %}-{% endif %}
-          {% if m.previous_mrp_minor is not none %}<div class="text-warn">{{ t("batch_search.mrp_was", old=format_minor(m.previous_mrp_minor)) }}</div>{% endif %}
-        </td>
-        <td class="num">{% if m.rate_minor is not none %}&#8377;{{ format_minor(m.rate_minor) }}{% else %}-{% endif %}</td>
-        <td>{{ m.supplier_names | join(", ") if m.supplier_names else "-" }}</td>
-        <td>
-          <a href="/bills/{{ m.bill.id }}" class="btn btn-secondary btn-sm">{{ m.bill.bill_no or t("batch_search.open_bill") }}</a>
-          <div class="muted">{{ m.bill.bill_date or m.bill.received_date or "" }}</div>
-        </td>
-        <td class="num">{{ m.bill_count }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% endif %}
-
   {% if results %}
   <h2>{{ t("batch_search.lines_title") }}</h2>
   <p class="muted">{{ t("batch_search.count", count=results|length) }}</p>

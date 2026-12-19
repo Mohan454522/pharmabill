@@ -989,9 +989,6 @@ def batch_search_page(
     mode = mode if mode in SEARCH_MODES else "both"
     query = q.strip()
     results = search_lines(db, query, mode=mode)
-    # Both = the plain list of bill lines, as Batch Search always was. Medicine name adds the
-    # price list (worked out from confirmed bills on every search; nothing extra is stored).
-    medicines = medicine_list(db, query, limit=30) if mode == "medicine" and query else []
     found_in_both = len(search_lines(db, query, mode="both")) if query and not results and mode != "both" else 0
     ctx = build_base_context(request, db, staff)
     ctx.update(
@@ -1000,13 +997,28 @@ def batch_search_page(
             "mode": mode,
             "modes": SEARCH_MODES,
             "results": results,
-            "medicines": medicines,
             "found_in_both": found_in_both,
         }
     )
     # While typing, the page asks for just the result rows and swaps them in (no reload).
     name = "_batch_results.html" if partial else "batch_search.html"
     return templates.TemplateResponse(request=request, name=name, context=ctx)
+
+
+@router.get("/medicines", response_class=HTMLResponse)
+def medicines_page(
+    request: Request,
+    q: str = Query(default=""),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    """Every medicine on confirmed bills; open one to see each purchase (supplier, bill, batch, expiry, price)."""
+    guard = _guard_staff(db, staff)
+    if guard:
+        return guard
+    ctx = build_base_context(request, db, staff)
+    ctx.update({"query": q.strip(), "medicines": medicine_list(db, q.strip())})
+    return templates.TemplateResponse(request=request, name="medicines.html", context=ctx)
 
 
 @router.get("/bills/pdf")

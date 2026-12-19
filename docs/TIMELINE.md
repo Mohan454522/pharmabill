@@ -16,3 +16,4 @@ Format: `YYYY-MM-DD HH:MM IST | version | what changed | tests`. Older detailed 
 2026-12-15 23:52 IST | 0.1.0-beta.15 | One way to run: Control Panel (Start-PharmaBill.bat) Start replaces an older running version or one from another window; menu cut to Start/Stop/Status/Open/Tests; run.bat passes on to it; /health gives pid | 82 passed
 - 2026-12-19 v0.1.0-beta.16: Start kills only a PharmaBill that answers for the PID; Reopen behind PIN; once-confirmed bills cannot be Discarded. 85 tests.
 - 2026-12-19 v0.1.0-beta.17: Owner/Staff roles (migration 0008), owner PIN on owner name and owner-only actions, owner switch for staff money PIN. 87 tests.
+- 2026-12-19 v0.1.0-beta.18: Medicines page (all medicines from confirmed bills, each purchase inside); medicine_key moved to core/keys and merges DOLO650/DOLO 650 TAB; batch search uses batch_no_key. 88 tests.

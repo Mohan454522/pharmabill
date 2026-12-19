@@ -41,7 +41,9 @@ def test_search_modes_live_rows_and_medicine_list(isolated_env) -> None:
     _confirm(client, a_id, "A1", "2026-11-01", [("PARACETAMOL 500MG TAB", "PCM-500", "20.00"), ("DOLO 650 TAB", "D650X", "30.00")])
     _confirm(client, b_id, "B1", "2026-12-01", [("Paracetamol 500mg tab.", "PCM-501", "22.00")])
 
-    assert medicine_key("Paracetamol 500mg tab.") == medicine_key("PARACETAMOL  500MG-TAB") == "PARACETAMOL 500MG TAB"
+    assert medicine_key("Paracetamol 500mg tab.") == medicine_key("PARACETAMOL  500MG-TAB") == "PARACETAMOL 500"
+    # OCR and suppliers drop spaces and form words: these are one medicine.
+    assert medicine_key("DOLO650") == medicine_key("Dolo 650 Tablet") == medicine_key("DOLO-650 TAB") == "DOLO 650"
 
     with db_session() as db:
         # Words in any order, partial words: "500 para" finds both paracetamol lines.
@@ -70,15 +72,14 @@ def test_search_modes_live_rows_and_medicine_list(isolated_env) -> None:
         assert search_lines(db, "x", mode="batch") == []  # X is inside D650X, not at the start
 
     page = client.get("/batch-search", params={"q": "para", "mode": "medicine"})
-    assert page.status_code == 200
-    assert 'value="medicine" checked' in page.text and "Alpha Pharma, Beta Distributors" in page.text
-    assert "was ₹20.00" in page.text
-    # Both and Batch show the plain list of lines, as before; only Medicine name adds the price list.
-    for mode in ("both", "batch"):
-        page = client.get("/batch-search", params={"q": "PCM-500", "mode": mode})
-        assert "PCM-500" in page.text and "Last MRP" not in page.text
-    page = client.get("/batch-search", params={"q": "para", "mode": "medicine"})
-    assert "Last MRP" in page.text
+    assert page.status_code == 200 and 'value="medicine" checked' in page.text and "PCM-501" in page.text
+    # The price list lives on the Medicines page: every medicine, each purchase inside.
+    page = client.get("/medicines")
+    assert page.status_code == 200 and "2 medicine(s)" in page.text
+    assert "Alpha Pharma, Beta Distributors" in page.text and "(was ₹20.00)" in page.text
+    assert "PCM-500" in page.text and "PCM-501" in page.text and "D650X" in page.text
+    page = client.get("/medicines", params={"q": "dolo"})
+    assert "1 medicine(s)" in page.text and "PCM-500" not in page.text
     # Nothing in the chosen mode, but something in Both: offer it.
     page = client.get("/batch-search", params={"q": "dolo", "mode": "batch"})
     assert "Nothing found" in page.text and "Found 1 line(s) when searching Both" in page.text
@@ -90,3 +91,17 @@ def test_search_modes_live_rows_and_medicine_list(isolated_env) -> None:
     assert part.status_code == 200 and "DOLO 650 TAB" in part.text
     assert "<form" not in part.text and "<html" not in part.text.lower()
     assert client.get("/batch-search/suggest", params={"q": "dol"}).status_code in (404, 405)
+
+
+def test_batch_search_uses_the_one_batch_rule(isolated_env) -> None:
+    """A batch typed with any punctuation ("AB_12", "AB:12") is found as "AB12", and marked exact."""
+    client = TestClient(create_app(run_startup_migrations=False))
+    client.post("/bootstrap", data={"shop_name": "Shop", "staff_name": "Mohan"}, follow_redirects=False)
+    with db_session() as db:
+        sup_id = create_supplier(db, name="Alpha Pharma", gstin=None).id
+        db.commit()
+    _confirm(client, sup_id, "A1", "2026-11-01", [("AZEE 500", "AB_12", "20.00"), ("PAN 40", "AB:12X", "30.00")])
+    with db_session() as db:
+        hits = search_lines(db, "ab12", mode="batch")
+        assert [h["line"].batch_no for h in hits] == ["AB_12", "AB:12X"]
+        assert hits[0]["exact_batch"] and not hits[1]["exact_batch"]

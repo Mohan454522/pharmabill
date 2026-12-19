@@ -5,6 +5,15 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.18] - 2026-12-19
+
+### Added
+- **Medicines page** (menu). Every medicine on your confirmed bills, with the latest MRP and rate and who supplied it. Tap one to see each purchase: supplier, bill, batch, expiry and price.
+
+### Fixed
+- One medicine, one row: "DOLO650", "Dolo 650 Tablet" and "DOLO-650 TAB" are now the same medicine.
+- Batch Search finds a batch typed with any punctuation (e.g. "AB_12" when you search "AB12").
+
 ## [0.1.0-beta.17] - 2026-12-19
 
 ### Added

@@ -1,9 +1,9 @@
 """Medicine list and Batch Search, built from the medicine lines of bills.
 
 There is nothing to type in: every confirmed bill's lines are the medicine list. A medicine is
-its name with spaces and punctuation tidied ("Dolo-650 Tab" and "DOLO 650 TAB" are one). For each
-we show the latest MRP and rate, who supplied it, when, and whether the MRP changed since the bill
-before, so a wrong MRP read by OCR stands out.
+its `medicine_key` ("Dolo-650 Tab", "DOLO650" and "DOLO 650 TABLET" are one). For each we show
+the latest MRP and rate, who supplied it, every purchase (bill, batch, expiry, price), and whether
+the MRP changed since the bill before, so a wrong MRP read by OCR stands out.
 """
 
 from __future__ import annotations
@@ -14,26 +14,15 @@ from typing import Any
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.keys import batch_no_key
+from app.core.keys import batch_no_key, medicine_key
 from app.ledger.models import Bill, BillLine, Supplier
 
 SEARCH_MODES = ("both", "medicine", "batch")
 _WORD_RE = re.compile(r"[A-Z0-9]+")
 
 
-def medicine_key(name: str | None) -> str:
-    """'Dolo-650  tab.' -> 'DOLO 650 TAB'."""
-    return " ".join(_WORD_RE.findall((name or "").upper()))
-
-
 def _clean_mode(mode: str | None) -> str:
     return mode if mode in SEARCH_MODES else "both"
-
-
-def _batch_expr():
-    return func.upper(
-        func.replace(func.replace(func.replace(func.replace(BillLine.batch_no, "-", ""), "/", ""), " ", ""), ".", "")
-    )
 
 
 def _name_conds(query: str) -> list[Any]:
@@ -50,9 +39,21 @@ def _name_conds(query: str) -> list[Any]:
     return conds
 
 
-def _batch_cond(key: str):
-    """Batch numbers ignore dashes and spaces; one letter matches the start, more match anywhere."""
-    return _batch_expr().like(f"{key}%" if len(key) == 1 else f"%{key}%")
+def _batch_line_ids(db: Session, key: str) -> tuple[set[str], set[str]]:
+    """(matching, exact) line ids by `batch_no_key`, the one batch rule; one letter matches the start.
+
+    shortcut: reads every batch number on each search (fine for one shop's few thousand lines a
+    year); store a batch key column if searches get slow.
+    """
+    found: set[str] = set()
+    exact: set[str] = set()
+    for line_id, batch_no in db.execute(select(BillLine.id, BillLine.batch_no).where(BillLine.batch_no.is_not(None))):
+        k = batch_no_key(batch_no)
+        if (k.startswith(key) if len(key) == 1 else key in k):
+            found.add(line_id)
+            if k == key:
+                exact.add(line_id)
+    return found, exact
 
 
 def search_lines(db: Session, query: str, *, mode: str = "both", limit: int = 200) -> list[dict[str, Any]]:
@@ -66,11 +67,13 @@ def search_lines(db: Session, query: str, *, mode: str = "both", limit: int = 20
     name_conds = _name_conds(clean)
     if mode in ("both", "medicine") and name_conds:
         conds.append(and_(*name_conds))
+    exact_ids: set[str] = set()
     if mode in ("both", "batch") and key:
-        conds.append(_batch_cond(key))
+        batch_ids, exact_ids = _batch_line_ids(db, key)
+        conds.append(BillLine.id.in_(batch_ids))
     if not conds:
         return []
-    exact = case((_batch_expr() == key, 0), else_=1) if key and mode != "medicine" else None
+    exact = case((BillLine.id.in_(exact_ids), 0), else_=1) if exact_ids else None
     order = [func.coalesce(Bill.bill_date, Bill.received_date, func.substr(Bill.created_at, 1, 10)).desc(), BillLine.line_no]
     stmt = (
         select(BillLine, Bill, Supplier)
@@ -87,14 +90,14 @@ def search_lines(db: Session, query: str, *, mode: str = "both", limit: int = 20
                 "line": ln,
                 "bill": bill,
                 "supplier": sup,
-                "exact_batch": bool(key) and mode != "medicine" and batch_no_key(ln.batch_no) == key,
+                "exact_batch": ln.id in exact_ids,
             }
         )
     return out
 
 
-def medicine_list(db: Session, query: str = "", *, limit: int = 50) -> list[dict[str, Any]]:
-    """One row per medicine from confirmed bills: latest MRP/rate/supplier/date, earlier MRP if it changed."""
+def medicine_list(db: Session, query: str = "") -> list[dict[str, Any]]:
+    """One row per medicine from confirmed bills: latest MRP/rate, earlier MRP if it changed, every purchase."""
     stmt = (
         select(BillLine, Bill, Supplier)
         .join(Bill, BillLine.bill_id == Bill.id)
@@ -117,15 +120,12 @@ def medicine_list(db: Session, query: str = "", *, limit: int = 50) -> list[dict
                 "name": ln.description,
                 "mrp_minor": ln.mrp_minor,
                 "rate_minor": ln.rate_minor,
-                "supplier": sup,
-                "bill": bill,
-                "batch_no": ln.batch_no,
-                "expiry_date": ln.expiry_date,
-                "expiry_raw": ln.expiry_raw,
+                "purchases": [],
                 "bills": set(),
                 "suppliers": set(),
                 "previous_mrp_minor": None,
             }
+        m["purchases"].append({"line": ln, "bill": bill, "supplier": sup})
         m["bills"].add(bill.id)
         if sup is not None:
             m["suppliers"].add(sup.name)
@@ -145,5 +145,5 @@ def medicine_list(db: Session, query: str = "", *, limit: int = 50) -> list[dict
         m["bill_count"] = len(m.pop("bills"))
         m["supplier_names"] = sorted(m.pop("suppliers"))
         out.append(m)
-    out.sort(key=lambda m: (-m["bill_count"], m["name"]))
-    return out[:limit]
+    out.sort(key=lambda m: m["name"].upper())
+    return out
