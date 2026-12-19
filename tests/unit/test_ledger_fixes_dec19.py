@@ -304,3 +304,48 @@ def test_rebalancing_audits_each_payment_and_credit_note_allocation_list(isolate
             [{"target": "bill", "bill_id": bill.id, "amount_minor": 10000},
              {"target": "bill", "bill_id": new_bill.id, "amount_minor": 30000}],
         )]
+
+
+def test_supplier_edit_with_blank_boxes_keeps_credit_days_and_opening(isolated_env) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.ledger.models import Supplier
+    from app.ledger.supplier_service import create_supplier
+    from app.main import create_app
+
+    client = TestClient(create_app(run_startup_migrations=False))
+    assert client.post("/bootstrap", data={"shop_name": "Shop", "staff_name": "Owner"}, follow_redirects=False).status_code == 303
+    with db_session() as db:
+        sup = create_supplier(db, name="Keep Co", gstin=None, credit_days=30, opening_balance_minor=50000)
+        db.commit()
+        sup_id = sup.id
+    r = client.post(
+        f"/suppliers/{sup_id}/edit",
+        data={"name": "Keep Co", "credit_days": "", "opening_balance_rupees": "", "opening_balance_date": ""},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and "error" not in r.headers["location"]
+    with db_session() as db:
+        sup = db.get(Supplier, sup_id)
+        assert (sup.name, sup.credit_days, sup.opening_balance_minor) == ("Keep Co", 30, 50000)
+
+
+def test_supplier_edit_and_bank_void_take_the_write_lock_and_rebalance_opening(isolated_env, monkeypatch) -> None:
+    from app.ledger import bank_service, supplier_service
+    from app.ledger.ledger_service import get_supplier_balance_summary, record_payment
+    from app.ledger.supplier_service import create_supplier, update_supplier
+
+    locked: list[str] = []
+    monkeypatch.setattr(supplier_service, "acquire_write_lock", lambda db: locked.append("supplier"))
+    monkeypatch.setattr(bank_service, "acquire_write_lock", lambda db: locked.append("bank"))
+    with db_session() as db:
+        sup = create_supplier(db, name="Lock Co", gstin=None, opening_balance_minor=50000)
+        record_payment(db, supplier_id=sup.id, payment_date="2026-11-02", amount_minor=50000, mode="Cash")
+        updated = update_supplier(db, supplier_id=sup.id, name="Lock Co", opening_balance_minor=20000)
+        assert getattr(updated, "_rebalanced_on_account_minor") == 30000
+        assert get_supplier_balance_summary(db, sup.id).on_account_minor == 30000
+
+        acc = create_bank_account(db, name="Shop", opening_balance_minor=0)
+        tx = record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=100)
+        bank_service.void_bank_transaction(db, tx_id=tx.id, reason="typed twice")
+        assert locked == ["supplier", "bank"]

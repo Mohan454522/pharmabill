@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
+from app.core.db import acquire_write_lock
 from app.core.ids import new_id, today_iso, utc_now_iso
 from app.ledger.models import BankAccount, BankTransaction
 
@@ -299,6 +300,7 @@ def void_bank_transaction(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> BankTransaction:
+    acquire_write_lock(db)
     clean_reason = (reason or "").strip()
     if not clean_reason:
         raise ValueError("Reason is required to void a bank entry.")

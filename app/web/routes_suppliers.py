@@ -46,7 +46,6 @@ from app.ledger.ledger_service import (
     list_supplier_payments,
     parse_rupees_to_minor,
     propose_oldest_first_allocations,
-    rebalance_supplier_opening_allocations,
     record_payment,
     render_statement_pdf_bytes,
     update_payment_allocations,
@@ -93,11 +92,11 @@ def _parse_manual_allocations_from_form(form_data) -> list[dict[str, object]]:
 
 
 
-def _parse_days(raw: str, *, blank: int | None = 0) -> int | None:
-    """Credit days from a form box: junk means 0, never a 422 error page; blank gives `blank`."""
+def _parse_days(raw: str) -> int | None:
+    """Credit days from a form box: junk means 0, never a 422 error page; blank gives None (keep/default)."""
     raw = (raw or "").strip()
     if not raw:
-        return blank
+        return None
     return max(0, int(raw)) if raw.isdigit() else 0
 
 @router.get("/suppliers", response_class=HTMLResponse)
@@ -244,7 +243,7 @@ def create_supplier_route(
             email=email,
             address=address,
             licence_no=licence_no,
-            credit_days=_parse_days(credit_days, blank=None),
+            credit_days=_parse_days(credit_days),
             opening_balance_minor=ob_minor,
             opening_balance_date=opening_balance_date or today_iso(),
             aliases=parse_aliases_csv(aliases) if aliases else None,
@@ -296,7 +295,7 @@ def edit_supplier_route(
             address=address,
             licence_no=licence_no,
             credit_days=_parse_days(credit_days),
-            opening_balance_minor=0 if ob_minor is None else ob_minor,
+            opening_balance_minor=ob_minor,
             opening_balance_date=opening_balance_date or "",
             aliases=parse_aliases_csv(aliases) if aliases is not None else None,
             notes=notes,
@@ -304,12 +303,7 @@ def edit_supplier_route(
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
-        moved = rebalance_supplier_opening_allocations(
-            db,
-            supplier_id=sup.id,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
+        moved = int(getattr(sup, "_rebalanced_on_account_minor", 0))
         db.commit()
     except (ValueError, BillValidationError) as exc:
         db.rollback()
