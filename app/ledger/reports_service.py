@@ -696,9 +696,13 @@ def build_bank_report(
                 }
             )
     else:
-        summaries = list_bank_account_summaries(db)
-        closing_bal = sum(s.current_balance_minor for s in summaries)
-        period_open = sum(s.opening_balance_minor for s in summaries)
+        # Same opening/closing rule as the single-bank passbook, summed over the accounts.
+        books = [
+            get_bank_passbook(db, bank_account_id=a.id, date_from=date_from or None, date_to=date_to or None)
+            for a in accounts
+        ]
+        period_open = sum(pb["period_opening_minor"] for pb in books)
+        closing_bal = sum(pb["closing_minor"] for pb in books)
         all_txs = list(
             db.scalars(
                 select(BankTransaction)
