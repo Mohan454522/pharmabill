@@ -29,9 +29,6 @@ from app.ledger.ledger_service import (
     VersionConflictError as VersionConflictError,
 )
 from app.ledger.ledger_service import (
-    format_minor_rupees as format_minor_rupees,
-)
-from app.ledger.ledger_service import (
     parse_rupees_to_minor as parse_rupees_to_minor,
 )
 from app.ledger.models import (

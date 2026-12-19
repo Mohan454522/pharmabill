@@ -70,11 +70,6 @@ def parse_rupees_to_minor(raw: str | None) -> int | None:
     return minor
 
 
-def format_minor_rupees(minor: int | None) -> str:
-    """Format integer paise as fixed 2-decimal rupee string (empty if None)."""
-    return fmt_rupees(minor)
-
-
 def validate_iso_date(val: str | None, field_label: str) -> str:
     """Validate required YYYY-MM-DD date string."""
     if not val:
@@ -193,7 +188,6 @@ def get_bill_settlement_map(
     supplier_id: str | None = None,
     bill_ids: list[str] | None = None,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
     as_of_date: str | None = None,
 ) -> dict[str, BillSettlement]:
     """Compute per-bill paid/credited/pending amounts & FR-LED-04 computed status efficiently."""
@@ -228,8 +222,6 @@ def get_bill_settlement_map(
             CreditNoteAllocation.bill_id.in_(target_ids),
         )
     )
-    if exclude_credit_note_id:
-        cn_stmt = cn_stmt.where(CreditNoteAllocation.credit_note_id != exclude_credit_note_id)
     cn_map = {str(bid): int(amt) for bid, amt in db.execute(cn_stmt.group_by(CreditNoteAllocation.bill_id)).all() if bid}
 
     adv_stmt = select(AdvanceAllocation.bill_id, func.coalesce(func.sum(AdvanceAllocation.amount_minor), 0)).where(
@@ -282,7 +274,6 @@ def _opening_settled_minor(
     supplier_id: str,
     *,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> int:
     p_stmt = (
         select(func.coalesce(func.sum(PaymentAllocation.amount_minor), 0))
@@ -302,8 +293,6 @@ def _opening_settled_minor(
             CreditNoteAllocation.target == "opening",
         )
     )
-    if exclude_credit_note_id:
-        c_stmt = c_stmt.where(CreditNoteAllocation.credit_note_id != exclude_credit_note_id)
     c_open = int(db.scalar(c_stmt) or 0)
     return p_open + c_open
 
@@ -415,7 +404,6 @@ def list_open_items_for_supplier(
     *,
     supplier_id: str,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> tuple[int, list[tuple[Bill, BillSettlement]]]:
     """Return opening_pending_minor and confirmed bills sorted oldest-first with unpaid balances."""
     supplier = db.get(Supplier, supplier_id)
@@ -427,7 +415,6 @@ def list_open_items_for_supplier(
         db,
         supplier_id,
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     opening_pending = max(0, opening_pos - opening_settled)
 
@@ -447,7 +434,6 @@ def list_open_items_for_supplier(
         supplier_id=supplier_id,
         bill_ids=[b.id for b in bills],
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     open_bills = [(b, smap[b.id]) for b in bills if smap[b.id].pending_minor > 0]
     return opening_pending, open_bills
@@ -459,7 +445,6 @@ def propose_oldest_first_allocations(
     supplier_id: str,
     amount_minor: int,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Propose oldest-first allocation plan (opening balance counts oldest, remainder -> on_account)."""
     if amount_minor <= 0:
@@ -469,7 +454,6 @@ def propose_oldest_first_allocations(
         db,
         supplier_id=supplier_id,
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     remaining = amount_minor
     plan: list[dict[str, Any]] = []
@@ -499,7 +483,6 @@ def _normalize_allocations(
     total_amount_minor: int,
     raw_allocations: list[dict[str, Any]] | None,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Validate and merge requested allocations, moving any unallocated remainder to on_account."""
     if total_amount_minor <= 0:
@@ -511,14 +494,12 @@ def _normalize_allocations(
             supplier_id=supplier_id,
             amount_minor=total_amount_minor,
             exclude_payment_id=exclude_payment_id,
-            exclude_credit_note_id=exclude_credit_note_id,
-        )
+            )
 
     opening_pending, open_bills = list_open_items_for_supplier(
         db,
         supplier_id=supplier_id,
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     all_confirmed = set(
         db.scalars(select(Bill.id).where(Bill.supplier_id == supplier_id, Bill.status == "confirmed")).all()
@@ -1576,7 +1557,7 @@ def build_supplier_statement(
         if adj != 0:
             sign_label = "Adj -" if adj < 0 else "Adj +"
             detail_parts.append(
-                f"Paid Rs {format_minor_rupees(p.amount_minor)} ({sign_label}Rs {format_minor_rupees(abs(adj))})"
+                f"Paid Rs {fmt_rupees(p.amount_minor)} ({sign_label}Rs {fmt_rupees(abs(adj))})"
             )
         if p.notes:
             detail_parts.append(p.notes)

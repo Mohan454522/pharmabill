@@ -349,3 +349,14 @@ def test_supplier_edit_and_bank_void_take_the_write_lock_and_rebalance_opening(i
         tx = record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=100)
         bank_service.void_bank_transaction(db, tx_id=tx.id, reason="typed twice")
         assert locked == ["supplier", "bank"]
+
+
+def test_ledger_has_one_rupee_formatter_and_no_unused_exclude_parameter() -> None:
+    import inspect
+
+    from app.ledger import ledger_service
+
+    assert not hasattr(ledger_service, "format_minor_rupees")  # app.core.money.fmt_rupees is the one
+    for fn in (ledger_service.get_bill_settlement_map, ledger_service.list_open_items_for_supplier,
+               ledger_service.propose_oldest_first_allocations):
+        assert "exclude_credit_note_id" not in inspect.signature(fn).parameters

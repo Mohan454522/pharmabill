@@ -23,6 +23,7 @@ from app.capture.image_ops import UnsupportedFileError
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
+from app.core.money import fmt_rupees
 from app.ledger.bank_service import (
     get_default_bank_account,
     list_bank_accounts,
@@ -34,7 +35,6 @@ from app.ledger.ledger_service import (
     apply_on_account_credit,
     build_supplier_statement,
     create_credit_note,
-    format_minor_rupees,
     get_bill_settlement_map,
     get_payment,
     get_payment_modes,
@@ -146,24 +146,24 @@ def suppliers_page(
             alloc_labels = []
             for a in allocs:
                 if a.target == "opening":
-                    alloc_labels.append(f"Opening: ₹{format_minor_rupees(a.amount_minor)}")
+                    alloc_labels.append(f"Opening: ₹{fmt_rupees(a.amount_minor)}")
                 elif a.target == "on_account":
-                    alloc_labels.append(f"On-Account: ₹{format_minor_rupees(a.amount_minor)}")
+                    alloc_labels.append(f"On-Account: ₹{fmt_rupees(a.amount_minor)}")
                 else:
                     lbl = bill_no_by_id.get(a.bill_id or "", "Bill")
-                    alloc_labels.append(f"{lbl}: ₹{format_minor_rupees(a.amount_minor)}")
+                    alloc_labels.append(f"{lbl}: ₹{fmt_rupees(a.amount_minor)}")
             payments_rows.append({"payment": pay, "alloc_labels": alloc_labels})
 
         for cn, allocs in list_supplier_credit_notes(db, sel_id):
             alloc_labels = []
             for a in allocs:
                 if a.target == "opening":
-                    alloc_labels.append(f"Opening: ₹{format_minor_rupees(a.amount_minor)}")
+                    alloc_labels.append(f"Opening: ₹{fmt_rupees(a.amount_minor)}")
                 elif a.target == "on_account":
-                    alloc_labels.append(f"On-Account: ₹{format_minor_rupees(a.amount_minor)}")
+                    alloc_labels.append(f"On-Account: ₹{fmt_rupees(a.amount_minor)}")
                 else:
                     lbl = bill_no_by_id.get(a.bill_id or "", "Bill")
-                    alloc_labels.append(f"{lbl}: ₹{format_minor_rupees(a.amount_minor)}")
+                    alloc_labels.append(f"{lbl}: ₹{fmt_rupees(a.amount_minor)}")
             credit_notes_rows.append({"credit_note": cn, "alloc_labels": alloc_labels})
 
     banner_map = {
@@ -178,7 +178,7 @@ def suppliers_page(
     }
     banner_text = banner_map.get(banner or "")
     if moved_minor > 0:
-        moved_msg = t("suppliers.moved_opening_banner", amount=format_minor_rupees(moved_minor))
+        moved_msg = t("suppliers.moved_opening_banner", amount=fmt_rupees(moved_minor))
         banner_text = moved_msg
 
     bank_name_by_id = {b.id: b.name for b in list_bank_accounts(db)}
@@ -402,7 +402,7 @@ def _build_payment_form_context(
     eff_amt = default_amount
     if not eff_amt and preselect_bill is not None:
         st = next(s for b, s in open_bills if b.id == preselect_bill.id)
-        eff_amt = format_minor_rupees(st.pending_minor)
+        eff_amt = fmt_rupees(st.pending_minor)
 
     bank_accounts = list_bank_accounts(db)
     def_bank = get_default_bank_account(db)
@@ -590,7 +590,7 @@ async def read_payment_proof_route(
         sup,
         banner=t("suppliers.proof_read_banner"),
         default_date=parsed.tx_date or today_iso(),
-        default_amount=format_minor_rupees(parsed.amount_minor) if parsed.amount_minor else "",
+        default_amount=fmt_rupees(parsed.amount_minor) if parsed.amount_minor else "",
         default_mode=parsed.suggested_mode or "UPI",
         default_reference=parsed.reference or "",
         default_bank_id=matched_bank.id if matched_bank else "",
@@ -646,7 +646,7 @@ async def new_payment_from_proof_route(
         bill_id=bill_id or None,
         banner=banner_msg,
         default_date=parsed.tx_date or today_iso(),
-        default_amount=format_minor_rupees(parsed.amount_minor) if parsed.amount_minor else "",
+        default_amount=fmt_rupees(parsed.amount_minor) if parsed.amount_minor else "",
         default_mode=parsed.suggested_mode or "UPI",
         default_reference=parsed.reference or "",
         default_bank_id=matched_bank.id if matched_bank else "",

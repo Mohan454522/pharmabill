@@ -14,6 +14,7 @@ from app.capture.image_ops import UnsupportedFileError
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
+from app.core.money import fmt_rupees
 from app.ledger.bank_service import (
     create_bank_account,
     get_bank_account,
@@ -23,7 +24,7 @@ from app.ledger.bank_service import (
     update_bank_account,
     void_bank_transaction,
 )
-from app.ledger.ledger_service import BillValidationError, format_minor_rupees, parse_rupees_to_minor
+from app.ledger.ledger_service import BillValidationError, parse_rupees_to_minor
 from app.ledger.models import BankTransaction, Payment, Supplier
 from app.web.deps import (
     build_base_context,
@@ -260,7 +261,7 @@ async def read_deposit_slip_route(
 
     slip_prefill = {
         "tx_date": parsed.tx_date or today_iso(),
-        "amount_rupees": format_minor_rupees(parsed.amount_minor) if parsed.amount_minor else "",
+        "amount_rupees": fmt_rupees(parsed.amount_minor) if parsed.amount_minor else "",
         "reference": parsed.reference or "",
         "kind": "deposit" if parsed.proof_kind in {"deposit_slip", "cheque", "unknown"} else "deposit",
         "document_id": doc.id,

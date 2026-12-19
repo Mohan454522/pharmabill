@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import get_db
 from app.core.i18n import t
+from app.core.money import fmt_rupees
 from app.core.release_notes import get_release_notes
-from app.ledger.bill_service import count_drafts, format_minor_rupees
+from app.ledger.bill_service import count_drafts
 from app.ledger.models import Staff
 from app.ledger.settings_service import get_setting, get_shop_name
 from app.ledger.staff_service import get_staff_by_id, has_any_staff
@@ -52,7 +53,7 @@ def get_static_version(fallback: str) -> str:
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["t"] = t
-templates.env.globals["format_minor"] = format_minor_rupees
+templates.env.globals["format_minor"] = fmt_rupees
 templates.env.globals["format_expiry"] = format_expiry_mmyy
 
 

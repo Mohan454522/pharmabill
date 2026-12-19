@@ -21,7 +21,6 @@ from app.ledger.bank_service import (
 )
 from app.ledger.bill_service import search_bill_register
 from app.ledger.ledger_service import (
-    format_minor_rupees,
     get_bill_settlement_map,
     get_supplier_balance_summary,
     is_bank_payment,
@@ -317,13 +316,13 @@ def build_payments_report(
         bill_nos: list[str] = []
         for a in allocs:
             if a.target == "opening":
-                alloc_labels.append(f"Opening: ₹{format_minor_rupees(a.amount_minor)}")
+                alloc_labels.append(f"Opening: ₹{fmt_rupees(a.amount_minor)}")
             elif a.target == "on_account":
-                alloc_labels.append(f"On-Acct: ₹{format_minor_rupees(a.amount_minor)}")
+                alloc_labels.append(f"On-Acct: ₹{fmt_rupees(a.amount_minor)}")
             else:
                 bno = bill_no_map.get(a.bill_id or "", "Bill")
                 bill_nos.append(bno)
-                alloc_labels.append(f"{bno}: ₹{format_minor_rupees(a.amount_minor)}")
+                alloc_labels.append(f"{bno}: ₹{fmt_rupees(a.amount_minor)}")
 
         if clean_q:
             hay = " ".join(
@@ -438,7 +437,6 @@ def build_dues_aging_report(
 
     all_confirmed = list(db.scalars(select(Bill).where(Bill.status == "confirmed")).all())
     smap = get_bill_settlement_map(db, bill_ids=[b.id for b in all_confirmed], as_of_date=ref_str)
-    sup_by_id = {s.id: s for s in suppliers}
 
     sup_rows: list[dict[str, Any]] = []
     open_bill_rows: list[dict[str, Any]] = []
@@ -535,7 +533,6 @@ def build_dues_aging_report(
         "net_pending_minor": sum(r["net_pending_minor"] for r in sup_rows),
     }
 
-    _ = sup_by_id
     return {
         "report_type": "dues",
         "as_of_date": ref_str,
@@ -621,12 +618,12 @@ def build_credit_notes_report(
         sup = sup_map.get(cn.supplier_id)
         allocs = allocs_by_cn.get(cn.id, [])
         alloc_labels = [
-            f"Opening: ₹{format_minor_rupees(a.amount_minor)}"
+            f"Opening: ₹{fmt_rupees(a.amount_minor)}"
             if a.target == "opening"
             else (
-                f"On-Acct: ₹{format_minor_rupees(a.amount_minor)}"
+                f"On-Acct: ₹{fmt_rupees(a.amount_minor)}"
                 if a.target == "on_account"
-                else f"{bill_no_map.get(a.bill_id or '', 'Bill')}: ₹{format_minor_rupees(a.amount_minor)}"
+                else f"{bill_no_map.get(a.bill_id or '', 'Bill')}: ₹{fmt_rupees(a.amount_minor)}"
             )
             for a in allocs
         ]

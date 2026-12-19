@@ -40,6 +40,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import local_date_of, new_id
+from app.core.money import fmt_rupees
 from app.ledger.bill_service import (
     AlreadyConfirmedError,
     BillValidationError,
@@ -54,7 +55,6 @@ from app.ledger.bill_service import (
     discard_draft,
     edit_confirmed_bill,
     find_already_entered,
-    format_minor_rupees,
     get_bill,
     list_bill_lines,
     list_bill_revisions,
@@ -164,7 +164,7 @@ def _compute_review_warnings(db: Session, bill) -> dict[str, Any]:
         round_off_minor=bill.round_off_minor,
         total_minor=bill.total_minor,
     )
-    diff_str = format_minor_rupees(abs(diff_minor)) if diff_minor is not None else ""
+    diff_str = fmt_rupees(abs(diff_minor)) if diff_minor is not None else ""
     return {
         "biz_dup": biz_dup,
         "biz_dup_url": f"/bills/{biz_dup.id}" if biz_dup else "",
@@ -192,7 +192,7 @@ def _format_revisions_view(db: Session, bill_id: str) -> list[dict[str, Any]]:
                 "prev_status": snap.get("status", "-"),
                 "prev_bill_no": snap.get("bill_no") or "-",
                 "prev_bill_date": snap.get("bill_date") or "-",
-                "prev_total_rupees": format_minor_rupees(snap.get("total_minor")),
+                "prev_total_rupees": fmt_rupees(snap.get("total_minor")),
             }
         )
     return out
@@ -242,12 +242,12 @@ def _build_review_context(
         "received_date": bill.received_date or "",
         "due_date": bill.due_date or "",
         "paper_file_no": bill.paper_file_no or "",
-        "subtotal_rupees": format_minor_rupees(bill.subtotal_minor),
-        "discount_rupees": format_minor_rupees(bill.discount_minor),
-        "taxable_rupees": format_minor_rupees(bill.taxable_minor),
-        "tax_total_rupees": format_minor_rupees(bill.tax_total_minor),
-        "round_off_rupees": format_minor_rupees(bill.round_off_minor),
-        "total_rupees": format_minor_rupees(bill.total_minor),
+        "subtotal_rupees": fmt_rupees(bill.subtotal_minor),
+        "discount_rupees": fmt_rupees(bill.discount_minor),
+        "taxable_rupees": fmt_rupees(bill.taxable_minor),
+        "tax_total_rupees": fmt_rupees(bill.tax_total_minor),
+        "round_off_rupees": fmt_rupees(bill.round_off_minor),
+        "total_rupees": fmt_rupees(bill.total_minor),
     }
     if form_override:
         default_form.update(form_override)
@@ -805,7 +805,7 @@ def drafts_poll_json(
                 "label": t(f"drafts.status_{st['state']}"),
                 "bill_no": bill.bill_no or "",
                 "supplier_name": supplier.name if supplier else "",
-                "total": format_minor_rupees(bill.total_minor),
+                "total": fmt_rupees(bill.total_minor),
                 "entered_as_url": f"/bills/{dup.id}" if (dup := find_already_entered(db, bill)) else "",
             }
         )
@@ -1142,7 +1142,7 @@ def bill_review_page(
         banner_map["next"] = t("review.next_banner", left=waiting + (1 if bill.status == "draft" else 0))
     banner_text = banner_map.get(banner or "")
     moved_warning = (
-        t("review.moved_on_account_banner", amount=format_minor_rupees(moved_minor))
+        t("review.moved_on_account_banner", amount=fmt_rupees(moved_minor))
         if moved_minor > 0
         else None
     )
@@ -1196,12 +1196,12 @@ def bill_ocr_data_json(
                 "supplier_id": bill.supplier_id or "",
                 "bill_no": bill.bill_no or "",
                 "bill_date": bill.bill_date or "",
-                "subtotal_rupees": format_minor_rupees(bill.subtotal_minor),
-                "discount_rupees": format_minor_rupees(bill.discount_minor),
-                "taxable_rupees": format_minor_rupees(bill.taxable_minor),
-                "tax_total_rupees": format_minor_rupees(bill.tax_total_minor),
-                "round_off_rupees": format_minor_rupees(bill.round_off_minor),
-                "total_rupees": format_minor_rupees(bill.total_minor),
+                "subtotal_rupees": fmt_rupees(bill.subtotal_minor),
+                "discount_rupees": fmt_rupees(bill.discount_minor),
+                "taxable_rupees": fmt_rupees(bill.taxable_minor),
+                "tax_total_rupees": fmt_rupees(bill.tax_total_minor),
+                "round_off_rupees": fmt_rupees(bill.round_off_minor),
+                "total_rupees": fmt_rupees(bill.total_minor),
                 "ocr_raw_text": bill.ocr_raw_text or "",
             },
             "line_count": len(lines),
