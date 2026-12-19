@@ -67,9 +67,8 @@ def normalise_bill_no(bill_no: str | None) -> str | None:
 
 
 def get_dashboard_summary(db: Session) -> DashboardSummary:
-    """Return counts, Slice 1B month billed, and Slice 2 FR-VIEW-08 paid/pending totals."""
+    """Home cards: drafts waiting, confirmed today, total pending (this month's figures: period summary)."""
     today = today_iso()
-    month_prefix = today[:7]
     drafts_waiting = db.scalar(select(func.count(Bill.id)).where(Bill.status == "draft")) or 0
     day_start, day_end = local_day_utc_bounds(today)
     confirmed_today = (
@@ -82,28 +81,13 @@ def get_dashboard_summary(db: Session) -> DashboardSummary:
         )
         or 0
     )
-    month_expr = func.coalesce(Bill.bill_date, func.substr(Bill.confirmed_at, 1, 10))
-    confirmed_month_count, confirmed_month_total_minor = db.execute(
-        select(
-            func.count(Bill.id),
-            func.coalesce(func.sum(Bill.total_minor), 0),
-        ).where(
-            Bill.status == "confirmed",
-            month_expr.startswith(month_prefix),
-        )
-    ).one()
-
     # Same numbers as the Suppliers page: one balance formula, summed over the same suppliers.
     summaries = list_supplier_balance_summaries(db)
-    total_paid = sum(s.paid_minor for s in summaries)
     total_pending = sum(s.pending_minor for s in summaries)
 
     return DashboardSummary(
         drafts_waiting=drafts_waiting,
         confirmed_today=confirmed_today,
-        confirmed_month_count=int(confirmed_month_count or 0),
-        confirmed_month_total_minor=int(confirmed_month_total_minor or 0),
-        total_paid_minor=total_paid,
         total_pending_minor=total_pending,
     )
 

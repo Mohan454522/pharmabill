@@ -11,7 +11,8 @@
     </div>
     <div class="toolbar-actions no-print">
       {% if selected %}
-      <a href="/reports?report=bank&bank_account_id={{ selected.account.id }}" class="btn btn-secondary">{{ t("reports.export_btn") }}</a>
+      <a href="/reports/export.pdf?report=bank&amp;bank_account_id={{ selected.account.id }}&amp;date_from={{ date_from }}&amp;date_to={{ date_to }}" target="_blank" class="btn btn-secondary">{{ t("reports.download_pdf") }}</a>
+      <a href="/reports/export.csv?report=bank&amp;bank_account_id={{ selected.account.id }}&amp;date_from={{ date_from }}&amp;date_to={{ date_to }}" class="btn btn-secondary">{{ t("reports.download_csv") }}</a>
       <button type="button" class="btn btn-secondary" onclick="window.print()">{{ t("bank.print_btn") }}</button>
       {% endif %}
     </div>

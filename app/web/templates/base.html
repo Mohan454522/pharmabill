@@ -15,14 +15,11 @@
         {% if current_staff %}
         <nav class="nav-links" aria-label="Main navigation">
           <a class="nav-pill nav-pill-primary" href="/bills/new">+ {{ t("nav.add_bill") }}</a>
-          <a class="nav-pill {% if active_path == '/drafts' %}active{% endif %}" href="/drafts">{{ t("nav.drafts") }}{% if drafts_count %} ({{ drafts_count }}){% endif %}</a>
-          <a class="nav-pill {% if active_path.startswith('/payments') or active_path.endswith('/pay') %}active{% endif %}" href="/payments/new">{{ t("nav.make_payment") }}</a>
-          <a class="nav-pill {% if active_path.startswith('/suppliers') and not active_path.endswith('/pay') %}active{% endif %}" href="/suppliers">{{ t("nav.suppliers") }}</a>
-          <a class="nav-pill {% if active_path.startswith('/bank') %}active{% endif %}" href="/bank">{{ t("nav.bank") }}</a>
-          <a class="nav-pill {% if active_path == '/bills' %}active{% endif %}" href="/bills">{{ t("nav.register") }}</a>
-          <a class="nav-pill {% if active_path == '/medicines' %}active{% endif %}" href="/medicines">{{ t("nav.medicines") }}</a>
-          <a class="nav-pill {% if active_path == '/batch-search' %}active{% endif %}" href="/batch-search">{{ t("nav.batch_search") }}</a>
-          <a class="nav-pill {% if active_path.startswith('/reports') %}active{% endif %}" href="/reports">{{ t("nav.reports") }}</a>
+          {% set p = active_path %}
+          <a class="nav-pill {% if p in ('/drafts', '/bills', '/medicines', '/batch-search', '/gst') or (p.startswith('/bills/') and p != '/bills/new') %}active{% endif %}" href="/bills">{{ t("nav.bills") }}{% if drafts_count %} ({{ drafts_count }}){% endif %}</a>
+          <a class="nav-pill {% if (p.startswith('/suppliers') and not p.endswith('/pay')) or p == '/dues' %}active{% endif %}" href="/suppliers">{{ t("nav.suppliers") }}</a>
+          <a class="nav-pill {% if p.startswith('/payments') or p.endswith('/pay') %}active{% endif %}" href="/payments">{{ t("nav.payments") }}</a>
+          <a class="nav-pill {% if p.startswith('/bank') %}active{% endif %}" href="/bank">{{ t("nav.bank") }}</a>
         </nav>
         {% endif %}
       </div>

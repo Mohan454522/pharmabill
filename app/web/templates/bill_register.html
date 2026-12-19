@@ -4,6 +4,7 @@
 {% from "_period.html" import period_picker with context %}
 {% block content %}
 <section class="card">
+  {% include "_bills_tabs.html" %}
   <div class="section-head">
     <div>
       <h1>{{ t("register.title") }}</h1>
@@ -11,9 +12,7 @@
     </div>
     <div class="toolbar-actions no-print">
       <a href="{{ pdf_url }}" target="_blank" class="btn btn-secondary">{{ t("register.download_pdf") }}</a>
-      <a href="/reports?report=bills" class="btn btn-secondary">{{ t("reports.export_excel_link") }}</a>
       <button type="button" class="btn btn-secondary" onclick="window.print()">{{ t("register.print_btn") }}</button>
-      <a href="/bills/new" class="btn btn-primary">+ {{ t("nav.add_bill") }}</a>
     </div>
   </div>
 

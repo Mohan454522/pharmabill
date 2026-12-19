@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import io
 import os
 import logging
-import shutil
 
 import qrcode
 from fastapi import APIRouter, Depends, Form, Request, status
@@ -14,17 +12,19 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from sqlalchemy.orm import Session
 
 from app.core.backup import backup_now, last_backup_at
-from app.core.config import get_lan_ip, get_settings
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.ledger.bank_service import list_bank_account_summaries
 from app.ledger.bill_service import get_dashboard_summary
+from app.ledger.reports_service import build_period_summary_report, resolve_period_dates
 from app.ledger.settings_service import ensure_default_settings, set_setting
 from app.ledger.staff_service import (
     create_staff,
     has_any_staff,
 )
 from app.web.deps import (
+    lan_base_url,
     STAFF_COOKIE_NAME,
     build_base_context,
     extract_device_label,
@@ -34,13 +34,6 @@ from app.web.deps import (
 
 router = APIRouter()
 logger = logging.getLogger("pharmabill")
-
-
-def _lan_base_url(request: Request) -> str:
-    settings = get_settings()
-    lan_ip = get_lan_ip()
-    port = request.url.port or settings.port
-    return f"http://{lan_ip}:{port}"
 
 
 @router.get("/health")
@@ -53,7 +46,7 @@ def health() -> JSONResponse:
 @router.get("/qr.png")
 def lan_qr_code(request: Request) -> Response:
     """Return PNG QR code pointing to the shop LAN URL."""
-    url = _lan_base_url(request)
+    url = lan_base_url(request)
     qr = qrcode.QRCode(version=1, box_size=8, border=2)
     qr.add_data(url)
     qr.make(fit=True)
@@ -79,20 +72,14 @@ def start_page(
     summary = get_dashboard_summary(db)
     bank_summaries = list_bank_account_summaries(db)
     default_bank_summary = bank_summaries[0] if bank_summaries else None
-    tesseract_found = shutil.which("tesseract") is not None
-    lan_url = _lan_base_url(request)
-    local_url = f"http://localhost:{request.url.port or settings.port}"
+    month_from, month_to, _ = resolve_period_dates("month")
 
     ctx = build_base_context(request, db, staff)
-    fallback_started = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
     ctx.update(
         {
             "summary": summary,
+            "month": build_period_summary_report(db, date_from=month_from, date_to=month_to)["totals"],
             "default_bank_summary": default_bank_summary,
-            "lan_url": lan_url,
-            "local_url": local_url,
-            "tesseract_found": tesseract_found,
-            "server_started_at": getattr(request.app.state, "started_at", fallback_started),
             "last_backup": last_backup_at(),
             "backup_second_place": bool(settings.backup_copy_dir),
             "banner": {"backup_done": t("start.backup_done"), "backup_failed": t("start.backup_failed")}.get(banner),

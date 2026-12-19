@@ -147,13 +147,16 @@ def test_all_six_reports_pdf_csv_filters_sorts_and_home_links(isolated_env) -> N
         )
         db.commit()
 
-    # Home shows Reports & Exports link + balanced links
+    # Home: this month's summary, linking to the lists; no Reports page any more.
     r_home = client.get("/")
     assert r_home.status_code == 200
-    assert "/reports?report=dues" in r_home.text
-    assert "/reports?report=payments" in r_home.text
+    assert "/payments?preset=month" in r_home.text and "report=summary" in r_home.text
+    assert client.get("/reports").status_code == 404
 
     # Test every report type renders cleanly on screen, PDF, and Excel CSV
+    # Each report lives on its own list page (None = export only: Home summary, Bank passbook).
+    page_for = {"summary": None, "payments": "/payments", "dues": "/dues", "bills": "/gst",
+                "credit_notes": "/payments", "bank": None}
     queries = [
         ("summary", "preset=month", "Palepu Pharma"),
         ("payments", "preset=month&mode=UPI&group_by=mode&sort_by=amount_desc", "UTR123456"),
@@ -163,9 +166,10 @@ def test_all_six_reports_pdf_csv_filters_sorts_and_home_links(isolated_env) -> N
         ("bank", "preset=month", "DEP-99"),
     ]
     for rtype, qs, marker in queries:
-        r_html = client.get(f"/reports?report={rtype}&{qs}")
-        assert r_html.status_code == 200
-        assert marker in r_html.text
+        if page_for[rtype]:
+            r_html = client.get(f"{page_for[rtype]}?report={rtype}&{qs}")
+            assert r_html.status_code == 200
+            assert marker in r_html.text
 
         r_pdf = client.get(f"/reports/export.pdf?report={rtype}&{qs}")
         assert r_pdf.status_code == 200

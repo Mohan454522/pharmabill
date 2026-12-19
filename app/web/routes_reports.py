@@ -1,7 +1,11 @@
-"""Unified Reports & Exports routes (PDF, Excel CSV, and On-Screen Period Analytics)."""
+"""List pages with filters and PDF / CSV export: Payments (+ credit notes), GST purchase register, Dues.
+
+The period summary (Home) and bank passbook (Bank) use the same exports. There is no separate Reports page.
+"""
 
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import urlencode
 
@@ -10,6 +14,7 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.i18n import t
 from app.ledger.bank_service import list_bank_accounts
 from app.ledger.ledger_service import BillValidationError, get_payment_modes, parse_rupees_to_minor
 from app.ledger.pdf_export import render_report_pdf_bytes
@@ -30,6 +35,28 @@ from app.ledger.supplier_service import list_suppliers
 from app.web.deps import build_base_context, get_current_staff, guard_staff, templates
 
 router = APIRouter()
+
+
+@dataclass
+class ReportFilters:
+    """The filter boxes shared by every list page and its PDF / CSV export."""
+
+    report: str = Query(default="summary")
+    preset: str = Query(default="")
+    period: str = Query(default="")
+    date_from: str = Query(default="")
+    date_to: str = Query(default="")
+    supplier_id: str = Query(default="")
+    mode: str = Query(default="")
+    bank_account_id: str = Query(default="")
+    status_filter: str = Query(default="")
+    kind: str = Query(default="")
+    min_amount: str = Query(default="")
+    max_amount: str = Query(default="")
+    paper_file_no: str = Query(default="")
+    q: str = Query(default="")
+    group_by: str = Query(default="none")
+    sort_by: str = Query(default="date_desc")
 
 
 def _run_report_query(
@@ -185,57 +212,30 @@ def _build_filters_desc(db: Session, params: dict[str, str]) -> str:
     return " | ".join(parts)
 
 
-@router.get("/reports", response_class=HTMLResponse)
-def reports_hub_page(
-    request: Request,
-    report: str = Query(default="summary"),
-    preset: str = Query(default=""),
-    period: str = Query(default=""),
-    date_from: str = Query(default=""),
-    date_to: str = Query(default=""),
-    supplier_id: str = Query(default=""),
-    mode: str = Query(default=""),
-    bank_account_id: str = Query(default=""),
-    status_filter: str = Query(default=""),
-    kind: str = Query(default=""),
-    min_amount: str = Query(default=""),
-    max_amount: str = Query(default=""),
-    paper_file_no: str = Query(default=""),
-    q: str = Query(default=""),
-    group_by: str = Query(default="none"),
-    sort_by: str = Query(default="date_desc"),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
+# Each list page shows some report types as tabs; the page path decides which.
+REPORT_PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "/payments": ("nav.payments", ("payments", "credit_notes")),
+    "/gst": ("reports.tab_bills", ("bills",)),
+    "/dues": ("reports.tab_dues", ("dues",)),
+}
+
+
+def _report_page(request: Request, db: Session, staff, filters: ReportFilters) -> Response:
     guard = guard_staff(db, staff)
     if guard:
         return guard
-
-    data, params, error = _run_report_query(
-        db,
-        report=report,
-        preset=preset,
-        period=period,
-        date_from=date_from,
-        date_to=date_to,
-        supplier_id=supplier_id,
-        mode=mode,
-        bank_account_id=bank_account_id,
-        status_filter=status_filter,
-        kind=kind,
-        min_amount=min_amount,
-        max_amount=max_amount,
-        paper_file_no=paper_file_no,
-        q=q,
-        group_by=group_by,
-        sort_by=sort_by,
-    )
+    title_key, tabs = REPORT_PAGES[request.url.path]
+    if filters.report not in tabs:
+        filters.report = tabs[0]
+    data, params, error = _run_report_query(db, **asdict(filters))
     export_qs = urlencode({k: v for k, v in params.items() if v})
     tab_base_qs = urlencode({k: v for k, v in params.items() if v and k in {"preset", "date_from", "date_to", "supplier_id", "q"}})
-
     ctx = build_base_context(request, db, staff)
     ctx.update(
         {
+            "page_title": t(title_key),
+            "page_path": request.url.path,
+            "page_tabs": tabs,
             "report_type": params["report"],
             "data": data,
             "params": params,
@@ -248,53 +248,37 @@ def reports_hub_page(
             "error": error,
         }
     )
-    return templates.TemplateResponse(request=request, name="reports.html", context=ctx)
+    return templates.TemplateResponse(request=request, name="report_page.html", context=ctx)
+
+
+@router.get("/payments", response_class=HTMLResponse)
+def payments_list_page(request: Request, filters: ReportFilters = Depends(), db: Session = Depends(get_db),
+                       staff=Depends(get_current_staff)) -> Response:
+    """All payments and credit notes, with filters and export. + Pay opens /payments/new."""
+    return _report_page(request, db, staff, filters)
+
+
+@router.get("/gst", response_class=HTMLResponse)
+def gst_register_page(request: Request, filters: ReportFilters = Depends(), db: Session = Depends(get_db),
+                      staff=Depends(get_current_staff)) -> Response:
+    """GST purchase register: confirmed bills by invoice date (a tab of Bills)."""
+    return _report_page(request, db, staff, filters)
+
+
+@router.get("/dues", response_class=HTMLResponse)
+def dues_page(request: Request, filters: ReportFilters = Depends(), db: Session = Depends(get_db),
+              staff=Depends(get_current_staff)) -> Response:
+    """Dues and aging by supplier (linked from Suppliers)."""
+    return _report_page(request, db, staff, filters)
 
 
 @router.get("/reports/export.pdf")
-def reports_export_pdf(
-    report: str = Query(default="summary"),
-    preset: str = Query(default=""),
-    period: str = Query(default=""),
-    date_from: str = Query(default=""),
-    date_to: str = Query(default=""),
-    supplier_id: str = Query(default=""),
-    mode: str = Query(default=""),
-    bank_account_id: str = Query(default=""),
-    status_filter: str = Query(default=""),
-    kind: str = Query(default=""),
-    min_amount: str = Query(default=""),
-    max_amount: str = Query(default=""),
-    paper_file_no: str = Query(default=""),
-    q: str = Query(default=""),
-    group_by: str = Query(default="none"),
-    sort_by: str = Query(default="date_desc"),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
+def reports_export_pdf(filters: ReportFilters = Depends(), db: Session = Depends(get_db),
+                       staff=Depends(get_current_staff)) -> Response:
     guard = guard_staff(db, staff)
     if guard:
         return guard
-
-    data, params, _ = _run_report_query(
-        db,
-        report=report,
-        preset=preset,
-        period=period,
-        date_from=date_from,
-        date_to=date_to,
-        supplier_id=supplier_id,
-        mode=mode,
-        bank_account_id=bank_account_id,
-        status_filter=status_filter,
-        kind=kind,
-        min_amount=min_amount,
-        max_amount=max_amount,
-        paper_file_no=paper_file_no,
-        q=q,
-        group_by=group_by,
-        sort_by=sort_by,
-    )
+    data, params, _ = _run_report_query(db, **asdict(filters))
     pdf_bytes = render_report_pdf_bytes(
         params["report"],
         data,
@@ -309,49 +293,12 @@ def reports_export_pdf(
 
 
 @router.get("/reports/export.csv")
-def reports_export_csv(
-    report: str = Query(default="summary"),
-    preset: str = Query(default=""),
-    period: str = Query(default=""),
-    date_from: str = Query(default=""),
-    date_to: str = Query(default=""),
-    supplier_id: str = Query(default=""),
-    mode: str = Query(default=""),
-    bank_account_id: str = Query(default=""),
-    status_filter: str = Query(default=""),
-    kind: str = Query(default=""),
-    min_amount: str = Query(default=""),
-    max_amount: str = Query(default=""),
-    paper_file_no: str = Query(default=""),
-    q: str = Query(default=""),
-    group_by: str = Query(default="none"),
-    sort_by: str = Query(default="date_desc"),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
+def reports_export_csv(filters: ReportFilters = Depends(), db: Session = Depends(get_db),
+                       staff=Depends(get_current_staff)) -> Response:
     guard = guard_staff(db, staff)
     if guard:
         return guard
-
-    data, params, _ = _run_report_query(
-        db,
-        report=report,
-        preset=preset,
-        period=period,
-        date_from=date_from,
-        date_to=date_to,
-        supplier_id=supplier_id,
-        mode=mode,
-        bank_account_id=bank_account_id,
-        status_filter=status_filter,
-        kind=kind,
-        min_amount=min_amount,
-        max_amount=max_amount,
-        paper_file_no=paper_file_no,
-        q=q,
-        group_by=group_by,
-        sort_by=sort_by,
-    )
+    data, params, _ = _run_report_query(db, **asdict(filters))
     csv_bytes = render_report_csv_bytes(params["report"], data)
     return Response(
         content=csv_bytes,

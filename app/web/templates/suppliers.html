@@ -6,7 +6,7 @@
   <div class="section-head">
     <div>
       <h1>{{ t("suppliers.title") }}</h1>
-      <p class="muted">{{ t("suppliers.subtitle") }}</p>
+      <p class="muted">{{ t("suppliers.subtitle") }} <a href="/dues">{{ t("suppliers.dues_link") }}</a></p>
     </div>
     <details class="collapsible">
       <summary class="btn btn-primary">{{ t("suppliers.add_toggle") }}</summary>
@@ -163,7 +163,6 @@
           <a href="/payments/new?supplier_id={{ selected.supplier.id }}" class="btn btn-primary">{{ t("suppliers.record_payment_btn") }}</a>
           <a href="/suppliers/{{ selected.supplier.id }}/credit-notes/new" class="btn btn-secondary">{{ t("suppliers.add_credit_note_btn") }}</a>
           <a href="/suppliers/{{ selected.supplier.id }}/statement" class="btn btn-secondary">{{ t("suppliers.statement_btn") }}</a>
-          <a href="/reports?report=summary&supplier_id={{ selected.supplier.id }}" class="btn btn-secondary">{{ t("reports.export_btn") }}</a>
         </div>
       </div>
 

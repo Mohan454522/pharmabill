@@ -11,15 +11,11 @@
     "using_as": "Using as",
     "switch_staff": "Switch",
     "add_bill": "Add Bill",
-    "drafts": "Drafts",
-    "make_payment": "Make Payment",
-    "register": "Bill Register",
     "suppliers": "Suppliers",
     "bank": "Bank",
-    "reports": "Reports",
-    "batch_search": "Batch Search",
     "settings": "Settings",
-    "medicines": "Medicines"
+    "bills": "Bills",
+    "payments": "Payments"
   },
   "batch_search": {
     "title": "Batch Search",
@@ -84,16 +80,12 @@
     "local_url_label": "This PC Address",
     "drafts_waiting": "Drafts waiting",
     "confirmed_today": "Confirmed today",
-    "confirmed_month_count": "Confirmed this month",
-    "confirmed_month_total": "Billed this month",
-    "total_paid": "Total paid",
     "total_pending": "Total pending",
     "ocr_status": "OCR Engine",
     "ocr_ready": "RapidOCR Ready",
     "tesseract_missing": "RapidOCR only (Tesseract not installed)",
     "app_version_label": "App Version",
     "server_started_label": "Server Started",
-    "add_bill_cta": "+ Add New Bill",
     "bank_balance": "Bank Balance",
     "bank_setup_short": "Setup Bank",
     "backup_title": "Backup",
@@ -102,7 +94,13 @@
     "backup_same_disk": "Copies are on this PC only. Set a USB or Google Drive folder to protect against a disk failure.",
     "backup_now_btn": "Backup now",
     "backup_done": "Backup done.",
-    "backup_failed": "Backup failed. Check that the disk is not full and try again."
+    "backup_failed": "Backup failed. Check that the disk is not full and try again.",
+    "month_title": "This month (bills by day received)",
+    "month_billed": "Bills ({count})",
+    "month_gst": "Taxable ₹{taxable} + GST ₹{gst}",
+    "month_paid": "Paid to suppliers ({count})",
+    "month_cash_bank": "Cash ₹{cash} · Bank/UPI ₹{bank}",
+    "month_credit_notes": "Credit notes ({count})"
   },
   "capture": {
     "title": "Add Bill",
@@ -289,9 +287,6 @@
     "sort_total_asc": "Amount Low-High",
     "sort_pending_desc": "Pending High-Low",
     "sort_supplier_asc": "Supplier A-Z",
-    "preset_today": "Today",
-    "preset_week": "This Week",
-    "preset_month": "This Month",
     "download_pdf": "Download PDF",
     "print_btn": "Print",
     "totals_bar": "{count} bill(s) · Billed ₹{billed} · Paid/CN ₹{paid} · Pending ₹{pending}",
@@ -380,7 +375,8 @@
     "col_pending": "Pending",
     "col_overdue": "Overdue",
     "col_total": "Total",
-    "all_suppliers": "All suppliers"
+    "all_suppliers": "All suppliers",
+    "dues_link": "Dues and overdue by age"
   },
   "bank": {
     "title": "Bank Accounts & Passbook",
@@ -407,17 +403,12 @@
     "slip_read_banner": "Deposit slip read and pre-filled below."
   },
   "reports": {
-    "title": "Reports & Exports",
     "download_pdf": "Download PDF",
     "download_csv": "Download Excel (CSV)",
-    "export_btn": "PDF / Excel Export",
-    "export_excel_link": "Excel / All Reports",
-    "tab_summary": "Period Summary",
     "tab_payments": "Payments Made",
     "tab_dues": "Dues Left & Aging",
-    "tab_bills": "Purchase Bills & GST",
-    "tab_credit_notes": "Credit Notes & Expiry",
-    "tab_bank": "Bank Passbook"
+    "tab_bills": "GST purchase register",
+    "tab_credit_notes": "Credit Notes & Expiry"
   },
   "period": {
     "apply": "Apply",
@@ -478,5 +469,15 @@
     "count": "{count} medicine(s).",
     "mrp_was": "(was ₹{old})",
     "bill_count": "{count} bill(s)"
+  },
+  "bills_tabs": {
+    "to_check": "To check",
+    "all_bills": "All bills",
+    "medicines": "Medicines",
+    "batch_search": "Batch search",
+    "gst": "GST register"
+  },
+  "payments_list": {
+    "pay_btn": "Pay a supplier"
   }
 }

@@ -96,7 +96,7 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
     assert "Revision History (0)" in confirmed_html
 
     start_html = client.get("/").text
-    assert "Confirmed this month" in start_html
+    assert "This month" in start_html and "Bills (1)" in start_html
     assert "1200.00" in start_html
 
     # Open Edit mode (?edit=1) and test stale version conflict + valid edit creating Revision #1

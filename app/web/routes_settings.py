@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import time
 from urllib.parse import quote, urlparse
 
@@ -10,6 +11,7 @@ from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import get_db, get_session_factory
 from app.core.i18n import t
 from app.ledger.settings_service import (
@@ -30,6 +32,7 @@ from app.web.deps import (
     build_base_context,
     extract_device_label,
     get_current_staff,
+    lan_base_url,
     templates,
 )
 from app.web.deps import guard_staff as _guard_staff
@@ -166,6 +169,10 @@ def _settings_ctx(request: Request, db: Session, staff, **extra) -> dict:
             "pin_for_staff_money": bool(get_setting(db, "pin_for_staff_money", True)),
             "staff_list": list_active_staff(db),
             "zero_credit_suppliers": _zero_credit_suppliers(db),
+            "lan_url": lan_base_url(request),
+            "local_url": f"http://localhost:{request.url.port or get_settings().port}",
+            "tesseract_found": shutil.which("tesseract") is not None,
+            "server_started_at": getattr(request.app.state, "started_at", ""),
             "error": None,
             "banner": None,
         }

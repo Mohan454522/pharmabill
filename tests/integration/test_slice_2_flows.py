@@ -174,8 +174,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
 
     # 6. Check Start Page totals (Total paid ₹1,800.00, Net Pending: sup1 (500+2500-1800-200=1000) + sup2 (-200+800=600) = ₹1,600.00)
     home_html = client.get("/").text
-    assert "Total paid" in home_html
-    assert "1800.00" in home_html
+    assert "Paid to suppliers" in home_html
     assert "Total pending" in home_html
     assert "1600.00" in home_html
 

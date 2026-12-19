@@ -62,13 +62,13 @@ def test_today_buttons_work_on_register_reports_and_bank(isolated_env) -> None:
         # GST / bills register: confirmed bills only, never drafts.
         gst = build_bills_report(db)
         assert [e["bill"].bill_no for e in gst["entries"]] == ["OLD-INV-1"]
-    page = client.get("/reports", params={"report": "summary", "period": "today"})
+    page = client.get("/payments", params={"period": "today"})
     assert page.status_code == 200 and 'aria-pressed="true"' in page.text
     # The first submit button in the form is the hidden Apply, not "Today".
-    form = page.text[page.text.index('action="/reports"'):]
+    form = page.text[page.text.index('action="/payments"'):]
     assert form.index('class="default-submit"') < form.index('name="period"')
-    # A period chosen elsewhere must not change the Dues tab.
-    assert client.get("/reports", params={"report": "dues", "preset": "last_month"}).status_code == 200
+    # A period chosen elsewhere must not change Dues.
+    assert client.get("/dues", params={"preset": "last_month"}).status_code == 200
 
     # Bank page: the picker renders and Today is highlighted.
     bank = client.get("/bank", params={"period": "today"})

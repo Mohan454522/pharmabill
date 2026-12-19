@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.ledger.reports_service import build_period_summary_report, resolve_period_dates
+
 import pytest
 
 from app.core.audit import AuditLog
@@ -16,7 +18,6 @@ from app.ledger.bill_service import (
     create_draft_bill,
     edit_confirmed_bill,
     format_minor_rupees,
-    get_dashboard_summary,
     list_bill_revisions,
     parse_rupees_to_minor,
     reopen_bill_as_draft,
@@ -251,9 +252,10 @@ def test_slice_1b_duplicate_override_version_conflict_edit_void_and_month_summar
         assert revs[0][1] == "Mohan"
 
         # Monthly summary before void (525.00 + 550.00 = 1075.00)
-        summary_before = get_dashboard_summary(db)
-        assert summary_before.confirmed_month_count == 2
-        assert summary_before.confirmed_month_total_minor == 107500
+        month_from, month_to, _ = resolve_period_dates("month")
+        summary_before = build_period_summary_report(db, date_from=month_from, date_to=month_to)["totals"]
+        assert summary_before["bills_count"] == 2
+        assert summary_before["billed_minor"] == 107500
 
         # Void b1 (two-step reason required) removes from active monthly total & register all
         with pytest.raises(BillValidationError):
@@ -265,6 +267,6 @@ def test_slice_1b_duplicate_override_version_conflict_edit_void_and_month_summar
         assert len(search_bill_register(db, status_filter="void")["entries"]) == 1
         assert len(search_bill_register(db, status_filter="all")["entries"]) == 1
 
-        summary_after = get_dashboard_summary(db)
-        assert summary_after.confirmed_month_count == 1
-        assert summary_after.confirmed_month_total_minor == 55000
+        summary_after = build_period_summary_report(db, date_from=month_from, date_to=month_to)["totals"]
+        assert summary_after["bills_count"] == 1
+        assert summary_after["billed_minor"] == 55000

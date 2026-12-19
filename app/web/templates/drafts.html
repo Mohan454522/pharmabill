@@ -3,6 +3,7 @@
 
 {% block content %}
 <section class="card" data-drafts-poll="1">
+  {% include "_bills_tabs.html" %}
   <div class="section-head">
     <div>
       <h1>{{ t("drafts.title") }}</h1>
@@ -12,7 +13,6 @@
       {% if first_to_check %}
       <a href="/bills/{{ first_to_check }}" class="btn btn-primary">{{ t("drafts.start_checking_btn") }}</a>
       {% endif %}
-      <a href="/bills/new" class="btn btn-secondary">{{ t("review.add_bill_btn") }}</a>
     </div>
   </div>
 

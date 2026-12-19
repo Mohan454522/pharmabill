@@ -42,7 +42,7 @@ def test_lines_batch_search_void_payment_and_register(isolated_env) -> None:
     hits = client.get("/batch-search", params={"q": "GUT1002"})
     assert hits.status_code == 200
     assert "GUTLYTE GS POWDER" in hits.text and f"/bills/{bill_id}" in hits.text and "Subam Pharma" in hits.text
-    assert "Batch Search" in client.get("/").text  # in the main menu
+    assert 'href="/batch-search"' in client.get("/bills").text  # a tab of Bills
 
     # "Confirmed today" on the home page opens the register by confirm date: the bill is listed
     # even though its invoice date is in January.

@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import get_lan_ip, get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.release_notes import get_release_notes
@@ -54,6 +54,11 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["t"] = t
 templates.env.globals["format_minor"] = format_minor_rupees
 templates.env.globals["format_expiry"] = format_expiry_mmyy
+
+
+def lan_base_url(request: Request) -> str:
+    """The address phones on the shop Wi-Fi use (shown with the QR code in Settings)."""
+    return f"http://{get_lan_ip()}:{request.url.port or get_settings().port}"
 
 
 def extract_device_label(request: Request) -> str:

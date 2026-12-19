@@ -55,4 +55,34 @@
   </form>
   {% endif %}
 </section>
+
+<section class="card narrow-card qr-section">
+  <h2>{{ t("start.connect_phone_title") }}</h2>
+  <p class="muted">{{ t("start.connect_phone_help") }}</p>
+  <div class="qr-layout">
+    <img src="/qr.png" alt="QR code for {{ lan_url }}" class="qr-image" width="180" height="180">
+    <div class="qr-details">
+      <div class="url-box">
+        <span class="muted">{{ t("start.lan_url_label") }}</span>
+        <code class="lan-url">{{ lan_url }}</code>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.local_url_label") }}</span>
+        <code>{{ local_url }}</code>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.ocr_status") }}</span>
+        <strong>{% if tesseract_found %}{{ t("start.ocr_ready") }} + Tesseract{% else %}{{ t("start.tesseract_missing") }}{% endif %}</strong>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.app_version_label") }}</span>
+        <code>v{{ app_version }}</code>
+      </div>
+      <div class="url-box">
+        <span class="muted">{{ t("start.server_started_label") }}</span>
+        <code>{{ server_started_at }}</code>
+      </div>
+    </div>
+  </div>
+</section>
 {% endblock %}

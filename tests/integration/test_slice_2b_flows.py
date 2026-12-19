@@ -255,7 +255,7 @@ def test_unified_make_payment_entries_and_searchable_supplier_api(isolated_env) 
     # 1. Main nav /payments/new (no supplier fixed) shows searchable combobox + both suppliers
     r_nav = client.get("/payments/new")
     assert r_nav.status_code == 200
-    assert "Make Payment" in r_nav.text
+    assert "Pay a supplier" in r_nav.text
     assert "Sri Balaji Pharma" in r_nav.text
     assert "Amman Agencies" in r_nav.text
     assert "pay-supplier-menu" in r_nav.text

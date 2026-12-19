@@ -1,15 +1,17 @@
 {% extends "base.html" %}
-{% block title %}{{ t("reports.title") }} - {{ t("app.name") }}{% endblock %}
+{% block title %}{{ page_title }} - {{ t("app.name") }}{% endblock %}
 
 {% from "_period.html" import period_picker with context %}
 {% block content %}
 <section class="card stack">
+  {% if page_path == "/gst" %}{% include "_bills_tabs.html" %}{% endif %}
   <div class="section-head">
     <div>
-      <h1>{{ t("reports.title") }}</h1>
+      <h1>{{ page_title }}</h1>
       <p class="muted">{{ filters_desc }}</p>
     </div>
     <div class="toolbar-actions no-print">
+      {% if page_path == "/payments" %}<a href="/payments/new" class="btn btn-primary">+ {{ t("payments_list.pay_btn") }}</a>{% endif %}
       <a href="/reports/export.pdf?{{ export_qs }}" target="_blank" class="btn btn-primary">{{ t("reports.download_pdf") }}</a>
       <a href="/reports/export.csv?{{ export_qs }}" class="btn btn-secondary">{{ t("reports.download_csv") }}</a>
       <button type="button" class="btn btn-secondary" onclick="window.print()">{{ t("register.print_btn") }}</button>
@@ -21,23 +23,15 @@
   {% endif %}
 
   <!-- Report Category Tabs -->
-  <nav class="report-tabs no-print" aria-label="Report types">
-    {% set tabs = [
-      ('summary', t('reports.tab_summary')),
-      ('payments', t('reports.tab_payments')),
-      ('dues', t('reports.tab_dues')),
-      ('bills', t('reports.tab_bills')),
-      ('credit_notes', t('reports.tab_credit_notes')),
-      ('bank', t('reports.tab_bank'))
-    ] %}
-    {% for r_key, r_lbl in tabs %}
-    <a href="/reports?report={{ r_key }}{% if tab_base_qs %}&{{ tab_base_qs }}{% endif %}"
+  {% if page_tabs | length > 1 %}<nav class="report-tabs no-print" aria-label="Report types">
+    {% for r_key in page_tabs %}{% set r_lbl = t('reports.tab_' ~ r_key) %}
+    <a href="{{ page_path }}?report={{ r_key }}{% if tab_base_qs %}&{{ tab_base_qs }}{% endif %}"
        class="nav-pill {% if report_type == r_key %}active{% endif %}">{{ r_lbl }}</a>
     {% endfor %}
-  </nav>
+  </nav>{% endif %}
 
   <!-- Filters & Quick Period Presets -->
-  <form method="get" action="/reports" class="stack report-filter-box no-print">
+  <form method="get" action="{{ page_path }}" class="stack report-filter-box no-print">
     <input type="hidden" name="report" value="{{ report_type }}">
     {% if report_type != 'dues' %}
     {{ period_picker(params.preset, params.date_from, params.date_to, ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")) }}
@@ -46,7 +40,6 @@
     {% endif %}
 
     <div class="register-subfilters">
-      {% if report_type != 'bank' %}
       <label class="inline-field">
         <span>Supplier</span>
         <select name="supplier_id">
@@ -56,7 +49,6 @@
           {% endfor %}
         </select>
       </label>
-      {% endif %}
 
       {% if report_type == 'payments' %}
       <label class="inline-field">
@@ -70,14 +62,12 @@
       </label>
       {% endif %}
 
-      {% if report_type in ('payments', 'bank') %}
+      {% if report_type == 'payments' %}
       <label class="inline-field">
         <span>Bank</span>
         <select name="bank_account_id">
           <option value="">All Banks</option>
-          {% if report_type == 'payments' %}
           <option value="cash_only" {% if params.bank_account_id == 'cash_only' %}selected{% endif %}>Cash Only (No Bank)</option>
-          {% endif %}
           {% for acc in bank_accounts %}
           <option value="{{ acc.id }}" {% if params.bank_account_id == acc.id %}selected{% endif %}>{{ acc.name }}</option>
           {% endfor %}
@@ -115,17 +105,6 @@
           <option value="expiry_return" {% if params.kind == 'expiry_return' %}selected{% endif %}>Expiry Return</option>
         </select>
       </label>
-      {% elif report_type == 'bank' %}
-      <label class="inline-field">
-        <span>Entry Type</span>
-        <select name="kind">
-          <option value="all" {% if params.kind in ('', 'all') %}selected{% endif %}>All Entries</option>
-          <option value="deposit" {% if params.kind == 'deposit' %}selected{% endif %}>Deposits (+)</option>
-          <option value="supplier_payment" {% if params.kind == 'supplier_payment' %}selected{% endif %}>Supplier Payments (-)</option>
-          <option value="withdrawal" {% if params.kind == 'withdrawal' %}selected{% endif %}>Withdrawals (-)</option>
-          <option value="adjustment" {% if params.kind == 'adjustment' %}selected{% endif %}>Adjustments (+/-)</option>
-        </select>
-      </label>
       {% endif %}
 
       {% if report_type in ('payments', 'bills', 'dues') %}
@@ -151,7 +130,6 @@
       </label>
       {% endif %}
 
-      {% if report_type != 'summary' %}
       <label class="inline-field">
         <span>Sort</span>
         <select name="sort_by">
@@ -181,7 +159,6 @@
           {% endif %}
         </select>
       </label>
-      {% endif %}
 
       <label class="inline-field">
         <span>Search</span>
@@ -189,48 +166,13 @@
       </label>
 
       <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-      <a href="/reports?report={{ report_type }}" class="btn btn-secondary btn-sm">Reset</a>
+      <a href="{{ page_path }}?report={{ report_type }}" class="btn btn-secondary btn-sm">Reset</a>
     </div>
   </form>
 
   <!-- Summary Metric Cards -->
   {% set t_tot = data.totals %}
-  {% if report_type == 'summary' %}
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-label">Bills Received ({{ t_tot.bills_count }})</div>
-      <div class="stat-value">&#8377;{{ format_minor(t_tot.billed_minor) }}</div>
-      <div class="stat-sub muted">Taxable &#8377;{{ format_minor(t_tot.taxable_minor) }} + GST &#8377;{{ format_minor(t_tot.tax_minor) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Payments Paid ({{ t_tot.payments_count }})</div>
-      <div class="stat-value">&#8377;{{ format_minor(t_tot.paid_cash_minor) }}</div>
-      <div class="stat-sub muted">Cash &#8377;{{ format_minor(t_tot.cash_mode_minor) }} · Bank/UPI &#8377;{{ format_minor(t_tot.bank_mode_minor) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Credit Notes &amp; Adj</div>
-      <div class="stat-value">&#8377;{{ format_minor(t_tot.credit_notes_minor - t_tot.adjustments_minor) }}</div>
-      <div class="stat-sub muted">CN ({{ t_tot.credit_notes_count }}): &#8377;{{ format_minor(t_tot.credit_notes_minor) }} · Adj &#8377;{{ format_minor(t_tot.adjustments_minor) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Current Supplier Dues Left</div>
-      <div class="stat-value text-warn">&#8377;{{ format_minor(t_tot.current_pending_minor) }}</div>
-      <div class="stat-sub muted">Bank Bal: &#8377;{{ format_minor(t_tot.bank_balance_minor) }}</div>
-    </div>
-  </div>
-  {% if data.mode_breakdown %}
-  <div class="totals-bar">
-    <strong>Paid by Mode:</strong>
-    {% for mb in data.mode_breakdown %}
-    <span class="badge badge-muted">{{ mb.mode }} ({{ mb.count }}): &#8377;{{ format_minor(mb.paid_minor) }}</span>
-    {% endfor %}
-    &nbsp;|&nbsp;
-    <strong>Period Bank Deposits:</strong> +&#8377;{{ format_minor(t_tot.bank_deposits_minor) }}
-    &middot; <strong>Outflows:</strong> -&#8377;{{ format_minor(t_tot.bank_withdrawals_minor) }}
-  </div>
-  {% endif %}
-
-  {% elif report_type == 'payments' %}
+  {% if report_type == 'payments' %}
   <div class="stats-grid">
     <div class="stat-card">
       <div class="stat-label">Payments Made</div>
@@ -316,25 +258,6 @@
     </div>
   </div>
 
-  {% elif report_type == 'bank' %}
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-label">Entries</div>
-      <div class="stat-value">{{ t_tot.count }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total In (+)</div>
-      <div class="stat-value">+&#8377;{{ format_minor(t_tot.inflows_minor) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total Out (-)</div>
-      <div class="stat-value">-&#8377;{{ format_minor(t_tot.outflows_minor) }}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Closing Balance</div>
-      <div class="stat-value">&#8377;{{ format_minor(t_tot.closing_minor) }}</div>
-    </div>
-  </div>
   {% endif %}
 
   <!-- Group Totals Sub-Table (when Group By is active) -->
@@ -379,33 +302,7 @@
 
   <!-- Main Report Table -->
   <div class="table-scroll">
-    {% if report_type == 'summary' %}
-    <table class="register-table">
-      <thead>
-        <tr>
-          <th>Supplier</th>
-          <th class="num">Bills</th>
-          <th class="num">Billed (&#8377;)</th>
-          <th class="num">Paid Out (&#8377;)</th>
-          <th class="num">Adj / CN (&#8377;)</th>
-          <th class="num">Current Dues Left</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in data.rows %}
-        <tr>
-          <td><a href="/suppliers?supplier_id={{ r.supplier.id }}"><strong>{{ r.supplier.name }}</strong></a></td>
-          <td class="num">{{ r.bills_count }}</td>
-          <td class="num">&#8377;{{ format_minor(r.billed_minor) }}</td>
-          <td class="num">&#8377;{{ format_minor(r.paid_cash_minor) }}</td>
-          <td class="num">&#8377;{{ format_minor(r.credit_notes_minor - r.adjustments_minor) }}</td>
-          <td class="num"><strong>&#8377;{{ format_minor(r.current_pending_minor) }}</strong></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-
-    {% elif report_type == 'payments' %}
+    {% if report_type == 'payments' %}
     <table class="register-table">
       <thead>
         <tr>
@@ -558,33 +455,6 @@
       </tbody>
     </table>
 
-    {% elif report_type == 'bank' %}
-    <table class="register-table">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Bank Account</th>
-          <th>Details</th>
-          <th>Reference</th>
-          <th class="num">In (+)</th>
-          <th class="num">Out (-)</th>
-          <th class="num">Balance</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in data.rows %}
-        <tr>
-          <td>{{ r.tx.tx_date }}</td>
-          <td>{{ r.bank_name }}</td>
-          <td><strong>{{ r.supplier_name or (r.tx.kind | replace('_', ' ') | title) }}</strong>{% if r.tx.notes %} <span class="muted">· {{ r.tx.notes }}</span>{% endif %}</td>
-          <td>{{ r.tx.reference or '-' }}</td>
-          <td class="num">{% if r.tx.signed_amount_minor > 0 %}&#8377;{{ format_minor(r.tx.signed_amount_minor) }}{% else %}-{% endif %}</td>
-          <td class="num">{% if r.tx.signed_amount_minor < 0 %}&#8377;{{ format_minor(-r.tx.signed_amount_minor) }}{% else %}-{% endif %}</td>
-          <td class="num">{% if r.running_minor is not none %}<strong>&#8377;{{ format_minor(r.running_minor) }}</strong>{% else %}-{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
     {% endif %}
   </div>
 </section>

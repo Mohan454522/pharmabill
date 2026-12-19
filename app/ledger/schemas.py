@@ -8,9 +8,6 @@ from pydantic import BaseModel, Field
 class DashboardSummary(BaseModel):
     drafts_waiting: int
     confirmed_today: int
-    confirmed_month_count: int = 0
-    confirmed_month_total_minor: int = 0
-    total_paid_minor: int = 0
     total_pending_minor: int = 0
 
 

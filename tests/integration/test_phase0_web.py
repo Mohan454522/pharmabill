@@ -35,13 +35,13 @@ def test_phase0_bootstrap_staff_pick_and_start(isolated_env) -> None:
     assert home.status_code == 200
     assert "Sri Ganapathy Medicals" in home.text
     assert "Mohan" in home.text
-    assert "App Version" in home.text
-    assert "Server Started" in home.text
     assert f"v{isolated_env.app_version}" in home.text
     assert "version-pill" in home.text
     assert "version-card-list" in home.text
     assert f"What changed in v{isolated_env.app_version}" in home.text
-    assert "/qr.png" in home.text
+    # The phone QR code and technical details live in Settings (owner only).
+    settings_page = client.get("/settings").text
+    assert "/qr.png" in settings_page and "App Version" in settings_page and "Server Started" in settings_page
 
     # Unauthenticated staff picker page also shows top-corner version hover card
     pick = client.get("/staff/pick")

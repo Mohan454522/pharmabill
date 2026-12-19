@@ -1,6 +1,6 @@
 # STATUS (keep this short; update it when work finishes)
 
-**Version:** 0.1.0-beta.20 (2026-12-19). Database at Alembic head `20261219_0008`. Git: branch `main`, private GitHub repo on account Mohan454522.
+**Version:** 0.1.0-beta.21 (2026-12-19). Database at Alembic head `20261219_0008`. Git: branch `main`, private GitHub repo on account Mohan454522.
 
 ## Done
 - Phase 0, Slices 1A, 1B, 2 (ledger and front page), 2B (bank passbook, proof OCR, reports).
@@ -13,6 +13,7 @@
 - 2026-12-19 beta.16: audit fixes: Start never kills a program named by a stale PID file; Reopen needs the PIN; a once-confirmed bill cannot be Discarded.
 - 2026-12-19 beta.17: Owner and Staff roles (migration 0008); PIN is the owner's; owner switch for staff money entries. Full 4-agent review done; owner chose: one shop PIN, medicines list from bills (no new table), 6-item menu.
 - 2026-12-19 beta.20: Stop uses the same PID ownership check as Start; originals served with nosniff, inline only for images/PDF; save-draft 409 keeps typed form and lines; acquire_write_lock checked on a copy of the live DB (holds the write lock until commit; second writer waits) and kept as a test.
+- 2026-12-19 beta.21: 5-item menu (Bills tabs, Payments list, /gst, /dues), Reports page removed (exports kept at /reports/export.*), Home month summary, QR in Settings. Snapshot pushed before the full UI revamp the owner asked for.
 
 ## Next (in order)
 0. (Owner decisions 2026-12-19) Medicines page done (beta.18); Suppliers opens as all-suppliers table (beta.19). Next: rest of the 6-item menu (Home, Bills, Suppliers table, Payments list, Bank, Settings; Reports folded in); then wrong-number fixes and line/payment history from the review.

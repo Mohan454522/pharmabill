@@ -5,6 +5,12 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.21] - 2026-12-19
+
+### Changed
+- **Simpler menu: + Add Bill, Bills, Suppliers, Payments, Bank.** Bills has tabs: To check, All bills, Medicines, Batch search, GST register. Payments lists all payments and credit notes (with + Pay a supplier). Suppliers links to Dues by age. Each list exports PDF / Excel.
+- The Reports page is gone: its reports live on those lists. Home shows today's work and a "This month" summary (with PDF); the phone QR code and app details moved to Settings.
+
 ## [0.1.0-beta.20] - 2026-12-19
 
 ### Fixed

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}
-  {% if edit_payment %}{{ t("suppliers.reallocate_title") }} - {{ supplier.name }}{% elif supplier %}{{ t("suppliers.pay_title") }} - {{ supplier.name }}{% else %}{{ t("nav.make_payment") }}{% endif %} - {{ t("app.name") }}
+  {% if edit_payment %}{{ t("suppliers.reallocate_title") }} - {{ supplier.name }}{% elif supplier %}{{ t("suppliers.pay_title") }} - {{ supplier.name }}{% else %}{{ t("payments_list.pay_btn") }}{% endif %} - {{ t("app.name") }}
 {% endblock %}
 
 {% block content %}
@@ -13,7 +13,7 @@
         {% elif supplier %}
           {{ t("suppliers.pay_title") }}: {{ supplier.name }}
         {% else %}
-          {{ t("nav.make_payment") }}
+          {{ t("payments_list.pay_btn") }}
         {% endif %}
       </h1>
       <p class="muted" id="pay-supplier-balance-line">
