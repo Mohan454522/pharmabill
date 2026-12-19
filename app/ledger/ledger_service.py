@@ -61,10 +61,10 @@ class VersionConflictError(ValueError):
 
 
 def parse_rupees_to_minor(raw: str | None) -> int | None:
-    """Convert decimal rupees input string to integer paise."""
+    """Convert rupees typed by staff to integer paise (strict: at most 2 decimals, no rounding)."""
     if raw is None or not str(raw).strip():
         return None
-    minor = to_paise(raw)
+    minor = to_paise(raw, strict=True)
     if minor is None:
         raise BillValidationError(f"Invalid amount: {raw}")
     return minor

@@ -186,3 +186,17 @@ def test_bank_entries_before_the_opening_date_are_not_added_to_the_opening_balan
         assert get_bank_account_summary(db, zero.id).current_balance_minor == 700
         report = build_bank_report(db, bank_account_id=acc.id)["totals"]
         assert report["period_opening_minor"] + report["inflows_minor"] - report["outflows_minor"] == report["closing_minor"]
+
+
+def test_rupee_text_with_currency_marks_and_strict_form_input() -> None:
+    import pytest
+
+    from app.core.money import to_paise
+    from app.ledger.ledger_service import BillValidationError, parse_rupees_to_minor
+
+    for text, paise in [("500/-", 50000), ("Rs.500/-", 50000), ("INR 500", 50000), ("₹ 1,250.50/-", 125050), ("rs 12.5", 1250)]:
+        assert to_paise(text) == paise and parse_rupees_to_minor(text) == paise
+    assert to_paise("1e3") is None and to_paise("10.125") == 1013  # OCR keeps rounding bills' 3rd decimal
+    for typed in ("1e3", "10.125", "1.5.0"):
+        with pytest.raises(BillValidationError):
+            parse_rupees_to_minor(typed)
