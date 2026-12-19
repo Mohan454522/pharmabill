@@ -7,6 +7,7 @@ Folder: `C:\Users\mohan\Desktop\pharmabill\`. Current state and next work: [`STA
 Read more only when the task needs it:
 - Product rules for what is being built: `docs/prd-phase1.md` (open the section you need, not the whole file).
 - Future phases: `docs/prd-later.md`. Do not build them without the owner's approval.
+- Screens: `docs/design.md` (design system: tokens, components, class names) and `docs/screens.md` (what each screen does). New UI follows them.
 - Module maps: `app/<module>/README.md`. Decisions: `docs/adr/`.
 
 ## Rules
@@ -21,8 +22,7 @@ Read more only when the task needs it:
 ## Done means
 - New behaviour has a test, and `.\.venv\Scripts\python.exe -m pytest` passes.
 - If OCR or parser code changed: `.\.venv\Scripts\python.exe -m app.ocr.eval --folder tests\golden` and `--folder sample` keep 100.0% on header fields.
-- Add one line at the end of `docs/TIMELINE.md` (date, version, what changed, test count). Append only: don't read the file.
-- One short entry in `CHANGELOG.md` (shown in the app's version badge; bump `app_version` in `app/core/config.py` for a release), `STATUS.md` updated, and the module README if files moved.
+- One short entry in `CHANGELOG.md` (shown in the app's version badge; bump `app_version` in `app/core/config.py` for a release), `STATUS.md` kept short (now / next only), and the module README if files moved.
 
 ## Commands (Windows)
 Always call tools as `.\.venv\Scripts\python.exe -m ...` (plain `.exe` wrappers can be blocked by Windows, WinError 4551).

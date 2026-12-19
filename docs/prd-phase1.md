@@ -235,7 +235,7 @@ On plain HTTP over Wi-Fi, a phone browser allows `<input type="file" accept="ima
 ### 5.5 Evaluation rules: real samples, training and line accuracy
 
 1. **Sample files:** `sample/` (git-ignored; consolidated on `2026-12-03` per owner decision removing `holdout/`) holds the real bill photos alongside ground-truth `expected.csv` (`file`, `bill_group`, `pages`, `supplier`, `supplier_gstin`, `bill_no`, `bill_date`, `taxable`, `tax_total`, `total`). `app/ocr/prefill.py` can pre-fill `expected.csv` from OCR for correction.
-2. **Baseline & regression:** record baseline per-field accuracy and timing in `docs/history/TIMELINE.md` before changing `parser.py` or `preprocess.py` for any new bill batch. Re-check `sample/` and `tests/golden/` after every change; no regression is allowed (`D28`).
+2. **Baseline & regression:** record baseline per-field accuracy and timing in the commit message and `CHANGELOG.md` before changing `parser.py` or `preprocess.py` for any new bill batch. Re-check `sample/` and `tests/golden/` after every change; no regression is allowed (`D28`).
 3. **`expected_lines.csv`** (for 2L): `file`, `bill_group`, `line_no`, `name`, `mrp`, `rate`. Pre-fill from OCR and let the owner correct it. Report: rows found versus expected, name match (normalised text equality, plus fuzzy score shown separately), MRP exact, rate exact. Thresholds are set by the owner after the first baseline.
 4. **Grouping accuracy** (for 1C): report the share of bills whose suggested group needed no edit.
 
@@ -478,7 +478,7 @@ pharmabill/
                             static/js/ (capture.js, viewer.js, app.js)
   locales/en.json
   migrations/               Alembic
-  docs/                     architecture.md, setup-windows.md, user-guide.md, adr/
+  docs/                     design.md, screens.md, setup-windows.md, adr/
   tests/                    unit/, integration/, golden/ (synthetic or redacted bills + expected.csv)
   data/                     git-ignored: pharmabill.db, bills/, previews/, backups/
 ```
@@ -690,7 +690,7 @@ Each page is classified before grouping. A page can have one role.
 
 ---
 
-## Appendix C: Bill inventory (table kept in docs/history/TIMELINE.md)
+## Appendix C: Bill inventory
 
 Record every set of real bills, its purpose, and whether the parser was ever tuned on it. This prevents an over-optimistic accuracy number (`D28`).
 
