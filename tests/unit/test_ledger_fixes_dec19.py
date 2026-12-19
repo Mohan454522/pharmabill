@@ -248,3 +248,59 @@ def test_rereading_stored_lines_touches_drafts_only(isolated_env, monkeypatch) -
         draft = create_draft_bill(db)
         worker.reparse_stored_lines(db)
         assert rewritten == [draft.id] and done.id not in rewritten
+
+
+def test_rebalancing_audits_each_payment_and_credit_note_allocation_list(isolated_env) -> None:
+    import json
+
+    from sqlalchemy import select
+
+    from app.core.audit import AuditLog
+    from app.ledger.bill_service import edit_confirmed_bill
+    from app.ledger.ledger_service import (
+        apply_on_account_credit,
+        create_credit_note,
+        rebalance_supplier_opening_allocations,
+        record_payment,
+    )
+    from app.ledger.supplier_service import create_supplier
+
+    def history(entity_id: str, action: str) -> list[tuple[list, list]]:
+        db.flush()
+        rows = db.scalars(select(AuditLog).where(AuditLog.entity_id == entity_id, AuditLog.action == action)).all()
+        return [(json.loads(r.before_json)["allocations"], json.loads(r.after_json)["allocations"]) for r in rows]
+
+    with db_session() as db:
+        sup = create_supplier(db, name="Moves Co", gstin=None, opening_balance_minor=50000)
+        opening_pay = record_payment(db, supplier_id=sup.id, payment_date="2026-11-02", amount_minor=50000, mode="Cash")
+        bill = _confirmed_bill(db, sup.id, "M-1", 100000)
+        pay = record_payment(db, supplier_id=sup.id, payment_date="2026-11-20", amount_minor=60000, mode="Cash")
+        cn = create_credit_note(db, supplier_id=sup.id, note_date="2026-11-21", number="CN", amount_minor=40000)
+
+        edit_confirmed_bill(
+            db, bill_id=bill.id, expected_version=bill.version,
+            form_data=BillUpdateInput(supplier_id=sup.id, bill_no="M-1", bill_date="2026-11-15", total_minor=70000),
+        )
+        assert history(cn.id, "allocations.rebalance_on_account") == [(
+            [{"target": "bill", "bill_id": bill.id, "amount_minor": 40000}],
+            [{"target": "bill", "bill_id": bill.id, "amount_minor": 10000},
+             {"target": "on_account", "bill_id": None, "amount_minor": 30000}],
+        )]
+        assert history(pay.id, "allocations.rebalance_on_account") == []  # untouched
+
+        sup.opening_balance_minor = 20000
+        rebalance_supplier_opening_allocations(db, supplier_id=sup.id)
+        assert history(opening_pay.id, "allocations.rebalance_opening") == [(
+            [{"target": "opening", "bill_id": None, "amount_minor": 50000}],
+            [{"target": "on_account", "bill_id": None, "amount_minor": 30000},
+             {"target": "opening", "bill_id": None, "amount_minor": 20000}],
+        )]
+
+        new_bill = _confirmed_bill(db, sup.id, "M-2", 30000)
+        apply_on_account_credit(db, supplier_id=sup.id, bill_id=new_bill.id)
+        assert history(cn.id, "credit.apply_on_account") == [(
+            [{"target": "bill", "bill_id": bill.id, "amount_minor": 10000},
+             {"target": "on_account", "bill_id": None, "amount_minor": 30000}],
+            [{"target": "bill", "bill_id": bill.id, "amount_minor": 10000},
+             {"target": "bill", "bill_id": new_bill.id, "amount_minor": 30000}],
+        )]

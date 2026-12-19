@@ -749,10 +749,7 @@ def update_payment_allocations(
         expected_version=expected_version,
     )
 
-    before_allocs = [
-        {"target": a.target, "bill_id": a.bill_id, "amount_minor": a.amount_minor}
-        for a in list_payment_allocations(db, payment.id)
-    ]
+    before_allocs = _alloc_dicts(list_payment_allocations(db, payment.id))
     new_plan = _normalize_allocations(
         db,
         supplier_id=payment.supplier_id,
@@ -820,10 +817,7 @@ def void_payment(
         updated_at=payment.updated_at,
         expected_version=expected_version,
     )
-    before_allocs = [
-        {"target": a.target, "bill_id": a.bill_id, "amount_minor": a.amount_minor}
-        for a in list_payment_allocations(db, payment.id)
-    ]
+    before_allocs = _alloc_dicts(list_payment_allocations(db, payment.id))
     db.query(PaymentAllocation).filter(PaymentAllocation.payment_id == payment.id).delete()
     now = utc_now_iso()
     for tx in db.scalars(
@@ -999,6 +993,77 @@ def void_credit_note(
     return cn
 
 
+def _alloc_dicts(rows: Any) -> list[dict[str, Any]]:
+    return [{"target": a.target, "bill_id": a.bill_id, "amount_minor": int(a.amount_minor)} for a in rows]
+
+
+def _allocation_lists(
+    db: Session,
+    *,
+    payment_ids: Any = (),
+    credit_note_ids: Any = (),
+    advance_supplier_ids: Any = (),
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """Current allocation list of each payment, credit note and supplier advance, keyed (entity, id)."""
+    out: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for pid in sorted(set(payment_ids)):
+        out[("payment", pid)] = _alloc_dicts(
+            db.scalars(
+                select(PaymentAllocation)
+                .where(PaymentAllocation.payment_id == pid)
+                .order_by(PaymentAllocation.target, PaymentAllocation.bill_id)
+            )
+        )
+    for cid in sorted(set(credit_note_ids)):
+        out[("credit_note", cid)] = _alloc_dicts(
+            db.scalars(
+                select(CreditNoteAllocation)
+                .where(CreditNoteAllocation.credit_note_id == cid)
+                .order_by(CreditNoteAllocation.target, CreditNoteAllocation.bill_id)
+            )
+        )
+    for sid in sorted(set(advance_supplier_ids)):
+        out[("supplier", sid)] = [
+            {"target": "bill", "bill_id": a.bill_id, "amount_minor": int(a.amount_minor)}
+            for a in db.scalars(
+                select(AdvanceAllocation).where(AdvanceAllocation.supplier_id == sid).order_by(AdvanceAllocation.bill_id)
+            )
+        ]
+    return out
+
+
+def _audit_allocation_changes(
+    db: Session,
+    before: dict[tuple[str, str], list[dict[str, Any]]],
+    *,
+    action: str,
+    staff_id: str | None,
+    device_label: str,
+    reason: str | None = None,
+) -> None:
+    """One audit row per payment, credit note or supplier advance whose allocations moved, with both lists."""
+    db.flush()
+    ids: dict[str, list[str]] = {"payment": [], "credit_note": [], "supplier": []}
+    for entity, eid in before:
+        ids[entity].append(eid)
+    after = _allocation_lists(
+        db, payment_ids=ids["payment"], credit_note_ids=ids["credit_note"], advance_supplier_ids=ids["supplier"]
+    )
+    for (entity, eid), rows in before.items():
+        if after[(entity, eid)] != rows:
+            record_audit(
+                db,
+                action=action,
+                entity=entity,
+                entity_id=eid,
+                staff_id=staff_id,
+                device_label=device_label,
+                before={"allocations": rows},
+                after={"allocations": after[(entity, eid)]},
+                reason=reason,
+            )
+
+
 def _merge_on_account_row(db: Session, model_cls: type[PaymentAllocation] | type[CreditNoteAllocation], parent_col: str, parent_id: str, extra_minor: int) -> None:
     if extra_minor <= 0:
         return
@@ -1062,6 +1127,12 @@ def rebalance_allocations_after_bill_change(
         ).all()
     )
 
+    before_allocs = _allocation_lists(
+        db,
+        payment_ids=[pay.id for _, pay in pay_rows],
+        credit_note_ids=[cn.id for _, cn in cn_rows],
+        advance_supplier_ids=[aa.supplier_id for aa in adv_rows],
+    )
     moved_minor = 0
 
     def _move_whole_row(alloc_obj: Any, model_cls: Any, parent_col: str, parent_id: str) -> int:
@@ -1141,7 +1212,14 @@ def rebalance_allocations_after_bill_change(
                 excess = 0
 
     if moved_minor > 0:
-        db.flush()
+        _audit_allocation_changes(
+            db,
+            before_allocs,
+            action="allocations.rebalance_on_account",
+            staff_id=staff_id,
+            device_label=device_label,
+            reason=reason or "D22 rebalance after bill void or edit",
+        )
         record_audit(
             db,
             action="allocations.rebalance_on_account",
@@ -1191,6 +1269,12 @@ def rebalance_supplier_opening_allocations(
     excess = max(0, settled - allowed_open)
     if excess <= 0:
         return 0
+    before_allocs = _allocation_lists(
+        db,
+        payment_ids=[pay.id for _, pay in pay_rows],
+        credit_note_ids=[cn.id for _, cn in cn_rows],
+        advance_supplier_ids=[supplier_id],
+    )
 
     moved = 0
     for alloc_obj, model_cls, parent_col, parent_id in (
@@ -1235,7 +1319,9 @@ def rebalance_supplier_opening_allocations(
             adv_excess = 0
 
     if moved > 0:
-        db.flush()
+        _audit_allocation_changes(
+            db, before_allocs, action="allocations.rebalance_opening", staff_id=staff_id, device_label=device_label
+        )
         record_audit(
             db,
             action="allocations.rebalance_opening",
@@ -1310,6 +1396,20 @@ def apply_on_account_credit(
 
     budget = min(int(amount_minor), summary.on_account_minor) if amount_minor is not None else summary.on_account_minor
     applied_minor = 0
+    before_allocs = _allocation_lists(
+        db,
+        payment_ids=db.scalars(
+            select(PaymentAllocation.payment_id)
+            .join(Payment, PaymentAllocation.payment_id == Payment.id)
+            .where(Payment.supplier_id == supplier_id, PaymentAllocation.target == "on_account")
+        ).all(),
+        credit_note_ids=db.scalars(
+            select(CreditNoteAllocation.credit_note_id)
+            .join(CreditNote, CreditNoteAllocation.credit_note_id == CreditNote.id)
+            .where(CreditNote.supplier_id == supplier_id, CreditNoteAllocation.target == "on_account")
+        ).all(),
+        advance_supplier_ids=[supplier_id],
+    )
 
     opening_adv = max(0, -int(summary.opening_balance_minor or 0))
     adv_used = int(
@@ -1407,7 +1507,9 @@ def apply_on_account_credit(
                 on_row.amount_minor = row_avail
 
     if applied_minor > 0:
-        db.flush()
+        _audit_allocation_changes(
+            db, before_allocs, action="credit.apply_on_account", staff_id=staff_id, device_label=device_label
+        )
         record_audit(
             db,
             action="credit.apply_on_account",
