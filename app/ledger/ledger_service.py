@@ -166,15 +166,25 @@ def is_bank_payment(payment: Payment) -> bool:
     return payment.bank_account_id is not None
 
 
+def default_due_date(bill_date: str | None, credit_days: int) -> str | None:
+    """Due date when none was typed: bill date + the supplier's credit days (0 = due on the bill date).
+
+    Confirm and Edit store it on the bill, so changing a supplier's credit days later never
+    moves the due date of bills already entered.
+    """
+    if not bill_date:
+        return None
+    try:
+        return (date.fromisoformat(bill_date) + timedelta(days=max(0, int(credit_days or 0)))).isoformat()
+    except ValueError:
+        return None
+
+
 def _effective_due_date(bill: Bill, supplier: Supplier | None) -> str | None:
-    if bill.due_date:
+    """The stored due date; a draft (not stored yet) shows what Confirm would store."""
+    if bill.due_date or supplier is None:
         return bill.due_date
-    if bill.bill_date and supplier and supplier.credit_days > 0:
-        try:
-            return (date.fromisoformat(bill.bill_date) + timedelta(days=supplier.credit_days)).isoformat()
-        except ValueError:
-            return None
-    return None
+    return default_due_date(bill.bill_date, supplier.credit_days)
 
 
 def get_bill_settlement_map(

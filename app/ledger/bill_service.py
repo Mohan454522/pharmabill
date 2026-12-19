@@ -19,6 +19,7 @@ from app.ledger.ledger_service import (
     BillSettlement,
     BillValidationError,
     check_record_version,
+    default_due_date,
     get_bill_settlement_map,
     list_supplier_balance_summaries,
     rebalance_allocations_after_bill_change,
@@ -736,6 +737,13 @@ def _apply_form_fields_to_bill(bill: Bill, form_data: BillUpdateInput) -> None:
     bill.updated_at = utc_now_iso()
 
 
+def _store_due_date(db: Session, bill: Bill) -> None:
+    """On Confirm and Edit: a bill with no typed due date gets one from the supplier's credit days now."""
+    if not bill.due_date:
+        supplier = db.get(Supplier, bill.supplier_id)
+        bill.due_date = default_due_date(bill.bill_date, supplier.credit_days if supplier else 0)
+
+
 def _check_bill_version(db: Session, bill: Bill, expected_version: int | None) -> None:
     """Enforce optimistic-lock version check before mutating a bill (PRD 4.2 #3)."""
     check_record_version(
@@ -925,6 +933,7 @@ def confirm_bill(
             raise DuplicateBillError(dup.id)
 
     _apply_form_fields_to_bill(bill, form_data)
+    _store_due_date(db, bill)
     bill.status = "confirmed"
     bill.is_duplicate_override = bool(is_duplicate_override)
     bill.duplicate_override_reason = clean_override_reason if is_duplicate_override else None
@@ -1021,6 +1030,7 @@ def edit_confirmed_bill(
     )
 
     _apply_form_fields_to_bill(bill, form_data)
+    _store_due_date(db, bill)
     bill.is_duplicate_override = effective_override
     if is_duplicate_override:
         bill.duplicate_override_reason = clean_override_reason

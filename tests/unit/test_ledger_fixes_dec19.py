@@ -107,3 +107,59 @@ def test_gst_totals_count_only_confirmed_bills_and_summary_uses_register_dates(i
         reg = search_bill_register(db, status_filter="confirmed", date_from=day, date_to=day)["totals"]
         summary = build_period_summary_report(db, date_from=day, date_to=day)["totals"]
         assert summary["bills_count"] == reg["count"]
+
+
+def test_due_date_is_stored_on_confirm_and_credit_day_changes_do_not_move_it(isolated_env) -> None:
+    from app.ledger.bill_service import edit_confirmed_bill, get_bill
+    from app.ledger.ledger_service import get_bill_settlement_map
+    from app.ledger.supplier_service import create_supplier
+
+    with db_session() as db:
+        slow = create_supplier(db, name="Thirty Co", gstin=None, credit_days=30)
+        cash = create_supplier(db, name="Cash Co", gstin=None, credit_days=0)
+        b30 = _confirmed_bill(db, slow.id, "T-1", 1000, bill_date="2026-11-01")
+        b0 = _confirmed_bill(db, cash.id, "C-1", 1000, bill_date="2026-11-01")
+        assert (b30.due_date, b0.due_date) == ("2026-12-01", "2026-11-01")
+
+        slow.credit_days = 90
+        smap = get_bill_settlement_map(db, bill_ids=[b30.id, b0.id], as_of_date="2026-12-02")
+        assert smap[b30.id].effective_due_date == "2026-12-01" and smap[b30.id].is_overdue
+        assert smap[b0.id].is_overdue  # credit days 0: due on the bill date, not "never overdue"
+
+        # Editing with the due-date box cleared stores a fresh one from today's credit days.
+        edit_confirmed_bill(
+            db, bill_id=b30.id, expected_version=get_bill(db, b30.id).version,
+            form_data=BillUpdateInput(supplier_id=slow.id, bill_no="T-1", bill_date="2026-11-01", total_minor=1000),
+        )
+        assert b30.due_date == "2027-01-30"
+
+
+def test_migration_backfills_due_dates_of_confirmed_bills_only_once(isolated_env) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    from app.ledger.supplier_service import create_supplier
+
+    with db_session() as db:
+        sup = create_supplier(db, name="Old Co", gstin=None, credit_days=21)
+        old = _confirmed_bill(db, sup.id, "O-1", 1000, bill_date="2026-10-01")
+        typed = _confirmed_bill(db, sup.id, "O-2", 1000, bill_date="2026-10-01", due_date="2026-10-05")
+        draft = create_draft_bill(db)
+        draft.supplier_id, draft.bill_date = sup.id, "2026-10-01"
+        old.due_date = None  # as saved before due dates were stored
+        db.commit()
+        old_id, typed_id, draft_id = old.id, typed.id, draft.id
+
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", f"sqlite:///{isolated_env.db_path.as_posix()}")
+    command.downgrade(cfg, "20261219_0008")
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "20261219_0008")
+    command.upgrade(cfg, "head")  # running twice changes nothing more
+
+    from app.ledger.models import Bill
+
+    with db_session() as db:
+        assert db.get(Bill, old_id).due_date == "2026-10-22"
+        assert db.get(Bill, typed_id).due_date == "2026-10-05"
+        assert db.get(Bill, draft_id).due_date is None
