@@ -18,3 +18,4 @@ Format: `YYYY-MM-DD HH:MM IST | version | what changed | tests`. Older detailed 
 - 2026-12-19 v0.1.0-beta.17: Owner/Staff roles (migration 0008), owner PIN on owner name and owner-only actions, owner switch for staff money PIN. 87 tests.
 - 2026-12-19 v0.1.0-beta.18: Medicines page (all medicines from confirmed bills, each purchase inside); medicine_key moved to core/keys and merges DOLO650/DOLO 650 TAB; batch search uses batch_no_key. 88 tests.
 - 2026-12-19 v0.1.0-beta.19: Suppliers page opens as an all-suppliers table (billed, paid, pending, overdue, totals); supplier detail behind a link. 89 tests.
+- 2026-12-19 v0.1.0-beta.20: stop_server PID ownership check shared with start; /documents original nosniff + attachment unless image/PDF; save-draft 409 keeps typed form/lines; write-lock claim verified on DB copy + regression test. 93 tests.

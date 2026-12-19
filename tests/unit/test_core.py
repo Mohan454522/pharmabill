@@ -180,3 +180,52 @@ def test_ctl_start_never_kills_another_program_named_by_a_stale_pid_file(isolate
     finally:
         stop_server(port=port)
         other.kill()
+
+
+def test_ctl_stop_never_kills_another_program_named_by_a_stale_pid_file(isolated_env) -> None:
+    import subprocess
+    import sys
+
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    port = _find_free_port()
+    try:
+        write_pid_record(get_pid_file(isolated_env.data_dir), ServerRecord(pid=other.pid, port=port, started_at=utc_now_iso()))
+        assert stop_server(port=port) == 0  # "already stopped"
+        assert other.poll() is None  # still running
+        assert read_pid_record(get_pid_file(isolated_env.data_dir)) is None
+    finally:
+        other.kill()
+
+
+def test_acquire_write_lock_holds_the_write_lock_until_commit(tmp_path: Path) -> None:
+    """The ledger relies on this: after acquire_write_lock no other writer can start until we commit."""
+    import sqlite3
+
+    from sqlalchemy.orm import Session
+
+    from app.core.db import acquire_write_lock, create_sqlite_engine
+
+    db_path = tmp_path / "lock.db"
+    with sqlite3.connect(db_path) as c:
+        c.execute("CREATE TABLE settings (key TEXT PRIMARY KEY)")
+
+    def other_writer_blocked() -> bool:
+        other = sqlite3.connect(db_path, timeout=0, isolation_level=None)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            other.execute("ROLLBACK")
+            return False
+        except sqlite3.OperationalError:
+            return True
+        finally:
+            other.close()
+
+    engine = create_sqlite_engine(db_path)
+    with Session(engine) as session:
+        session.execute(text("SELECT COUNT(*) FROM settings"))
+        assert not other_writer_blocked()  # a plain read takes no write lock
+        acquire_write_lock(session)
+        assert other_writer_blocked()
+        session.commit()
+        assert not other_writer_blocked()
+    engine.dispose()

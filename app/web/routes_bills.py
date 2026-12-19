@@ -670,6 +670,9 @@ def serve_document_preview(
     )
 
 
+_INLINE_ORIGINAL_MIMES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+
+
 @router.get("/documents/{doc_id}/original")
 def serve_document_original(
     doc_id: str,
@@ -684,7 +687,17 @@ def serve_document_original(
     storage = get_storage()
     if not storage.exists(doc.storage_path):
         raise HTTPException(status_code=404, detail="File not found.")
-    return Response(content=storage.read_bytes(doc.storage_path), media_type=doc.mime)
+    # Only bill photos and PDFs open in the browser; anything else is a download, and the browser
+    # must never guess a type (a file passed off as an image could otherwise run as a page).
+    inline = doc.mime in _INLINE_ORIGINAL_MIMES
+    return Response(
+        content=storage.read_bytes(doc.storage_path),
+        media_type=doc.mime if inline else "application/octet-stream",
+        headers={
+            "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{doc.id}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1453,7 +1466,8 @@ def save_draft_route(
     except VersionConflictError as exc:
         db.rollback()
         bill = get_bill(db, bill_id) or bill
-        ctx = _build_review_context(request, db, staff, bill, error=str(exc))
+        # Someone else saved first: show their version number but keep what this person typed.
+        ctx = _build_review_context(request, db, staff, bill, error=str(exc), form_override=submitted, typed_lines=typed_lines)
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except BillValidationError as exc:
         db.rollback()

@@ -211,3 +211,17 @@ def test_confirmed_bill_cannot_be_cancelled_by_reopen_and_discard(isolated_env) 
     client.post(f"/bills/{bill_id}/discard")
     with db_session() as db:
         assert db.get(Bill, bill_id).status == "draft"
+
+
+def test_save_draft_conflict_keeps_what_was_typed(isolated_env) -> None:
+    """Two people save the same draft: the second sees the conflict with their own typing kept."""
+    client = _client()
+    sup_id, bill_id, version = _draft()
+    first = {"supplier_id": sup_id, "bill_no": "FIRST-1", "expected_version": str(version),
+             "line_id": ["new"], "line_desc": ["DOLO 650"], "line_batch": [""], "line_exp": [""],
+             "line_mrp": [""], "line_rate": [""], "line_qty": [""]}
+    assert client.post(f"/bills/{bill_id}/save", data=first, follow_redirects=False).status_code == 303
+    second = dict(first, bill_no="TYPED-BY-PHONE", line_desc=["AZEE 500 TYPED"], line_batch=["AZ9"])
+    r = client.post(f"/bills/{bill_id}/save", data=second, follow_redirects=False)
+    assert r.status_code == 409
+    assert 'value="TYPED-BY-PHONE"' in r.text and "AZEE 500 TYPED" in r.text and "AZ9" in r.text

@@ -132,6 +132,21 @@ def _terminate_and_wait(pid: int, seconds: float = 6.0) -> None:
         time.sleep(0.15)
 
 
+def _owned_health(record: ServerRecord) -> dict[str, str] | None:
+    """/health of the PharmaBill named by the PID file, or None if that PID is not PharmaBill.
+
+    After a power cut the PID file is stale and Windows may have given that number to another
+    program, so a PID is only ever killed when PharmaBill itself answers for it. (Servers before
+    beta.15 do not report their pid.)
+    """
+    if not is_pid_alive(record.pid):
+        return None
+    health = probe_health(record.port)
+    if health is None or health.get("pid", str(record.pid)) != str(record.pid):
+        return None
+    return health
+
+
 def _print_urls(port: int) -> None:
     lan_ip = get_lan_ip()
     print(f"  This PC      : http://localhost:{port}")
@@ -156,20 +171,16 @@ def start_server(
     # version is reused; an older one (left from before an update, or started in another
     # window) is stopped first, because it would keep serving the old code.
     existing = read_pid_record(pid_file)
-    if existing and is_pid_alive(existing.pid):
-        health = probe_health(existing.port)
-        if health is not None and health.get("version") == settings.app_version:
+    health = _owned_health(existing) if existing else None
+    if existing and health is not None:
+        if health.get("version") == settings.app_version:
             print(f"PharmaBill is already running (PID {existing.pid}, v{health.get('version', '?')}).")
             _print_urls(existing.port)
             if open_browser:
                 webbrowser.open(f"http://localhost:{existing.port}")
             return 0
-        # Kill only a PharmaBill that answered for this PID: after a power cut the PID file is
-        # stale and Windows may have given that number to another program. (Servers before
-        # beta.15 do not report their pid.)
-        if health is not None and health.get("pid", str(existing.pid)) == str(existing.pid):
-            print(f"Stopping the old PharmaBill (v{health.get('version', '?')}) to start v{settings.app_version}...")
-            _terminate_and_wait(existing.pid)
+        print(f"Stopping the old PharmaBill (v{health.get('version', '?')}) to start v{settings.app_version}...")
+        _terminate_and_wait(existing.pid)
     remove_pid_record(pid_file)
 
     untracked = probe_health(active_port)
@@ -270,11 +281,8 @@ def stop_server(*, port: int | None = None) -> int:
     pid_file = get_pid_file(settings.data_dir)
     record = read_pid_record(pid_file)
 
-    if record is not None and is_pid_alive(record.pid):
-        _terminate_pid(record.pid)
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline and is_pid_alive(record.pid):
-            time.sleep(0.15)
+    if record is not None and _owned_health(record) is not None:
+        _terminate_and_wait(record.pid)
         remove_pid_record(pid_file)
         print(f"PharmaBill stopped (PID {record.pid}, port {record.port}).")
         return 0

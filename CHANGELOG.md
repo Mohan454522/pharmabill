@@ -5,6 +5,13 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.20] - 2026-12-19
+
+### Fixed
+- Stop (Control Panel option 2) no longer force-closes another program named by an old PID file; like Start, it only stops a PharmaBill that answers for that PID.
+- Bill photos and PDFs open in the browser as before; any other stored file downloads instead and is never shown as a page.
+- When two people save the same draft, the second person sees the warning with everything they typed still there (it was lost before).
+
 ## [0.1.0-beta.19] - 2026-12-19
 
 ### Changed

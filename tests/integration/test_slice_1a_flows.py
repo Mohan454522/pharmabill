@@ -412,3 +412,29 @@ def test_inline_edit_supplier_updates_dropdown_and_confirmed_bill(isolated_env) 
     reg_html = client.get("/bills?q=City+Pharma+Private+Limited").text
     assert "City Pharma Private Limited" in reg_html
     assert "City Pharrma Typo" not in reg_html
+
+
+def test_original_files_open_inline_only_for_photos_and_pdfs(isolated_env) -> None:
+    from app.capture.models import Document
+    from app.core.db import db_session
+
+    client = TestClient(create_app(run_startup_migrations=False))
+    _bootstrap_client(client)
+    client.post("/bills/new", files=[("files", ("bill.png", _tiny_png(), "image/png"))], follow_redirects=False)
+    with db_session() as db:
+        doc = db.query(Document).one()
+        doc_id = doc.id
+
+    r = client.get(f"/documents/{doc_id}/original")
+    assert r.headers["content-type"] == "image/png"
+    assert r.headers["content-disposition"].startswith("inline")
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+    # Any other type (say an old row marked text/html) is a download, never shown as a page.
+    with db_session() as db:
+        db.get(Document, doc_id).mime = "text/html"
+        db.commit()
+    r = client.get(f"/documents/{doc_id}/original")
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert r.headers["x-content-type-options"] == "nosniff"
