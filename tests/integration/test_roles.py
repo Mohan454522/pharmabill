@@ -21,6 +21,9 @@ def _staff_device(owner: TestClient, name: str = "Ramesh") -> TestClient:
 
 def _set_pin(owner: TestClient, *, staff_money: bool) -> None:
     data = {"shop_name": "Sri Ganapathy Medicals", "default_credit_days": "21", "new_pin": "4821", "new_pin_again": "4821"}
+    assert owner.post("/settings", data=data, follow_redirects=False).status_code == 303
+    # The staff-money switch is shown (and saved) once a PIN exists.
+    data = {"shop_name": "Sri Ganapathy Medicals", "default_credit_days": "21"}
     if staff_money:
         data["pin_for_staff_money"] = "true"
     assert owner.post("/settings", data=data, follow_redirects=False).status_code == 303

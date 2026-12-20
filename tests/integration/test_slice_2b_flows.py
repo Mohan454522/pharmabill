@@ -37,14 +37,14 @@ def test_slice_2b_bank_passbook_apply_credit_adjustments_and_register_pdf(isolat
     client = TestClient(app)
     _bootstrap(client)
 
-    # 1. Create Bank of Baroda Current A/c via /bank/accounts
+    # 1. Create the shop's current account via /bank/accounts
     r_acc = client.post(
         "/bank/accounts",
         data={
-            "name": "Bank of Baroda Current A/c",
-            "bank_name": "Bank of Baroda",
-            "account_number": "20390200000408",
-            "ifsc": "BARB0KARCOI",
+            "name": "Test Current A/c",
+            "bank_name": "Test Bank",
+            "account_number": "11112222333344",
+            "ifsc": "TEST0001234",
             "opening_balance_rupees": "50000.00",
             "opening_balance_date": today_iso(),
             "is_default": "1",
@@ -138,12 +138,13 @@ def test_slice_2b_bank_passbook_apply_credit_adjustments_and_register_pdf(isolat
     # 3. Check Home, Bank page, Register Sorting + Preset + Filtered PDF Export
     r_home = client.get("/")
     assert r_home.status_code == 200
-    assert "Bank of Baroda Current A/c" in r_home.text
+    assert "Test Current A/c" in r_home.text
     assert "71,800.00" in r_home.text or "71800.00" in r_home.text
 
     r_bank = client.get(f"/bank?account_id={acc_id}&preset=month")
     assert r_bank.status_code == 200
-    assert "Bank Passbook Ledger" in r_bank.text
+    assert "Passbook" in r_bank.text and "₹71,800.00" in r_bank.text
+    assert "A/c ••3344" in r_bank.text  # the header shows only the last 4 digits
 
     r_reg = client.get("/bills?preset=month&sort_by=pending_desc")
     assert r_reg.status_code == 200
@@ -163,7 +164,7 @@ def test_real_proof_photo_upload_prefill_and_alias_matching(isolated_env) -> Non
 
     client.post(
         "/bank/accounts",
-        data={"name": "BoB Current", "bank_name": "Bank of Baroda", "opening_balance_rupees": "40000.00"},
+        data={"name": "Test Current", "bank_name": "Test Bank", "opening_balance_rupees": "40000.00"},
         follow_redirects=False,
     )
     client.post(

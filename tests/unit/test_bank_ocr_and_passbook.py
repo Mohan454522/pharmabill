@@ -47,7 +47,7 @@ def _assert_supplier_invariant(db, supplier_id: str) -> None:
 
 def test_parse_bank_proof_text_variants() -> None:
     gpay_res = parse_bank_proof_text(
-        "To MOHANKUMAR\n1,250.50\nCompleted\n4 Dec 2026, 2:10 pm\nUPI transaction ID\n670335980999\nBank of Baroda 0408\n"
+        "To MOHANKUMAR\n1,250.50\nCompleted\n4 Dec 2026, 2:10 pm\nUPI transaction ID\n670335980999\nBank of Baroda 3344\n"
     )
     assert gpay_res.proof_kind == "gpay_upi"
     assert gpay_res.suggested_mode == "UPI"
@@ -55,17 +55,17 @@ def test_parse_bank_proof_text_variants() -> None:
     assert gpay_res.tx_date == "2026-12-04"
     assert gpay_res.reference == "670335980999"
     assert gpay_res.bank_name_hint == "Bank of Baroda"
-    assert gpay_res.account_number_hint == "0408"
+    assert gpay_res.account_number_hint == "3344"
     assert gpay_res.payee_name == "MOHANKUMAR"
 
     cheque_res = parse_bank_proof_text(
-        "BANK OF BARODA\nIFSC CODE : BARB0KARCOI\nA/c. No. 20390200000408\nPay Rajendran\nRupees Five Thousand\n\"000864\" 641012002\n"
+        "BANK OF BARODA\nIFSC CODE : BARB0TEST01\nA/c. No. 11112222333344\nPay Rajendran\nRupees Five Thousand\n\"000864\" 641012002\n"
     )
     assert cheque_res.proof_kind == "cheque"
     assert cheque_res.suggested_mode == "Cheque"
     assert cheque_res.reference == "000864"
     assert cheque_res.bank_name_hint == "Bank of Baroda"
-    assert cheque_res.account_number_hint == "20390200000408"
+    assert cheque_res.account_number_hint == "11112222333344"
 
 
 @pytest.mark.skipif(
@@ -87,23 +87,23 @@ def test_real_sample_bank_and_gpay_proof_ocr() -> None:
     assert cheque.suggested_mode == "Cheque"
     assert cheque.reference == "000864"
     assert cheque.bank_name_hint == "Bank of Baroda"
-    assert cheque.account_number_hint == "20390200000408"
+    assert cheque.account_number_hint and len(cheque.account_number_hint) == 14
 
     slip = extract_bank_proof(SLIP_IMG)
     assert slip.proof_kind == "deposit_slip"
     assert slip.amount_minor == 2300000
-    assert slip.account_number_hint and "2039020" in slip.account_number_hint
+    assert slip.account_number_hint and cheque.account_number_hint[:7] in slip.account_number_hint  # same account
 
 
 def test_bank_passbook_payment_adjustments_aliases_and_apply_credit(isolated_env) -> None:
     with db_session() as db:
-        # 1. Setup Bank of Baroda Current A/c with Rs 50,000 opening balance
+        # 1. Setup the shop's current account with Rs 50,000 opening balance
         bob = create_bank_account(
             db,
-            name="Bank of Baroda Current A/c",
-            bank_name="Bank of Baroda",
-            account_number="20390200000408",
-            ifsc="BARB0KARCOI",
+            name="Test Current A/c",
+            bank_name="Test Bank",
+            account_number="11112222333344",
+            ifsc="TEST0001234",
             opening_balance_minor=5000000,
             opening_balance_date="2026-12-01",
             is_default=True,

@@ -1405,4 +1405,41 @@
 // == end P3 ==
 
 // == P4 bank-people ==
+(function () {
+  "use strict";
+  if (!document.querySelector(".bk-page")) return;
+
+  // The bank entry sheet opens by itself when the page comes back with a slip read into it.
+  document.querySelectorAll("dialog[data-bk-autoopen]").forEach(function (d) {
+    if (d.showModal) d.showModal();
+  });
+
+  function send(form) {
+    if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+  }
+  // Choosing a slip photo reads it at once (the "Read slip" button stays for slow phones).
+  document.addEventListener("change", function (e) {
+    var input = e.target;
+    if (input.matches && input.matches("input[data-bk-autosubmit]") && input.files && input.files.length) send(input.form);
+  });
+  // PIN boxes are sent as soon as the 4th digit is typed.
+  document.addEventListener("input", function (e) {
+    var input = e.target;
+    if (input.matches && input.matches("input[data-bk-pin]") && /^\d{4}$/.test(input.value)) send(input.form);
+  });
+  // Opening the owner's tile puts the cursor in its PIN box ("toggle" does not bubble: listen while capturing).
+  document.addEventListener("toggle", function (e) {
+    var tile = e.target;
+    if (tile.matches && tile.matches("details.bk-tile-pin") && tile.open) {
+      var pin = tile.querySelector("input[data-bk-pin]");
+      if (pin) pin.focus();
+    }
+  }, true);
+  // One void dialog serves every passbook row: point its form at the row that was pressed.
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-bk-void]");
+    var form = btn && document.querySelector("#bk-void form");
+    if (form) form.setAttribute("action", btn.getAttribute("data-bk-void"));
+  });
+})();
 // == end P4 ==
