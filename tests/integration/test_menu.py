@@ -21,10 +21,12 @@ def test_suppliers_opens_as_a_table_of_all_suppliers_with_overdue(isolated_env) 
         late_id = late.id
 
     page = client.get("/suppliers").text
-    # Both suppliers on one screen, no supplier opened yet.
-    assert "Late Pharma" in page and "Fresh Agencies" in page and "All suppliers" not in page
+    # Both suppliers on one screen, no supplier opened yet (no ledger: no Statement link).
+    assert "Late Pharma" in page and "Fresh Agencies" in page and "/statement" not in page
     row = page.split("Late Pharma")[1].split("</tr>")[0]
-    assert row.count("1500.00") == 3  # billed, pending, overdue (bill is long past 10 days)
+    assert row.count("₹1,500.00") == 3  # pending, overdue (bill is long past 10 days), billed
 
     detail = client.get("/suppliers", params={"supplier_id": late_id}).text
     assert "All suppliers" in detail and "L1" in detail
+    # The ledger of one supplier does not repeat the list of all suppliers beside it.
+    assert "Fresh Agencies" not in detail

@@ -1,0 +1,44 @@
+{# Add / edit supplier fields, shown in a dialog on All suppliers (add) and the ledger (edit, owner).
+   sup=None for a new supplier. Opening balance only for the owner (POST /suppliers ignores it for staff;
+   edit is owner-only, so the field is always there when editing). #}
+{% macro supplier_dialog(id, action, title, sup=None, aliases_csv="") %}
+<dialog class="dialog sp-sheet" id="{{ id }}" aria-label="{{ title }}">
+  <form method="post" action="{{ action }}">
+    {% if sup %}<input type="hidden" name="expected_version" value="{{ sup.version }}">{% endif %}
+    <h2 class="dialog-title">{{ title }}</h2>
+    <div class="form-grid">
+      <label class="field span-all"><span>{{ t("suppliers.f_name") }}</span>
+        <input type="text" name="name" value="{{ sup.name if sup else '' }}" required maxlength="200" autocomplete="off"></label>
+      <label class="field"><span>{{ t("suppliers.f_gstin") }}</span>
+        <input type="text" name="gstin" maxlength="15" value="{{ (sup.gstin or '') if sup else '' }}" autocapitalize="characters" autocomplete="off"></label>
+      <label class="field"><span>{{ t("suppliers.f_phone") }}</span>
+        <input type="tel" name="phone" maxlength="40" value="{{ (sup.phone or '') if sup else '' }}"></label>
+      <label class="field"><span>{{ t("suppliers.f_credit_days") }}</span>
+        <input type="number" name="credit_days" min="0" value="{{ sup.credit_days if sup else default_credit_days }}" inputmode="numeric"></label>
+      <label class="field"><span>{{ t("suppliers.f_licence") }}</span>
+        <input type="text" name="licence_no" maxlength="120" value="{{ (sup.licence_no or '') if sup else '' }}"></label>
+      <label class="field"><span>{{ t("suppliers.f_email") }}</span>
+        <input type="email" name="email" maxlength="120" value="{{ (sup.email or '') if sup else '' }}"></label>
+      <label class="field span-all"><span>{{ t("suppliers.f_aliases") }}</span>
+        <input type="text" name="aliases" value="{{ aliases_csv }}" placeholder="{{ t('suppliers.f_aliases_ph') }}">
+        <span class="field-hint">{{ t("suppliers.f_aliases_hint") }}</span></label>
+      <label class="field span-all"><span>{{ t("suppliers.f_address") }}</span>
+        <input type="text" name="address" value="{{ (sup.address or '') if sup else '' }}"></label>
+      <label class="field span-all"><span>{{ t("suppliers.f_notes") }}</span>
+        <input type="text" name="notes" value="{{ (sup.notes or '') if sup else '' }}"></label>
+      {% if is_owner %}
+      <label class="field"><span>{{ t("suppliers.f_opening") }}</span>
+        <input type="text" inputmode="decimal" name="opening_balance_rupees" placeholder="0.00"
+               value="{{ format_minor(sup.opening_balance_minor) if sup else '' }}">
+        <span class="field-hint">{{ t("suppliers.f_opening_hint") }}</span></label>
+      <label class="field"><span>{{ t("suppliers.f_opening_date") }}</span>
+        <input type="date" name="opening_balance_date" value="{{ (sup.opening_balance_date if sup else '') or default_opening_date }}"></label>
+      {% endif %}
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary" data-dialog-close>{{ t("ui.cancel") }}</button>
+      <button type="submit" class="btn btn-primary">{{ t("suppliers.save_supplier_btn") }}</button>
+    </div>
+  </form>
+</dialog>
+{% endmacro %}

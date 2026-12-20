@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, money, page_header, stat_tile, status_chip, export_menu, confirm_button, empty_state, toast with context %}
+{% from "_period.html" import period_picker with context %}
+{% set is_cn = report_type == "credit_notes" %}
+{% set tot = data.totals %}
+{% set here = request.url.path ~ ("?" ~ request.url.query if request.url.query else "") %}
+{% block title %}{{ page_title }} - {{ shop_name or t("app.name") }}{% endblock %}
+
+{% block content %}
+{% set period_text = t("payments_list.period", start=params.date_from | dmy, end=params.date_to | dmy) if params.date_from and params.date_to else t("period.all") %}
+{% call page_header(page_title, t("payments_list.sub_cn" if is_cn else "payments_list.sub", count=tot.count, period=period_text)) %}
+{% if is_cn %}
+<button type="button" class="btn btn-primary" data-dialog-open="sp-cn-pick">{{ icon("plus") }}{{ t("payments_list.cn_btn") }}</button>
+{% else %}
+<a class="btn btn-primary" href="/payments/new">{{ icon("plus") }}{{ t("payments_list.pay_btn") }}</a>
+{% endif %}
+{{ export_menu(pdf_url="/reports/export.pdf?" ~ export_qs, csv_url="/reports/export.csv?" ~ export_qs) }}
+{% endcall %}
+
+<nav class="tabs no-print" aria-label="{{ page_title }}">
+  {% for key in page_tabs %}
+  <a class="tab" href="/payments?report={{ key }}{% if tab_base_qs %}&amp;{{ tab_base_qs }}{% endif %}" {% if report_type == key %}aria-current="page"{% endif %}>{{ t("payments_list.tab_" ~ key) }}</a>
+  {% endfor %}
+</nav>
+
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+{% set more_active = params.mode or params.bank_account_id or params.min_amount or params.kind not in ("", "all")
+                      or params.status_filter or params.group_by not in ("", "none") or params.sort_by not in ("", "date_desc") %}
+<form method="get" action="/payments" class="stack section no-print">
+  <input type="hidden" name="report" value="{{ report_type }}">
+  {{ period_picker(params.preset, params.date_from, params.date_to, ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")) }}
+  <div class="sp-filters">
+    <label class="field sp-search"><span>{{ t("payments_list.search") }}</span>
+      <input type="search" name="q" value="{{ params.q }}" placeholder="{{ t('payments_list.search_ph_cn' if is_cn else 'payments_list.search_ph') }}"></label>
+    <label class="field"><span>{{ t("payments_list.supplier") }}</span>
+      <select name="supplier_id">
+        <option value="">{{ t("payments_list.all_suppliers") }}</option>
+        {% for s in suppliers %}<option value="{{ s.id }}" {% if params.supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select></label>
+    <button type="submit" class="btn btn-secondary">{{ t("period.apply") }}</button>
+    {% if params.q or params.supplier_id or more_active %}<a class="btn btn-ghost" href="/payments?report={{ report_type }}">{{ t("ui.clear") }}</a>{% endif %}
+  </div>
+  <details class="sp-more" {% if more_active %}open{% endif %}>
+    <summary>{{ t("ui.more_filters") }}</summary>
+    <div class="sp-filters">
+      {% if is_cn %}
+      <label class="field"><span>{{ t("payments_list.kind") }}</span>
+        <select name="kind">
+          <option value="all">{{ t("payments_list.kind_all") }}</option>
+          {% for k in ("credit_note", "expiry_return") %}<option value="{{ k }}" {% if params.kind == k %}selected{% endif %}>{{ t("credit_notes.kind_" ~ k) }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>{{ t("payments_list.status") }}</span>
+        <select name="status_filter">
+          {% for k in ("confirmed", "void", "all") %}<option value="{{ k }}" {% if (params.status_filter or "confirmed") == k %}selected{% endif %}>{{ t("payments_list.status_" ~ k) }}</option>{% endfor %}
+        </select></label>
+      {% else %}
+      <label class="field"><span>{{ t("payments_list.mode") }}</span>
+        <select name="mode">
+          <option value="">{{ t("payments_list.mode_all") }}</option>
+          {% for m in modes %}<option value="{{ m }}" {% if params.mode.lower() == m.lower() %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>{{ t("payments_list.bank") }}</span>
+        <select name="bank_account_id">
+          <option value="">{{ t("payments_list.bank_all") }}</option>
+          <option value="cash_only" {% if params.bank_account_id == "cash_only" %}selected{% endif %}>{{ t("payments_list.bank_cash_only") }}</option>
+          {% for acc in bank_accounts %}<option value="{{ acc.id }}" {% if params.bank_account_id == acc.id %}selected{% endif %}>{{ acc.name }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span>{{ t("payments_list.min_amount") }}</span>
+        <input type="text" inputmode="decimal" name="min_amount" value="{{ params.min_amount }}" placeholder="0.00"></label>
+      <label class="field"><span>{{ t("payments_list.group_by") }}</span>
+        <select name="group_by">
+          {% for k in ("none", "supplier", "mode", "bank", "date", "month") %}<option value="{{ k }}" {% if params.group_by == k %}selected{% endif %}>{{ t("payments_list.group_" ~ k) }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
+      <label class="field"><span>{{ t("payments_list.sort") }}</span>
+        <select name="sort_by">
+          {% for k in (("date_desc", "date_asc", "amount_desc", "supplier_asc") if is_cn else ("date_desc", "date_asc", "amount_desc", "amount_asc", "supplier_asc", "mode_asc")) %}
+          <option value="{{ k }}" {% if params.sort_by == k %}selected{% endif %}>{{ t("payments_list.sort_" ~ k) }}</option>
+          {% endfor %}
+        </select></label>
+    </div>
+  </details>
+</form>
+
+{% if is_cn %}
+<div class="grid grid-stats section sp-stats">
+  {{ stat_tile(t("payments_list.t_cn_count"), tot.count) }}
+  {{ stat_tile(t("credit_notes.kind_credit_note"), money(tot.cn_minor)) }}
+  {{ stat_tile(t("credit_notes.kind_expiry_return"), money(tot.expiry_return_minor)) }}
+  {{ stat_tile(t("payments_list.t_cn_total"), money(tot.total_minor)) }}
+</div>
+{% else %}
+<div class="grid grid-stats section sp-stats">
+  {{ stat_tile(t("payments_list.t_count"), tot.count) }}
+  {{ stat_tile(t("payments_list.t_paid"), money(tot.paid_cash_minor),
+               sub=t("payments_list.t_cash_bank", cash=rupees(tot.cash_mode_minor), bank=rupees(tot.bank_mode_minor))) }}
+  {{ stat_tile(t("payments_list.t_adjustments"), money(tot.adjustments_minor)) }}
+  {{ stat_tile(t("payments_list.t_settled"), money(tot.settled_minor)) }}
+</div>
+{% endif %}
+
+{% if data.get("groups") %}
+<section class="section">
+  <div class="section-head"><h2 class="section-title">{{ t("payments_list.groups_title") }}</h2></div>
+  <div class="table-wrap">
+    <table class="table cards-on-phone">
+      <thead><tr>
+        <th>{{ t("payments_list.col_group") }}</th><th class="num">{{ t("payments_list.col_count") }}</th>
+        <th class="num">{{ t("payments_list.col_paid") }}</th><th class="num">{{ t("payments_list.col_adj") }}</th>
+        <th class="num">{{ t("payments_list.col_settled") }}</th>
+      </tr></thead>
+      <tbody>
+        {% for g in data.groups %}
+        <tr>
+          <td class="cell-main">{{ g.label }}</td>
+          <td class="num" data-label="{{ t('payments_list.col_count') }}">{{ g.count }}</td>
+          <td class="num" data-label="{{ t('payments_list.col_paid') }}">{{ money(g.paid_minor) }}</td>
+          <td class="num" data-label="{{ t('payments_list.col_adj') }}">{{ money(g.adj_minor) }}</td>
+          <td class="num" data-label="{{ t('payments_list.col_settled') }}">{{ money(g.settled_minor) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if not data.rows %}
+{% if is_cn %}
+{{ empty_state(t("payments_list.empty_cn"), icon_name="bill") }}
+{% else %}
+{{ empty_state(t("payments_list.empty"), action_url="/payments/new", action_label=t("payments_list.pay_btn"), icon_name="payment") }}
+{% endif %}
+{% elif is_cn %}
+<div class="table-wrap">
+  <table class="table cards-on-phone">
+    <thead><tr>
+      <th>{{ t("payments_list.col_supplier") }}</th><th>{{ t("payments_list.col_date") }}</th>
+      <th>{{ t("payments_list.col_type") }}</th><th>{{ t("payments_list.col_number") }}</th>
+      <th class="num">{{ t("payments_list.col_amount") }}</th><th>{{ t("payments_list.col_status") }}</th>
+      {% if is_owner %}<th><span class="visually-hidden">{{ t("payments_list.col_actions") }}</span></th>{% endif %}
+    </tr></thead>
+    <tbody>
+      {% for r in data.rows %}
+      {% set cn = r.credit_note %}
+      <tr class="sp-row{% if cn.status == 'void' %} sp-void{% endif %}">
+        <td class="cell-main"><a class="sp-rowlink" href="/suppliers?supplier_id={{ cn.supplier_id }}&amp;tab=credit_notes">{{ r.supplier.name if r.supplier else "–" }}</a></td>
+        <td class="sp-date" data-label="{{ t('payments_list.col_date') }}">{{ cn.note_date | dmy }}</td>
+        <td data-label="{{ t('payments_list.col_type') }}">{{ t("credit_notes.kind_" ~ cn.kind) }}{% if cn.reason %}<span class="sp-sub">{{ cn.reason }}</span>{% endif %}</td>
+        <td data-label="{{ t('payments_list.col_number') }}" class="sp-wrap">{{ cn.number or "–" }}</td>
+        <td class="num" data-label="{{ t('payments_list.col_amount') }}">{{ money(cn.amount_minor) }}</td>
+        <td data-label="{{ t('payments_list.col_status') }}">{{ status_chip(cn.status) }}</td>
+        {% if is_owner %}
+        <td class="sp-actions">
+          {% if cn.status != "void" %}
+          {{ confirm_button(t("payments_list.void_cn"), "/credit-notes/" ~ cn.id ~ "/void", t("payments_list.void_cn_title"),
+                            t("payments_list.void_cn_text"), reason=True, fields={"supplier_id": cn.supplier_id, "next": here},
+                            trigger_class="btn btn-ghost btn-sm") }}
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="table-wrap">
+  <table class="table cards-on-phone">
+    <thead><tr>
+      <th>{{ t("payments_list.col_supplier") }}</th><th>{{ t("payments_list.col_date") }}</th>
+      <th>{{ t("payments_list.col_mode") }}</th><th>{{ t("payments_list.col_ref") }}</th>
+      <th class="num">{{ t("payments_list.col_amount") }}</th><th>{{ t("payments_list.col_bills") }}</th>
+      <th><span class="visually-hidden">{{ t("payments_list.col_actions") }}</span></th>
+    </tr></thead>
+    <tbody>
+      {% for r in data.rows %}
+      {% set p = r.payment %}
+      <tr class="sp-row">
+        <td class="cell-main"><a class="sp-rowlink" href="/suppliers?supplier_id={{ p.supplier_id }}&amp;tab=payments">{{ r.supplier.name if r.supplier else "–" }}</a></td>
+        <td class="sp-date" data-label="{{ t('payments_list.col_date') }}">{{ p.payment_date | dmy }}</td>
+        <td data-label="{{ t('payments_list.col_mode') }}">{{ p.mode }}{% if p.bank_account_id %}<span class="sp-sub">{{ r.bank_name }}</span>{% endif %}</td>
+        <td data-label="{{ t('payments_list.col_ref') }}" class="sp-wrap">{{ p.reference or "–" }}</td>
+        <td class="num" data-label="{{ t('payments_list.col_amount') }}">
+          {{ money(p.amount_minor) }}
+          {% if r.adjustment_minor %}<span class="sp-sub">{{ t("suppliers.adjustment_short", amount=rupees(r.adjustment_minor)) }}</span>{% endif %}
+        </td>
+        <td data-label="{{ t('payments_list.col_bills') }}" class="sp-wrap">{{ r.bill_summary }}</td>
+        <td class="sp-actions">
+          {% if p.document_id %}<a class="btn btn-ghost btn-sm" href="/documents/{{ p.document_id }}/preview?page=1" target="_blank" rel="noopener">{{ t("payments_list.proof") }}</a>{% endif %}
+          {% if is_owner %}
+          <a class="btn btn-ghost btn-sm" href="/payments/{{ p.id }}/edit?next={{ here | urlencode }}">{{ t("payments_list.change_split") }}</a>
+          {{ confirm_button(t("payments_list.void_payment"), "/payments/" ~ p.id ~ "/void", t("payments_list.void_payment_title"),
+                            t("payments_list.void_payment_text"), reason=True, fields={"expected_version": p.version, "next": here},
+                            trigger_class="btn btn-ghost btn-sm") }}
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if is_cn %}
+<dialog class="dialog" id="sp-cn-pick" aria-label="{{ t('payments_list.cn_pick_title') }}">
+  <form method="get" action="/credit-notes/new">
+    <h2 class="dialog-title">{{ t("payments_list.cn_pick_title") }}</h2>
+    <label class="field"><span>{{ t("payments_list.supplier") }}</span>
+      <select name="supplier_id" required>
+        <option value="">{{ t("payments.supplier_choose") }}</option>
+        {% for s in suppliers %}<option value="{{ s.id }}" {% if params.supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select></label>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-secondary" data-dialog-close>{{ t("ui.cancel") }}</button>
+      <button type="submit" class="btn btn-primary">{{ t("payments_list.cn_pick_ok") }}</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block toasts %}{% if banner %}{{ toast(banner) }}{% endif %}{% endblock %}

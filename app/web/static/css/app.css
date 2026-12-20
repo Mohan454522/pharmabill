@@ -1712,6 +1712,490 @@ body:not(.has-nav) .toast-region {
 /* == end P2 == */
 
 /* == P3 money (.sp-) == */
+/* Small lines under a cell value (aliases, bank, adjustment, reason) */
+.sp-sub {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.sp-sub-inline {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+/* Long references, UTRs and bill lists break instead of stretching the table */
+.sp-wrap {
+  overflow-wrap: anywhere;
+  min-width: 8ch;
+}
+
+.table td.sp-wrap {
+  max-width: 22ch;
+}
+
+/* Whole row is the link: the name link stretches over the row; buttons in .sp-actions stay on top. */
+.sp-row {
+  position: relative;
+}
+
+.sp-rowlink {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.sp-rowlink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.sp-row:active {
+  background: var(--surface-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sp-row {
+    cursor: pointer;
+  }
+
+  .sp-row:hover .sp-rowlink {
+    color: var(--accent-hover);
+  }
+}
+
+.sp-rowlink:focus-visible {
+  outline: none;
+}
+
+.sp-rowlink:focus-visible::after {
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.sp-actions {
+  position: relative;
+  z-index: 1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sp-actions > .btn + .btn,
+.sp-actions > .btn + dialog + .btn {
+  margin-left: var(--s-1);
+}
+
+.sp-void td {
+  color: var(--text-2);
+}
+
+/* "← All suppliers" above a page title */
+.sp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 36px;
+  margin-bottom: var(--s-1);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-back::before {
+  content: "\2190";
+}
+
+.sp-toolbar,
+.sp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+
+.sp-filters .field {
+  flex: 1 1 160px;
+  max-width: 260px;
+}
+
+.sp-filters .sp-search,
+.sp-toolbar .sp-search {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+.sp-toolbar .sp-search input {
+  width: 100%;
+}
+
+.sp-toolbar a.seg-btn {
+  text-decoration: none;
+}
+
+/* Crore totals in a two-up phone grid: let the figure wrap instead of overflowing */
+.sp-stats .stat-value .money {
+  white-space: normal;
+}
+
+@media (max-width: 599px) {
+  .sp-stats .stat-value {
+    font-size: clamp(var(--fs-md), 5vw, var(--fs-money));
+  }
+}
+
+.sp-date {
+  white-space: nowrap;
+}
+
+.sp-search-empty {
+  padding: var(--s-4) 0;
+}
+
+/* "More filters" / "Discount or extra" */
+.sp-more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-hover);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.sp-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sp-more > summary::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: var(--s-2);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.sp-more[open] > summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.sp-more > .sp-filters,
+.sp-more > .form-grid {
+  margin-top: var(--s-2);
+}
+
+/* Supplier ledger: balance card first on phone, beside the ledger on PC */
+.sp-detail {
+  margin-top: var(--s-4);
+}
+
+.sp-detail-main {
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .sp-detail-side {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 80px;
+  }
+
+  .sp-detail-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+.sp-big {
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-money);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.sp-figures {
+  margin: 0;
+}
+
+.sp-figures > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.sp-figures dt {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.sp-figures dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.sp-advance {
+  margin: var(--s-4) 0 0;
+}
+
+.sp-tab-count {
+  color: var(--text-2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-detail-main .tabs {
+  margin-bottom: var(--s-4);
+}
+
+/* Where a payment or credit note went */
+.sp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+@media (min-width: 760px) {
+  .sp-chips {
+    justify-content: flex-start;
+  }
+}
+
+.sp-chip {
+  padding: 2px var(--s-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Phone shows fewer columns (cards); PC shows them all */
+@media (max-width: 759px) {
+  .sp-pc-only {
+    display: none !important;
+  }
+
+  .cards-on-phone td.sp-actions {
+    justify-content: flex-end;
+    padding-top: var(--s-2);
+  }
+
+  .cards-on-phone td.sp-actions:empty {
+    display: none;
+  }
+
+  .cards-on-phone td.sp-wrap {
+    max-width: none;
+  }
+
+  .cards-on-phone .sp-chip {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cards-on-phone td.sp-wrap::before,
+  .cards-on-phone td:has(> .sp-chips)::before {
+    flex-shrink: 0;
+  }
+
+  /* A value with a small line under it: the line goes below, not beside */
+  .cards-on-phone td:has(> .sp-sub, > .sp-agebar) {
+    flex-wrap: wrap;
+  }
+
+  .cards-on-phone td > .sp-sub,
+  .cards-on-phone td > .sp-agebar {
+    flex-basis: 100%;
+  }
+}
+
+/* Dues by age: a small 4-part bar per supplier, on phones only (PC has the columns) */
+.sp-agebar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin-top: var(--s-2);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.sp-agebar > span {
+  flex-basis: 0;
+  min-width: 4px;
+}
+
+.sp-agebar-nd { background: var(--border-strong); }
+.sp-agebar-d15 { background: var(--due); opacity: 0.55; }
+.sp-agebar-d30 { background: var(--due); }
+.sp-agebar-d31 { background: var(--bad); }
+
+@media (min-width: 760px) {
+  .sp-agebar {
+    display: none;
+  }
+}
+
+/* Add / edit supplier dialog: wider, scrolls inside */
+.sp-sheet {
+  width: min(640px, calc(100vw - 2rem));
+  overflow-y: auto;
+}
+
+/* Pay: start from a photo */
+.sp-proof {
+  margin-bottom: var(--s-4);
+}
+
+.sp-proof-read {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+  margin-bottom: var(--s-3);
+}
+
+.sp-proof-read > div {
+  min-width: 0;
+}
+
+.sp-proof-read p {
+  margin: var(--s-1) 0 0;
+}
+
+.sp-proof-thumb {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.sp-alias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.sp-alias .field {
+  flex: 1 1 200px;
+}
+
+/* Supplier picker (search box over a list; the <select> is the no-JS fallback) */
+.sp-combo-wrap {
+  position: relative;
+}
+
+.sp-combo-wrap:not(.is-enhanced) input[type="search"],
+.sp-combo-wrap.is-enhanced .sp-combo-select {
+  display: none;
+}
+
+.sp-combo-wrap input[type="search"],
+.sp-combo-select {
+  width: 100%;
+}
+
+.sp-combo-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-3);
+}
+
+.sp-combo-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sp-combo-option.is-highlighted {
+  background: var(--accent-soft);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sp-combo-option:hover {
+    background: var(--accent-soft);
+  }
+}
+
+.sp-combo-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-combo-empty {
+  margin: 0;
+  padding: var(--s-3);
+}
+
+/* "Which bills" table */
+.sp-alloc {
+  margin-top: var(--s-3);
+}
+
+.section > .seg + .table-wrap,
+.section > .seg + .muted {
+  margin-top: var(--s-3);
+}
+
+.sp-alloc-input {
+  width: 9rem;
+  max-width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-preview {
+  margin: var(--s-3) 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-preview:empty {
+  display: none;
+}
 /* == end P3 == */
 
 /* == P4 bank-people (.bk-) == */

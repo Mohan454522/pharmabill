@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, money, page_header, bill_chip, status_chip, confirm_button, empty_state, toast with context %}
+{% from "_supplier_form.html" import supplier_dialog with context %}
+{% set s = selected.supplier %}
+{% block title %}{{ s.name }} - {{ shop_name or t("app.name") }}{% endblock %}
+
+{% macro alloc_chips(allocs) %}
+<span class="sp-chips">{% for label, amount in allocs %}<span class="sp-chip">{{ label }} {{ rupees(amount) }}</span>{% endfor %}</span>
+{% endmacro %}
+
+{% block content %}
+<a class="sp-back no-print" href="/suppliers">{{ t("suppliers.all_suppliers") }}</a>
+{% set facts = [] %}
+{% if s.gstin %}{% set _ = facts.append(t("suppliers.fact_gstin", gstin=s.gstin)) %}{% endif %}
+{% if s.phone %}{% set _ = facts.append(s.phone) %}{% endif %}
+{% set _ = facts.append(t("suppliers.fact_credit_days", days=s.credit_days or 0)) %}
+{% if s.licence_no %}{% set _ = facts.append(t("suppliers.fact_dl", dl=s.licence_no)) %}{% endif %}
+{% if selected_aliases_csv %}{% set _ = facts.append(t("suppliers.fact_aliases", aliases=selected_aliases_csv)) %}{% endif %}
+{% call page_header(s.name, facts | join(" · ")) %}
+<a class="btn btn-primary" href="/payments/new?supplier_id={{ s.id }}">{{ icon("payment") }}{{ t("suppliers.pay_btn") }}</a>
+<a class="btn btn-secondary" href="/suppliers/{{ s.id }}/credit-notes/new">{{ t("suppliers.add_credit_note_btn") }}</a>
+<a class="btn btn-secondary" href="/suppliers/{{ s.id }}/statement">{{ t("suppliers.statement_btn") }}</a>
+{% if is_owner %}
+<details class="menu">
+  <summary class="btn btn-secondary btn-icon" aria-label="{{ t('suppliers.more_actions') }}"><span aria-hidden="true">⋯</span></summary>
+  <div class="menu-panel">
+    <button type="button" class="menu-item" data-dialog-open="sp-edit-supplier">{{ t("suppliers.edit_btn") }}</button>
+  </div>
+</details>
+{% endif %}
+{% endcall %}
+
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+<div class="detail sp-detail">
+  <aside class="sp-detail-side">
+    <section class="card">
+      <h2 class="card-title">{{ t("suppliers.metric_pending") }}</h2>
+      <p class="sp-big">{{ money(selected.pending_minor, "text-due" if selected.pending_minor > 0 else "") }}</p>
+      <dl class="sp-figures">
+        <div><dt>{{ t("suppliers.metric_opening") }}</dt><dd>{{ money(selected.opening_balance_minor) }}</dd></div>
+        <div><dt>{{ t("suppliers.metric_billed") }}</dt><dd>{{ money(selected.billed_minor) }}</dd></div>
+        <div><dt>{{ t("suppliers.metric_paid") }}</dt><dd>{{ money(selected.paid_minor) }}</dd></div>
+        <div><dt>{{ t("suppliers.metric_credit_notes") }}</dt><dd>{{ money(selected.credit_notes_minor) }}</dd></div>
+        <div><dt>{{ t("suppliers.metric_on_account") }}</dt><dd>{{ money(selected.on_account_minor) }}</dd></div>
+      </dl>
+      {% if selected.on_account_minor > 0 %}
+      <div class="alert alert-info sp-advance">
+        {{ t("suppliers.advance_note", amount=rupees(selected.on_account_minor)) }}
+        {% if has_open_items and is_owner %}
+        <div class="alert-actions">
+          {{ confirm_button(t("suppliers.apply_credit_btn"), "/suppliers/" ~ s.id ~ "/apply-credit",
+                            t("suppliers.apply_credit_title"), t("suppliers.apply_credit_text"),
+                            danger=False, trigger_class="btn btn-secondary btn-sm") }}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </section>
+  </aside>
+
+  <div class="sp-detail-main">
+    <nav class="tabs" aria-label="{{ t('suppliers.ledger_tabs') }}">
+      {% for key, count in (("bills", bills_rows | length), ("payments", payments_rows | length), ("credit_notes", credit_notes_rows | length)) %}
+      <a class="tab" href="/suppliers?supplier_id={{ s.id }}&amp;tab={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>{{ t("suppliers.tab_" ~ key) }} <span class="sp-tab-count">{{ count }}</span></a>
+      {% endfor %}
+    </nav>
+
+    {% if tab == "bills" %}
+    {% if not bills_rows %}
+    {{ empty_state(t("suppliers.no_bills"), icon_name="bill") }}
+    {% else %}
+    <div class="table-wrap">
+      <table class="table cards-on-phone">
+        <thead><tr>
+          <th>{{ t("suppliers.col_bill_no") }}</th>
+          <th>{{ t("suppliers.col_date") }}</th>
+          <th>{{ t("suppliers.col_due") }}</th>
+          <th class="num">{{ t("suppliers.col_total") }}</th>
+          <th class="num">{{ t("suppliers.col_paid") }}</th>
+          <th class="num">{{ t("suppliers.col_pending") }}</th>
+          <th>{{ t("suppliers.col_status") }}</th>
+          <th><span class="visually-hidden">{{ t("suppliers.col_actions") }}</span></th>
+        </tr></thead>
+        <tbody>
+          {% for row in bills_rows %}
+          {% set b = row.bill %}{% set st = row.settlement %}
+          <tr class="sp-row">
+            <td class="cell-main"><a class="sp-rowlink" href="/bills/{{ b.id }}">{{ b.bill_no or t("suppliers.untitled_bill") }}</a></td>
+            <td class="sp-date" data-label="{{ t('suppliers.col_date') }}">{{ (b.bill_date or b.created_at[:10]) | dmy }}</td>
+            <td class="sp-date" data-label="{{ t('suppliers.col_due') }}">{{ st.effective_due_date | dmy if st and st.effective_due_date else "–" }}</td>
+            <td class="num" data-label="{{ t('suppliers.col_total') }}">{{ money(b.total_minor) }}</td>
+            <td class="num" data-label="{{ t('suppliers.col_paid') }}">{{ money(st.settled_minor if st else None) }}</td>
+            <td class="num" data-label="{{ t('suppliers.col_pending') }}">{{ money(st.pending_minor if st else None) }}</td>
+            <td data-label="{{ t('suppliers.col_status') }}">{{ bill_chip(b, st) }}</td>
+            <td class="sp-actions">
+              {% if st and st.pending_minor > 0 and b.status == "confirmed" %}
+              <a class="btn btn-secondary btn-sm" href="/payments/new?supplier_id={{ s.id }}&amp;bill_id={{ b.id }}">{{ t("suppliers.pay_bill_btn") }}</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% elif tab == "payments" %}
+    {% if not payments_rows %}
+    {{ empty_state(t("suppliers.no_payments"), action_url="/payments/new?supplier_id=" ~ s.id, action_label=t("suppliers.pay_btn"), icon_name="payment") }}
+    {% else %}
+    <div class="table-wrap">
+      <table class="table cards-on-phone">
+        <thead><tr>
+          <th>{{ t("suppliers.col_date") }}</th>
+          <th>{{ t("suppliers.col_mode") }}</th>
+          <th>{{ t("suppliers.col_reference") }}</th>
+          <th class="num">{{ t("suppliers.col_amount") }}</th>
+          <th>{{ t("suppliers.col_went_to") }}</th>
+          <th><span class="visually-hidden">{{ t("suppliers.col_actions") }}</span></th>
+        </tr></thead>
+        <tbody>
+          {% for row in payments_rows %}
+          {% set p = row.payment %}
+          <tr{% if p.status == "void" %} class="sp-void"{% endif %}>
+            <td class="cell-main sp-date">{{ p.payment_date | dmy }}</td>
+            <td data-label="{{ t('suppliers.col_mode') }}">{{ p.mode }}{% if bank_name_by_id.get(p.bank_account_id) %}<span class="sp-sub">{{ bank_name_by_id[p.bank_account_id] }}</span>{% endif %}</td>
+            <td data-label="{{ t('suppliers.col_reference') }}" class="sp-wrap">{{ p.reference or "–" }}</td>
+            <td class="num" data-label="{{ t('suppliers.col_amount') }}">
+              {{ money(p.amount_minor) }}
+              {% if p.adjustment_minor %}<span class="sp-sub">{{ t("suppliers.adjustment_short", amount=rupees(p.adjustment_minor)) }}</span>{% endif %}
+            </td>
+            <td data-label="{{ t('suppliers.col_went_to') }}">
+              {% if p.status == "void" %}{{ status_chip("void") }}<span class="sp-sub">{{ p.void_reason }}</span>
+              {% else %}{{ alloc_chips(row.allocs) }}{% endif %}
+            </td>
+            <td class="sp-actions">
+              {% if p.document_id %}<a class="btn btn-ghost btn-sm" href="/documents/{{ p.document_id }}/preview?page=1" target="_blank" rel="noopener">{{ t("payments_list.proof") }}</a>{% endif %}
+              {% if is_owner and p.status != "void" %}
+              <a class="btn btn-ghost btn-sm" href="/payments/{{ p.id }}/edit">{{ t("payments_list.change_split") }}</a>
+              {{ confirm_button(t("payments_list.void_payment"), "/payments/" ~ p.id ~ "/void", t("payments_list.void_payment_title"),
+                                t("payments_list.void_payment_text"), reason=True, fields={"expected_version": p.version},
+                                trigger_class="btn btn-ghost btn-sm") }}
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    {% else %}
+    {% if not credit_notes_rows %}
+    {{ empty_state(t("suppliers.no_credit_notes"), action_url="/suppliers/" ~ s.id ~ "/credit-notes/new", action_label=t("suppliers.add_credit_note_btn"), icon_name="bill") }}
+    {% else %}
+    <div class="table-wrap">
+      <table class="table cards-on-phone">
+        <thead><tr>
+          <th>{{ t("suppliers.col_date") }}</th>
+          <th>{{ t("suppliers.col_type") }}</th>
+          <th>{{ t("suppliers.col_number") }}</th>
+          <th class="num">{{ t("suppliers.col_amount") }}</th>
+          <th>{{ t("suppliers.col_went_to") }}</th>
+          <th><span class="visually-hidden">{{ t("suppliers.col_actions") }}</span></th>
+        </tr></thead>
+        <tbody>
+          {% for row in credit_notes_rows %}
+          {% set cn = row.credit_note %}
+          <tr{% if cn.status == "void" %} class="sp-void"{% endif %}>
+            <td class="cell-main sp-date">{{ cn.note_date | dmy }}</td>
+            <td data-label="{{ t('suppliers.col_type') }}">{{ t("credit_notes.kind_" ~ cn.kind) }}{% if cn.reason %}<span class="sp-sub">{{ cn.reason }}</span>{% endif %}</td>
+            <td data-label="{{ t('suppliers.col_number') }}" class="sp-wrap">{{ cn.number or "–" }}</td>
+            <td class="num" data-label="{{ t('suppliers.col_amount') }}">{{ money(cn.amount_minor) }}</td>
+            <td data-label="{{ t('suppliers.col_went_to') }}">
+              {% if cn.status == "void" %}{{ status_chip("void") }}
+              {% else %}{{ alloc_chips(row.allocs) }}{% endif %}
+            </td>
+            <td class="sp-actions">
+              {% if is_owner and cn.status != "void" %}
+              {{ confirm_button(t("payments_list.void_cn"), "/credit-notes/" ~ cn.id ~ "/void", t("payments_list.void_cn_title"),
+                                t("payments_list.void_cn_text"), reason=True, fields={"supplier_id": s.id},
+                                trigger_class="btn btn-ghost btn-sm") }}
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+{% if is_owner %}{{ supplier_dialog("sp-edit-supplier", "/suppliers/" ~ s.id ~ "/edit", t("suppliers.edit_title"), sup=s, aliases_csv=selected_aliases_csv) }}{% endif %}
+{% endblock %}
+
+{% block toasts %}{% if banner %}{{ toast(banner) }}{% endif %}{% endblock %}

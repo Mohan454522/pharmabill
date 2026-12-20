@@ -112,8 +112,9 @@ def test_slice_2b_bank_passbook_apply_credit_adjustments_and_register_pdf(isolat
 
     # Record Payment Rs 1,000 with -Rs 266 discount adjustment via UPI -> clears INV-1266 & deducts Rs 1,000 from Bank!
     r_pay = client.post(
-        f"/suppliers/{sup_id}/pay",
+        "/payments/new",
         data={
+            "supplier_id": sup_id,
             "payment_date": today_iso(),
             "amount_rupees": "1000.00",
             "adjustment_rupees": "-266.00",
@@ -194,8 +195,9 @@ def test_real_proof_photo_upload_prefill_and_alias_matching(isolated_env) -> Non
         doc_id = doc.id
 
     r_save_pay = client.post(
-        f"/suppliers/{sup_id}/pay",
+        "/payments/new",
         data={
+            "supplier_id": sup_id,
             "payment_date": "2026-12-03",
             "amount_rupees": "1000.00",
             "mode": "UPI",
@@ -271,7 +273,7 @@ def test_unified_make_payment_entries_and_searchable_supplier_api(isolated_env) 
     # 3. Opening from a specific bill (/payments/new?bill_id=...) auto-selects BOTH supplier AND bill!
     r_bill_pay = client.get(f"/payments/new?bill_id={b_new_id}")
     assert r_bill_pay.status_code == 200
-    assert "Record Payment: Sri Balaji Pharma" in r_bill_pay.text
+    assert f'value="{balaji_id}" selected>Sri Balaji Pharma' in r_bill_pay.text
     assert 'value="850.00"' in r_bill_pay.text
 
     # 4. Submitting unified /payments/new pays SB-101 cleanly!

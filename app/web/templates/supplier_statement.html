@@ -1,82 +1,62 @@
 {% extends "base.html" %}
-{% block title %}{{ t("suppliers.statement_title") }} - {{ statement.supplier.name }}{% endblock %}
+{% from "_ui.html" import money, page_header, export_menu with context %}
+{% from "_period.html" import period_picker with context %}
+{% set s = statement.supplier %}
+{% block title %}{{ t("statement.title") }} - {{ s.name }}{% endblock %}
 
 {% block content %}
-<section class="card stack">
-  <div class="section-head">
-    <div>
-      <h1>{{ t("suppliers.statement_title") }}</h1>
-      <p style="margin:0;">
-        <strong>{{ statement.supplier.name }}</strong>
-        {% if statement.supplier.gstin %} &middot; GSTIN: {{ statement.supplier.gstin }}{% endif %}
-        {% if statement.supplier.phone %} &middot; {{ statement.supplier.phone }}{% endif %}
-      </p>
-    </div>
-    <div class="toolbar-actions no-print">
-      <button type="button" id="print-statement-btn" class="btn btn-primary">{{ t("suppliers.statement_print") }}</button>
-      <a href="/suppliers/{{ statement.supplier.id }}/statement.pdf?date_from={{ date_from }}&date_to={{ date_to }}" class="btn btn-secondary">{{ t("suppliers.statement_pdf") }}</a>
-      <a href="/suppliers?supplier_id={{ statement.supplier.id }}" class="btn btn-secondary">{{ t("suppliers.back_to_suppliers") }}</a>
-    </div>
-  </div>
+<a class="sp-back no-print" href="/suppliers?supplier_id={{ s.id }}">{{ s.name }}</a>
+{% set facts = [s.name] %}
+{% if s.gstin %}{% set _ = facts.append(t("suppliers.fact_gstin", gstin=s.gstin)) %}{% endif %}
+{% if s.phone %}{% set _ = facts.append(s.phone) %}{% endif %}
+{% set _ = facts.append(t("statement.period", start=(date_from | dmy) if date_from else t("statement.start"), end=(date_to | dmy) if date_to else t("statement.today"))) %}
+{% call page_header(t("statement.title"), facts | join(" · ")) %}
+{{ export_menu(pdf_url="/suppliers/" ~ s.id ~ "/statement.pdf?date_from=" ~ date_from ~ "&date_to=" ~ date_to) }}
+{% endcall %}
 
-  {% if error %}
-  <div class="alert alert-error">{{ error }}</div>
-  {% endif %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
 
-  <form method="get" action="/suppliers/{{ statement.supplier.id }}/statement" class="register-subfilters no-print">
-    <label class="inline-field">
-      <span>{{ t("register.date_from_label") }}</span>
-      <input type="date" name="date_from" value="{{ date_from }}">
-    </label>
-    <label class="inline-field">
-      <span>{{ t("register.date_to_label") }}</span>
-      <input type="date" name="date_to" value="{{ date_to }}">
-    </label>
-    <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
-    {% if date_from or date_to %}
-    <a href="/suppliers/{{ statement.supplier.id }}/statement" class="btn btn-secondary btn-sm">{{ t("register.clear_btn") }}</a>
-    {% endif %}
-  </form>
+<form method="get" action="/suppliers/{{ s.id }}/statement" class="section no-print">
+  {{ period_picker(preset, date_from, date_to, ("month", "last_month", "fy", "all")) }}
+</form>
 
-  <table class="register-table">
-    <thead>
-      <tr>
-        <th>Date</th>
-        <th>Entry</th>
-        <th>Reference</th>
-        <th class="num">Billed (+)</th>
-        <th class="num">Paid / CN (-)</th>
-        <th class="num">Balance</th>
-      </tr>
-    </thead>
+<div class="table-wrap">
+  <table class="table cards-on-phone">
+    <thead><tr>
+      <th>{{ t("statement.col_date") }}</th>
+      <th>{{ t("statement.col_entry") }}</th>
+      <th>{{ t("statement.col_ref") }}</th>
+      <th class="num">{{ t("statement.col_billed") }}</th>
+      <th class="num">{{ t("statement.col_paid") }}</th>
+      <th class="num">{{ t("statement.col_balance") }}</th>
+    </tr></thead>
     <tbody>
       <tr>
-        <td>{{ statement.date_from or statement.supplier.opening_balance_date or "-" }}</td>
-        <td><strong>Opening Balance</strong></td>
-        <td>-</td>
-        <td class="num">-</td>
-        <td class="num">-</td>
-        <td class="num"><strong>&#8377;{{ format_minor(statement.opening_minor) }}</strong></td>
+        {% set opening_date = statement.date_from or s.opening_balance_date %}
+        <td class="sp-date" data-label="{{ t('statement.col_date') }}">{{ opening_date | dmy if opening_date else "–" }}</td>
+        <td class="cell-main">{{ t("statement.opening") }}</td>
+        <td class="sp-pc-only"></td><td class="sp-pc-only"></td><td class="sp-pc-only"></td>
+        <td class="num" data-label="{{ t('statement.col_balance') }}">{{ money(statement.opening_minor) }}</td>
       </tr>
       {% for row in statement.rows %}
       <tr>
-        <td>{{ row.date }}</td>
-        <td>{{ row.kind }}{% if row.details %} <span class="muted">({{ row.details }})</span>{% endif %}</td>
-        <td>{{ row.ref }}</td>
-        <td class="num">{% if row.debit_minor %}&#8377;{{ format_minor(row.debit_minor) }}{% else %}-{% endif %}</td>
-        <td class="num">{% if row.credit_minor %}&#8377;{{ format_minor(row.credit_minor) }}{% else %}-{% endif %}</td>
-        <td class="num">&#8377;{{ format_minor(row.running_minor) }}</td>
+        <td class="sp-date" data-label="{{ t('statement.col_date') }}">{{ row.date | dmy }}</td>
+        <td class="cell-main">{{ row.kind }}{% if row.details %}<span class="sp-sub">{{ row.details }}</span>{% endif %}</td>
+        <td data-label="{{ t('statement.col_ref') }}" class="sp-wrap">{{ row.ref or "–" }}</td>
+        <td class="num" data-label="{{ t('statement.col_billed') }}">{{ money(row.debit_minor) if row.debit_minor else "–" }}</td>
+        <td class="num" data-label="{{ t('statement.col_paid') }}">{{ money(row.credit_minor) if row.credit_minor else "–" }}</td>
+        <td class="num" data-label="{{ t('statement.col_balance') }}">{{ money(row.running_minor) }}</td>
       </tr>
       {% endfor %}
     </tbody>
     <tfoot>
       <tr>
-        <td colspan="3"><strong>Period Totals / Closing Balance</strong></td>
-        <td class="num"><strong>&#8377;{{ format_minor(statement.total_billed_minor) }}</strong></td>
-        <td class="num"><strong>&#8377;{{ format_minor(statement.total_paid_minor + statement.total_credit_notes_minor) }}</strong></td>
-        <td class="num"><strong>&#8377;{{ format_minor(statement.closing_minor) }}</strong></td>
+        <td class="cell-main" colspan="3">{{ t("statement.closing") }}</td>
+        <td class="num" data-label="{{ t('statement.col_billed') }}">{{ money(statement.total_billed_minor) }}</td>
+        <td class="num" data-label="{{ t('statement.col_paid') }}">{{ money(statement.total_paid_minor + statement.total_credit_notes_minor) }}</td>
+        <td class="num" data-label="{{ t('statement.col_balance') }}">{{ money(statement.closing_minor) }}</td>
       </tr>
     </tfoot>
   </table>
-</section>
+</div>
 {% endblock %}
