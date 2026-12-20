@@ -1,67 +1,49 @@
 {% extends "base.html" %}
-{% block title %}{{ t("capture.title") }} - {{ t("app.name") }}{% endblock %}
+{% from "_ui.html" import page_header with context %}
+{% block title %}{{ t("capture.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card">
-  <h1>{{ t("capture.title") }}</h1>
-  <p class="muted">{{ t("capture.subtitle") }}</p>
+<div class="form-page">
+  {{ page_header(t("capture.title"), t("capture.hint")) }}
 
-  {% if error %}
-  <div class="alert alert-error">{{ error }}</div>
-  {% endif %}
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+  {% include "_bc_upload_queue.html" %}
 
-  <div id="upload-retry-banner" class="alert alert-warn retry-banner"
-       data-msg-queued="{{ t('capture.retry_queue_banner', count='{count}') }}"
-       hidden>
-    <span id="upload-retry-text"></span>
-    <div class="retry-banner-actions">
-      <button type="button" class="btn btn-primary btn-sm" id="upload-retry-now">{{ t("capture.retry_queue_btn") }}</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="upload-retry-clear">{{ t("capture.retry_queue_clear") }}</button>
-    </div>
-  </div>
-
-  <form method="post" action="/bills/new" enctype="multipart/form-data" data-upload-queue="1" class="stack capture-card">
-    <label class="field">
-      <span>{{ t("capture.paper_file_label") }}</span>
-      <input type="text" name="paper_file_no" maxlength="64" placeholder="{{ t('capture.paper_file_placeholder') }}">
-    </label>
-    <label class="radio-row">
-      <input type="checkbox" name="one_bill" value="1">
-      <span>{{ t("capture.one_bill_label") }}</span>
-    </label>
-    <div class="capture-buttons">
-      <label class="btn btn-primary btn-lg file-trigger">
-        <span>{{ t("capture.camera_button") }}</span>
-        <input type="file" name="files" accept="image/*" capture="environment" data-auto-submit="1" class="sr-file">
+  <form method="post" action="/bills/new" enctype="multipart/form-data" data-upload-queue="1" class="card stack">
+    {# Phone: Take photo first. PC (fine pointer): no camera, Choose files is the main button and the box takes dropped files. #}
+    <div class="bc-drop" id="bc-drop">
+      <label class="btn btn-primary btn-lg bc-pick bc-camera">
+        {{ t("capture.camera_button") }}
+        <input type="file" name="files" accept="image/*" capture="environment" data-auto-submit="1" class="bc-file">
       </label>
-      <label class="btn btn-secondary btn-lg file-trigger">
-        <span>{{ t("capture.files_button") }}</span>
-        <input type="file" name="files" accept="image/*,.pdf,application/pdf" multiple data-auto-submit="1" class="sr-file">
+      <label class="btn btn-secondary btn-lg bc-pick bc-files">
+        {{ t("capture.files_button") }}
+        <input type="file" name="files" accept="image/*,.pdf,application/pdf" multiple data-auto-submit="1" class="bc-file">
+      </label>
+      <p class="bc-drop-hint">{{ t("capture.drop_hint") }}</p>
+    </div>
+
+    <div id="capture-session" class="alert alert-info bc-session" hidden aria-live="polite"
+         data-msg-sent="{{ t('capture.session_sent', count='{count}') }}"
+         data-msg-sending="{{ t('capture.session_sending', count='{count}') }}"
+         data-msg-skipped="{{ t('capture.session_skipped', count='{count}') }}">
+      <span><strong id="capture-sent-count"></strong> <span id="capture-status"></span></span>
+      <a href="/drafts" class="btn btn-secondary btn-sm">{{ t("capture.session_check_btn") }}</a>
+    </div>
+
+    <div class="form-grid">
+      <label class="check"><input type="checkbox" name="one_bill" value="1"> {{ t("capture.one_bill_label") }}</label>
+      <label class="check"><input type="checkbox" id="stay-mode" checked> {{ t("capture.stay_label") }}</label>
+      <label class="field">
+        <span>{{ t("capture.paper_file_label") }}</span>
+        <input type="text" name="paper_file_no" maxlength="64" placeholder="{{ t('capture.paper_file_placeholder') }}">
       </label>
     </div>
-    <label class="radio-row">
-      <input type="checkbox" id="stay-mode" checked>
-      <span>{{ t("capture.stay_label") }}</span>
-    </label>
-    <p class="muted" style="margin:0; font-size:0.88rem;">{{ t("capture.upload_help") }}</p>
-    <noscript>
-      <button type="submit" class="btn btn-primary">{{ t("capture.upload_button") }}</button>
-    </noscript>
+    <noscript><button type="submit" class="btn btn-primary">{{ t("capture.upload_button") }}</button></noscript>
   </form>
 
-  <div id="capture-session" class="alert alert-info capture-session" hidden aria-live="polite"
-       data-msg-sent="{{ t('capture.session_sent', count='{count}') }}"
-       data-msg-sending="{{ t('capture.session_sending', count='{count}') }}"
-       data-msg-skipped="{{ t('capture.session_skipped', count='{count}') }}">
-    <div>
-      <strong id="capture-sent-count"></strong>
-      <div id="capture-status" class="capture-status muted"></div>
-    </div>
-    <a href="/drafts" class="btn btn-primary">{{ t("capture.session_check_btn") }}</a>
-  </div>
-</section>
-
-<form method="post" action="/bills/manual">
-  <button type="submit" class="btn btn-link">{{ t("capture.manual_button") }}</button>
-</form>
+  <form method="post" action="/bills/manual" class="bc-manual">
+    <button type="submit" class="btn btn-ghost">{{ t("capture.manual_button") }}</button>
+  </form>
+</div>
 {% endblock %}

@@ -47,7 +47,7 @@ def test_manual_bill_confirm_reopen_and_register(isolated_env) -> None:
     # Review page loads
     rev = client.get(bill_url)
     assert rev.status_code == 200
-    assert "Review &amp; Confirm Bill" in rev.text
+    assert "<h1 class=\"page-title\">Check bill</h1>" in rev.text
 
     # Add inline supplier via JSON API
     sup_resp = client.post(
@@ -78,7 +78,7 @@ def test_manual_bill_confirm_reopen_and_register(isolated_env) -> None:
     # Confirmed view shows Reopen as Draft button (FR-REV-12)
     view_resp = client.get(bill_url)
     assert view_resp.status_code == 200
-    assert "Reopen as Draft" in view_resp.text
+    assert "Reopen as draft" in view_resp.text
     assert "INV-900" in view_resp.text
 
     # Reopen as draft and verify it returns to editable draft
@@ -90,7 +90,7 @@ def test_manual_bill_confirm_reopen_and_register(isolated_env) -> None:
     assert r_reopen.status_code == 303
     reopened_page = client.get(r_reopen.headers["location"])
     assert "Bill reopened as draft" in reopened_page.text
-    assert "Confirm Bill" in reopened_page.text
+    assert 'id="review-form"' in reopened_page.text
 
     # Re-confirm with corrected bill number
     client.post(
@@ -242,7 +242,7 @@ def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> 
     assert r_sep.headers["location"] == "/drafts?queued=2"
 
     drafts_html = client.get(r_sep.headers["location"]).text
-    assert "2 separate bills queued for OCR" in drafts_html
+    assert "2 bills added. Reading them now." in drafts_html
     poll_items = client.get("/drafts/poll").json()["items"]
     assert len(poll_items) == 2
     assert all(item["running"] is True for item in poll_items)
@@ -263,7 +263,7 @@ def test_batch_separate_bills_vs_multipage_and_review_add_page(isolated_env) -> 
     one_bill_id = one_url.rsplit("/", 1)[-1]
     rev_one = client.get(one_url)
     assert rev_one.status_code == 200
-    assert "Bill Image (2)" in rev_one.text
+    assert rev_one.text.count('class="seg-btn bc-page-chip"') == 2
     assert client.get(f"/bills/{one_bill_id}/ocr-status").json()["running"] is True
 
     # Adding a page on Review automatically queues OCR for the added page
@@ -341,7 +341,7 @@ def test_one_add_bill_form_for_phone_and_pc_and_live_biz_dup_warning(isolated_en
     # After OCR runs, /ocr-data returns biz_dup warning for live polling banner
     data2 = client.get(f"/bills/{b2_id}/ocr-data").json()
     assert data2["warnings"]["biz_dup_url"] == f"/bills/{b1_id}"
-    assert "Duplicate warning" in data2["warnings"]["biz_dup_message"]
+    assert "Already entered" in data2["warnings"]["biz_dup_message"]
     assert 'id="biz-dup-banner"' in client.get(f"/bills/{b2_id}").text
 
 
@@ -362,10 +362,10 @@ def test_inline_edit_supplier_updates_dropdown_and_confirmed_bill(isolated_env) 
     assert created.status_code == 200
     sup_id = created.json()["id"]
 
-    # Review page renders the Edit selected supplier toggle & panel when a supplier is linked
+    # Review page renders the owner's Edit supplier button & sheet when a supplier is linked
     rev_html = client.get(f"/bills/{bill_id}").text
     assert 'id="toggle-edit-supplier"' in rev_html
-    assert 'id="inline-edit-supplier-panel"' in rev_html
+    assert 'id="bc-sup-edit"' in rev_html
 
     # Invalid blank name returns JSON 400 cleanly
     bad_edit = client.post(

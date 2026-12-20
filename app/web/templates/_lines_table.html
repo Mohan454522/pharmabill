@@ -1,58 +1,72 @@
-{# Medicine lines of a bill. editable=True renders inputs that post with the bill form. #}
+{# Medicine lines of a bill. editable=True: inputs that post with the bill form, plus two empty rows to add
+   (also rendered by /bills/{id}/ocr-data, so keep it free of page context). Read-only: table, cards on phone. #}
+{% macro line_row(n, id, desc="", batch="", exp="", mrp="", rate="", qty="", title="", edited=False) %}
+<tr{% if edited %} class="is-selected-row"{% endif %}>
+  <td class="bc-ln-no">{{ n }}</td>
+  <td class="bc-ln-desc" data-label="{{ t('lines.medicine') }}"><input type="hidden" name="line_id" value="{{ id }}"><input type="text" name="line_desc" value="{{ desc }}" maxlength="240" aria-label="{{ t('lines.medicine') }}"{% if title %} title="{{ title }}"{% endif %}{% if id == 'new' %} placeholder="{{ t('lines.add_placeholder') }}"{% endif %}></td>
+  <td data-label="{{ t('lines.batch') }}"><input type="text" name="line_batch" value="{{ batch }}" maxlength="64" aria-label="{{ t('lines.batch') }}"></td>
+  <td data-label="{{ t('lines.expiry') }}"><input type="text" name="line_exp" value="{{ exp }}" placeholder="MM/YY" maxlength="8" aria-label="{{ t('lines.expiry') }}"></td>
+  <td data-label="{{ t('lines.mrp') }}"><input type="text" inputmode="decimal" name="line_mrp" value="{{ mrp }}" class="num" aria-label="{{ t('lines.mrp') }}"></td>
+  <td data-label="{{ t('lines.rate') }}"><input type="text" inputmode="decimal" name="line_rate" value="{{ rate }}" class="num" aria-label="{{ t('lines.rate') }}"></td>
+  <td class="bc-ln-qty" data-label="{{ t('lines.qty') }}"><input type="text" inputmode="decimal" name="line_qty" value="{{ qty }}" class="num" aria-label="{{ t('lines.qty') }}"></td>
+</tr>
+{% endmacro %}
+
 {% if editable %}
-<p class="muted">{{ t("lines.edit_hint") }}</p>
-{% endif %}
-{% if not lines and not editable %}
-<p class="muted">{{ t("review.no_line_items") }}</p>
-{% else %}
-<div class="register-table-wrap">
-<table class="register-table lines-table">
-  <thead>
-    <tr>
-      <th>#</th>
-      <th>{{ t("lines.medicine") }}</th>
-      <th>{{ t("lines.batch") }}</th>
-      <th>{{ t("lines.expiry") }}</th>
-      <th class="num">{{ t("lines.mrp") }}</th>
-      <th class="num">{{ t("lines.rate") }}</th>
-      <th class="num">{{ t("lines.qty") }}</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for ln in lines %}
-    <tr {% if ln.is_user_edited %}class="is-selected-row"{% endif %}>
-      <td>{{ loop.index }}</td>
-      {% if editable %}
-      <td><input type="hidden" name="line_id" value="{{ ln.id }}"><input type="text" name="line_desc" value="{{ ln.description or '' }}" maxlength="240" title="{{ ln.raw_text }}"></td>
-      <td><input type="text" name="line_batch" value="{{ ln.batch_no or '' }}" maxlength="64" class="input-sm"></td>
-      <td><input type="text" name="line_exp" value="{{ ln.expiry_text if ln.expiry_text is defined else format_expiry(ln.expiry_date, ln.expiry_raw) }}" placeholder="MM/YY" maxlength="8" class="input-xs"></td>
-      <td><input type="text" inputmode="decimal" name="line_mrp" value="{{ ln.mrp_text if ln.mrp_text is defined else format_minor(ln.mrp_minor) }}" class="input-sm num"></td>
-      <td><input type="text" inputmode="decimal" name="line_rate" value="{{ ln.rate_text if ln.rate_text is defined else format_minor(ln.rate_minor) }}" class="input-sm num"></td>
-      <td><input type="text" inputmode="decimal" name="line_qty" value="{{ ln.qty_text if ln.qty_text is defined else ('%g'|format(ln.qty) if ln.qty is not none else '') }}" class="input-xs num"></td>
-      {% else %}
-      <td>{{ ln.description or ln.raw_text[:60] }}</td>
-      <td><a href="/batch-search?q={{ ln.batch_no|urlencode }}">{{ ln.batch_no or "" }}</a></td>
-      <td>{{ format_expiry(ln.expiry_date, ln.expiry_raw) }}</td>
-      <td class="num">{{ format_minor(ln.mrp_minor) }}</td>
-      <td class="num">{{ format_minor(ln.rate_minor) }}</td>
-      <td class="num">{{ '%g'|format(ln.qty) if ln.qty is not none else '' }}</td>
-      {% endif %}
-    </tr>
-    {% endfor %}
-    {% if editable %}
-    {% for _ in range(2) %}
-    <tr class="new-line-row">
-      <td>+</td>
-      <td><input type="hidden" name="line_id" value="new"><input type="text" name="line_desc" value="" maxlength="240" placeholder="{{ t('lines.add_placeholder') }}"></td>
-      <td><input type="text" name="line_batch" value="" maxlength="64" class="input-sm"></td>
-      <td><input type="text" name="line_exp" value="" placeholder="MM/YY" maxlength="8" class="input-xs"></td>
-      <td><input type="text" inputmode="decimal" name="line_mrp" value="" class="input-sm num"></td>
-      <td><input type="text" inputmode="decimal" name="line_rate" value="" class="input-sm num"></td>
-      <td><input type="text" inputmode="decimal" name="line_qty" value="" class="input-xs num"></td>
-    </tr>
-    {% endfor %}
-    {% endif %}
-  </tbody>
-</table>
+<p class="field-hint">{{ t("lines.edit_hint") }}</p>
+<div class="bc-lines-wrap">
+  <table class="bc-lines">
+    <thead>
+      <tr>
+        <th class="bc-ln-no">#</th>
+        <th>{{ t("lines.medicine") }}</th>
+        <th>{{ t("lines.batch") }}</th>
+        <th>{{ t("lines.expiry") }}</th>
+        <th class="num">{{ t("lines.mrp") }}</th>
+        <th class="num">{{ t("lines.rate") }}</th>
+        <th class="num">{{ t("lines.qty") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ln in lines %}
+      {{ line_row(loop.index, ln.id, ln.description or "", ln.batch_no or "",
+                  ln.expiry_text if ln.expiry_text is defined else format_expiry(ln.expiry_date, ln.expiry_raw),
+                  ln.mrp_text if ln.mrp_text is defined else format_minor(ln.mrp_minor),
+                  ln.rate_text if ln.rate_text is defined else format_minor(ln.rate_minor),
+                  ln.qty_text if ln.qty_text is defined else ('%g' | format(ln.qty) if ln.qty is not none else ''),
+                  title=ln.raw_text, edited=ln.is_user_edited) }}
+      {% endfor %}
+      {% for _ in range(2) %}{{ line_row("+", "new") }}{% endfor %}
+    </tbody>
+  </table>
 </div>
+{% elif lines %}
+<div class="table-wrap">
+  <table class="table cards-on-phone">
+    <thead>
+      <tr>
+        <th>{{ t("lines.medicine") }}</th>
+        <th>{{ t("lines.batch") }}</th>
+        <th>{{ t("lines.expiry") }}</th>
+        <th class="num">{{ t("lines.mrp") }}</th>
+        <th class="num">{{ t("lines.rate") }}</th>
+        <th class="num">{{ t("lines.qty") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ln in lines %}
+      <tr>
+        <td class="cell-main bc-ln-name">{{ ln.description or ln.raw_text[:60] }}</td>
+        <td data-label="{{ t('lines.batch') }}">{% if ln.batch_no %}<a href="/batch-search?q={{ ln.batch_no | urlencode }}">{{ ln.batch_no }}</a>{% else %}–{% endif %}</td>
+        <td data-label="{{ t('lines.expiry') }}">{{ format_expiry(ln.expiry_date, ln.expiry_raw) or "–" }}</td>
+        <td class="num" data-label="{{ t('lines.mrp') }}">{{ rupees(ln.mrp_minor) }}</td>
+        <td class="num" data-label="{{ t('lines.rate') }}">{{ rupees(ln.rate_minor) }}</td>
+        <td class="num" data-label="{{ t('lines.qty') }}">{{ '%g' | format(ln.qty) if ln.qty is not none else '–' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">{{ t("lines.none") }}</p>
 {% endif %}

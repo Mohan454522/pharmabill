@@ -1,0 +1,8 @@
+{# Photos waiting on this device to be sent (app.js P1 upload queue shows it). Used by Add bill and Check a bill. #}
+<div id="upload-retry-banner" class="alert alert-warn" data-msg-queued="{{ t('capture.retry_queue_banner', count='{count}') }}" hidden>
+  <span id="upload-retry-text"></span>
+  <div class="alert-actions">
+    <button type="button" class="btn btn-secondary btn-sm" id="upload-retry-now">{{ t("capture.retry_queue_btn") }}</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="upload-retry-clear">{{ t("capture.retry_queue_clear") }}</button>
+  </div>
+</div>

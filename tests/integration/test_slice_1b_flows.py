@@ -91,9 +91,9 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
 
     # Read-only confirmed bill shows Edit Bill & Void Bill buttons + Start page shows monthly billed total
     confirmed_html = client.get(b1_url).text
-    assert "Edit Bill" in confirmed_html
-    assert "Void Bill" in confirmed_html
-    assert "Revision History (0)" in confirmed_html
+    assert 'id="edit-confirmed-btn"' in confirmed_html
+    assert 'action="/bills/' + b1_id + '/void"' in confirmed_html  # Void dialog (owner)
+    assert "History (0)" in confirmed_html
 
     start_html = client.get("/").text
     assert "This month" in start_html and "Bills (1)" in start_html
@@ -101,7 +101,7 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
 
     # Open Edit mode (?edit=1) and test stale version conflict + valid edit creating Revision #1
     edit_page = client.get(f"{b1_url}?edit=1").text
-    assert "Edit Confirmed Bill" in edit_page
+    assert "Edit confirmed bill" in edit_page and 'id="bc-edit-dialog"' in edit_page
 
     stale_edit = client.post(
         f"/bills/{b1_id}/edit",
@@ -134,9 +134,9 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
     )
     assert ok_edit.status_code == 303
     after_edit_html = client.get(b1_url).text
-    assert "Revision History (1)" in after_edit_html
+    assert "History (1)" in after_edit_html
     assert "Corrected grand total" in after_edit_html
-    assert "1250.50" in after_edit_html
+    assert "₹1,250.50" in after_edit_html and "₹1,200.00" in after_edit_html  # new total + value before the edit
 
     # Duplicate bill blocked (409 + override box), then confirmed via is_duplicate_override=1 + reason
     b2 = client.post("/bills/manual", follow_redirects=False)
@@ -151,7 +151,7 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
         },
     )
     assert dup_resp.status_code == 409
-    assert 'id="duplicate-override-box"' in dup_resp.text
+    assert 'id="bc-dup-dialog"' in dup_resp.text and 'name="is_duplicate_override" value="1"' in dup_resp.text
     assert f'/bills/{b1_id}' in dup_resp.text
 
     dup_override_ok = client.post(
@@ -187,10 +187,9 @@ def test_slice_1b_edit_revisions_void_duplicate_override_and_start_totals(isolat
     )
     assert ok_void.status_code == 303
     void_html = client.get(b2_url := f"/bills/{b2_id}").text
-    assert "Void Bill" in void_html
-    assert "Edit Bill" not in void_html
-    assert "Revision History (1)" in void_html
-    assert "Wrong entry" in void_html
+    assert "Voided " in void_html and "Wrong entry" in void_html  # banner: when, who, why
+    assert 'id="edit-confirmed-btn"' not in void_html and "/void\"" not in void_html  # no owner actions left
+    assert "History (1)" in void_html
     assert "INV-1B-1" in client.get("/bills?status_filter=void").text
 
 

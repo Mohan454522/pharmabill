@@ -1,72 +1,44 @@
 {% extends "base.html" %}
-{% block title %}{{ t("drafts.title") }} - {{ t("app.name") }}{% endblock %}
+{% from "_ui.html" import icon, page_header, empty_state, confirm_button, toast with context %}
+{% block title %}{{ t("drafts.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card" data-drafts-poll="1">
-  {% include "_bills_tabs.html" %}
-  <div class="section-head">
-    <div>
-      <h1>{{ t("drafts.title") }}</h1>
-      <p class="muted">{{ t("drafts.subtitle") }}</p>
-    </div>
-    <div class="toolbar-actions">
-      {% if first_to_check %}
-      <a href="/bills/{{ first_to_check }}" class="btn btn-primary">{{ t("drafts.start_checking_btn") }}</a>
-      {% endif %}
-    </div>
-  </div>
+{% call page_header(t("drafts.title"), t("drafts.sub", count=draft_cards|length) if draft_cards else "") %}
+  {% if first_to_check %}<a href="/bills/{{ first_to_check }}" class="btn btn-primary bc-start">{{ t("drafts.start_checking_btn") }}</a>{% endif %}
+{% endcall %}
+{% include "_bills_tabs.html" %}
 
-  {% for banner in banners %}
-  <div class="alert alert-info">{{ banner }}</div>
-  {% endfor %}
-
+{# app.js P1 polls /drafts/poll: reading chips update live, the list reloads when drafts come or go. #}
+<div data-drafts-poll="1">
   {% if not draft_cards %}
-  <p class="muted">{{ t("drafts.empty") }}</p>
+  {{ empty_state(t("drafts.empty"), t("drafts.empty_text"), action_url="/bills/new", action_label=t("nav.add_bill")) }}
   {% else %}
-  <div class="drafts-list">
+  <div class="list">
     {% for item in draft_cards %}
-    <article class="draft-row" data-bill-id="{{ item.bill.id }}">
-      <div class="draft-thumb-wrap">
-        {% if item.first_preview_url %}
-        <img src="{{ item.first_preview_url }}" alt="Preview" class="mini-thumb">
-        {% else %}
-        <span class="badge badge-muted">{{ t("drafts.manual_badge") }}</span>
-        {% endif %}
-      </div>
-
-      <div class="draft-main">
-        <div class="draft-title">
-          <strong data-role="supplier-name">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</strong>
-          <span class="muted" data-role="bill-no">{{ item.bill.bill_no or t("drafts.untitled") }}</span>
-        </div>
-        <div class="draft-meta">
-          <span class="badge {% if item.ocr_status.running %}badge-info{% elif item.ocr_status.state == 'failed' %}badge-warn{% else %}badge-ok{% endif %}" data-role="ocr-label">
-            {{ t("drafts.status_" ~ item.ocr_status.state) }}
-          </span>
-          <span class="muted">{{ t("drafts.pages_count", count=item.pages_count) }}</span>
-          <strong data-role="total" {% if item.bill.total_minor is none %}hidden{% endif %}>
-            {% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% endif %}
-          </strong>
-          {% if item.entered_as %}
-          <a class="badge badge-warn" data-role="entered-as" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>
-          {% else %}
-          <a class="badge badge-warn" data-role="entered-as" href="" hidden>{{ t("drafts.already_entered_badge") }}</a>
-          {% endif %}
-          {% if item.same_photo %}
-          <span class="badge badge-warn">{{ t("drafts.same_photo_badge") }}</span>
-          {% endif %}
-        </div>
-      </div>
-
-      <div class="draft-action">
-        <a href="/bills/{{ item.bill.id }}" class="btn btn-secondary">{{ t("drafts.open_button") }}</a>
-        <form method="post" action="/bills/{{ item.bill.id }}/discard" data-confirm="{{ t('drafts.discard_confirm') }}">
-          <button type="submit" class="btn btn-link btn-sm">{{ t("drafts.discard_button") }}</button>
-        </form>
-      </div>
-    </article>
+    {% set st = item.ocr_status %}
+    <div class="list-row bc-draft" data-bill-id="{{ item.bill.id }}">
+      <span class="bc-thumb">
+        {% if item.first_preview_url %}<img src="{{ item.first_preview_url }}" alt="" loading="lazy">
+        {% else %}{{ icon("bill") }}{% endif %}
+      </span>
+      <span class="list-main">
+        <a class="list-title bc-draft-link" href="/bills/{{ item.bill.id }}" data-role="supplier-name">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</a>
+        <span class="list-meta"><span data-role="bill-no">{{ item.bill.bill_no or t("drafts.untitled") }}</span> · {{ t("drafts.pages_count", count=item.pages_count) }}</span>
+        <span class="bc-chips">
+          <span class="badge {{ 'badge-info' if st.running else ('badge-warn' if st.state == 'failed' else ('badge-ok' if st.state == 'done' else 'badge-muted')) }}" data-role="ocr-label">{{ item.ocr_label }}</span>
+          <a class="badge badge-warn bc-over" data-role="entered-as" href="{{ '/bills/' ~ item.entered_as.id if item.entered_as else '' }}" {% if not item.entered_as %}hidden{% endif %}>{{ t("drafts.already_entered_badge") }}</a>
+          {% if item.same_photo %}<span class="badge badge-warn">{{ t("drafts.same_photo_badge") }}</span>{% endif %}
+        </span>
+      </span>
+      <span class="list-end">
+        <span class="money" data-role="total">{{ rupees(item.bill.total_minor) }}</span>
+        <span class="bc-over">{{ confirm_button(t("drafts.discard_button"), "/bills/" ~ item.bill.id ~ "/discard", t("drafts.discard_title"), t("drafts.discard_confirm"), trigger_class="btn btn-ghost btn-sm") }}</span>
+      </span>
+    </div>
     {% endfor %}
   </div>
   {% endif %}
-</section>
+</div>
 {% endblock %}
+
+{% block toasts %}{% if banners %}{{ toast(banners | join(" "), "warn" if banners_warn else "") }}{% endif %}{% endblock %}
