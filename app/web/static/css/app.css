@@ -1934,6 +1934,409 @@ body:not(.has-nav) .toast-region {
 /* == end P3 == */
 
 /* == P4 bank-people (.bk-) == */
+/* Narrow centred pages: Pick person, Owner PIN, First setup, Owner only */
+.bk-auth {
+  max-width: 480px;
+  margin: var(--s-2) auto 0;
+}
+
+.bk-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Pick person: big name tiles; the owner's tile opens its own PIN box */
+.bk-tiles {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.bk-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--s-3) var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  font-size: var(--fs-lg);
+  text-align: left;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-press) var(--ease-out);
+}
+
+.bk-tile::-webkit-details-marker {
+  display: none;
+}
+
+.bk-tile:active {
+  transform: scale(0.985);
+}
+
+.bk-tile .staff-avatar {
+  width: 40px;
+  height: 40px;
+  font-size: var(--fs-md);
+  flex-shrink: 0;
+}
+
+.bk-tile > .icon {
+  color: var(--text-2);
+}
+
+.bk-tile-pin[open] > .bk-tile {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bk-tile:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-2);
+  }
+}
+
+.bk-pin-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+  padding: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+
+@starting-style {
+  .bk-tile-pin[open] .bk-pin-form {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* 4-digit PIN box: big, spaced digits; phones show the number pad (inputmode) */
+.bk-pin {
+  width: 100%;
+  max-width: 12rem;
+  min-height: 56px;
+  padding-left: 0.6em;
+  font-size: var(--fs-2xl);
+  letter-spacing: 0.6em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-lock,
+.bk-lock form,
+.bk-pin-form .field,
+.bk-lock .field {
+  align-items: center;
+  text-align: center;
+}
+
+.bk-lock form,
+.bk-pin-form .field {
+  width: 100%;
+}
+
+.bk-lock-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+
+.bk-lock-icon .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.bk-lock .alert {
+  margin: 0;
+}
+
+/* Bank: account switcher, period filter, passbook rows */
+.bk-switch {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  margin-bottom: var(--s-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bk-switch .seg-btn {
+  gap: var(--s-2);
+  text-decoration: none;
+}
+
+.bk-switch-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bk-switch .money {
+  font-weight: 500;
+}
+
+.bk-period-line {
+  margin: 0;
+}
+
+.bk-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-3);
+}
+
+.bk-meta {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+a.bk-meta {
+  color: var(--accent);
+}
+
+.bk-passbook .cell-main {
+  min-width: 12rem;
+}
+
+.bk-date {
+  white-space: nowrap;
+}
+
+.bk-ref {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 760px) {
+  .bk-ref {
+    max-width: 14rem;
+  }
+}
+
+.bk-row-end {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bk-void-row td {
+  color: var(--text-2);
+}
+
+.bk-void-row .money {
+  text-decoration: line-through;
+}
+
+@media (max-width: 759px) {
+  .bk-passbook td::before {
+    flex-shrink: 0;
+  }
+
+  .bk-passbook td.bk-row-end {
+    justify-content: flex-end;
+  }
+}
+
+/* Bank entry / account dialogs: a panel on PC, a bottom sheet on phones */
+.bk-sheet {
+  width: min(560px, calc(100vw - 2rem));
+}
+
+@media (max-width: 599px) {
+  .bk-sheet:modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - var(--s-6));
+    margin: auto 0 0;
+    padding-bottom: calc(var(--s-5) + var(--safe-bottom));
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+
+  @starting-style {
+    .bk-sheet[open] {
+      transform: translateY(32px);
+    }
+  }
+}
+
+.bk-slip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-4);
+  padding: var(--s-3);
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+}
+
+.bk-slip .field {
+  flex: 1 1 220px;
+}
+
+.bk-slip.is-read {
+  flex-wrap: nowrap;
+  align-items: center;
+  background: var(--accent-soft);
+  border-style: solid;
+  border-color: var(--border);
+  font-size: var(--fs-sm);
+}
+
+.bk-slip.is-read p {
+  margin: 0;
+}
+
+.bk-slip-thumb {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.bk-fieldset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bk-fieldset legend {
+  margin-bottom: var(--s-1);
+  padding: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* Add / take away only matters for an adjustment */
+.bk-entry:not(:has(input[name="kind"][value="adjustment"]:checked)) .bk-adj {
+  display: none;
+}
+
+/* Settings */
+.bk-settings .card {
+  margin-bottom: var(--s-4);
+}
+
+/* Phones: the raised "Add bill" would sit on top of the sticky Save button */
+@media (max-width: 899px) {
+  body:has(.bk-settings) .addbill {
+    display: none;
+  }
+}
+
+.bk-check-off {
+  color: var(--text-2);
+  cursor: not-allowed;
+}
+
+.bk-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-people li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 52px;
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.bk-people li:first-child {
+  border-top: 0;
+}
+
+.bk-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2) var(--s-3);
+}
+
+.bk-inline-form .field {
+  flex: 1 1 220px;
+}
+
+.bk-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+
+.bk-qr img {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  image-rendering: pixelated;
+}
+
+.bk-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-2) var(--s-4);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.bk-qr .bk-facts {
+  flex: 1 1 260px;
+}
+
+.bk-facts dt {
+  color: var(--text-2);
+}
+
+.bk-facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bk-facts code {
+  user-select: all;
+}
+
+@media (max-width: 599px) {
+  .bk-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .bk-facts dd {
+    margin-bottom: var(--s-2);
+  }
+}
 /* == end P4 == */
 
 /* LEGACY: remove when all pages use docs/design.md */

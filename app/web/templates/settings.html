@@ -1,91 +1,116 @@
 {% extends "base.html" %}
-{% from "_ui.html" import release_notes_card with context %}
+{% from "_ui.html" import page_header, release_notes_card, toast with context %}
 {% block title %}{{ t("settings.title") }} - {{ t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card narrow-card">
-  <h1>{{ t("settings.title") }}</h1>
-  {% if banner %}<div class="alert alert-info">{{ banner }}</div>{% endif %}
-  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
-  <form method="post" action="/settings" class="stack">
-    <label class="field">
-      <span>{{ t("settings.shop_name") }}</span>
-      <input type="text" name="shop_name" value="{{ shop_name_value }}" required maxlength="120">
-      <small class="muted">{{ t("settings.shop_name_hint") }}</small>
-    </label>
-    <label class="field">
-      <span>{{ t("settings.credit_days") }}</span>
-      <input type="number" name="default_credit_days" value="{{ credit_days_value }}" min="0" max="365" required inputmode="numeric">
-      <small class="muted">{{ t("settings.credit_days_hint") }}</small>
-    </label>
-    <fieldset class="mode-fieldset">
-      <legend>{{ t("settings.pin_title") }}</legend>
-      <p class="muted">{{ t("settings.pin_on") if pin_set else t("settings.pin_off") }}</p>
+<div class="form-page bk-page bk-settings">
+{{ page_header(t("settings.title"), t("settings.subtitle")) }}
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+{# Sections 1-2 are one form (one Save); "Give them N days" posts its own form from inside it. #}
+<form id="bk-credit-form" method="post" action="/settings/apply-credit-days" hidden></form>
+<form method="post" action="/settings">
+  <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("settings.save") }}</button>
+  <section class="card stack">
+    <h2 class="card-title">{{ t("settings.shop_title") }}</h2>
+    <div class="form-grid">
+      <label class="field span-all">
+        <span>{{ t("settings.shop_name") }}</span>
+        <input type="text" name="shop_name" value="{{ shop_name_value }}" required maxlength="120">
+        <span class="field-hint">{{ t("settings.shop_name_hint") }}</span>
+      </label>
       <label class="field">
-        <span>{{ t("settings.new_pin") }}</span>
-        <input type="password" name="new_pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
+        <span>{{ t("settings.credit_days") }}</span>
+        <input type="number" name="default_credit_days" value="{{ credit_days_value }}" min="0" max="365" required inputmode="numeric">
+        <span class="field-hint">{{ t("settings.credit_days_hint") }}</span>
+      </label>
+    </div>
+    {% if zero_credit_suppliers %}
+    <div class="alert alert-warn">
+      {{ t("settings.zero_credit_note", count=zero_credit_suppliers) }}
+      <div class="alert-actions">
+        <button type="submit" form="bk-credit-form" class="btn btn-secondary btn-sm">{{ t("settings.zero_credit_btn", days=credit_days_value) }}</button>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card stack">
+    <div class="cluster cluster-between">
+      <h2 class="card-title">{{ t("settings.pin_title") }}</h2>
+      <span class="badge {{ 'badge-ok' if pin_set else 'badge-warn' }}">{{ t("settings.pin_state_on") if pin_set else t("settings.pin_state_off") }}</span>
+    </div>
+    <p class="muted">{{ t("settings.pin_on") if pin_set else t("settings.pin_off") }}</p>
+    <div class="form-grid">
+      <label class="field">
+        <span>{{ t("settings.change_pin") if pin_set else t("settings.new_pin") }}</span>
+        <input type="password" name="new_pin" class="bk-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
       </label>
       <label class="field">
         <span>{{ t("settings.new_pin_again") }}</span>
-        <input type="password" name="new_pin_again" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
+        <input type="password" name="new_pin_again" class="bk-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
       </label>
-      <label class="radio-row"><input type="checkbox" name="pin_for_staff_money" value="true" {% if pin_for_staff_money %}checked{% endif %}> {{ t("settings.pin_for_staff_money") }}</label>
-      {% if pin_set %}
-      <label class="radio-row"><input type="checkbox" name="remove_pin" value="true"> {{ t("settings.remove_pin") }}</label>
-      {% endif %}
-    </fieldset>
-    <button type="submit" class="btn btn-primary btn-lg">{{ t("settings.save") }}</button>
-  </form>
-  <hr class="divider">
-  <h2>{{ t("settings.staff_title") }}</h2>
-  <ul>
-    {% for person in staff_list %}<li>{{ person.name }}{% if person.is_owner %} ({{ t("staff_picker.owner_tag") }}){% endif %}</li>{% endfor %}
+    </div>
+    {% if pin_set %}
+    <label class="check"><input type="checkbox" name="pin_for_staff_money" value="true" {% if pin_for_staff_money %}checked{% endif %}> {{ t("settings.pin_for_staff_money") }}</label>
+    <div>
+      <button type="submit" name="remove_pin" value="true" class="btn btn-ghost btn-sm"
+              data-confirm="{{ t('settings.remove_pin_confirm') }}" data-confirm-ok="{{ t('settings.remove_pin') }}">{{ t("settings.remove_pin") }}</button>
+    </div>
+    {% else %}
+    <div>
+      <label class="check bk-check-off"><input type="checkbox" disabled {% if pin_for_staff_money %}checked{% endif %}> {{ t("settings.pin_for_staff_money") }}</label>
+      <span class="field-hint">{{ t("settings.pin_switch_needs_pin") }}</span>
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="form-actions is-sticky"><button type="submit" class="btn btn-primary">{{ t("settings.save") }}</button></div>
+</form>
+
+<section class="card stack">
+  <h2 class="card-title">{{ t("settings.staff_title") }}</h2>
+  <ul class="bk-people">
+    {% for person in staff_list %}
+    <li>
+      <span class="staff-avatar" aria-hidden="true">{{ person.name[:1] }}</span>
+      <span class="bk-name">{{ person.name }}</span>
+      {% if person.is_owner %}<span class="badge badge-info">{{ t("staff_picker.owner_tag") }}</span>{% endif %}
+    </li>
+    {% endfor %}
   </ul>
-  <form method="post" action="/staff/add" class="stack">
+  <form method="post" action="/staff/add" class="bk-inline-form">
     <label class="field">
       <span>{{ t("settings.add_staff_label") }}</span>
-      <input type="text" name="staff_name" required maxlength="80">
+      <input type="text" name="staff_name" required maxlength="80" autocomplete="off">
     </label>
     <button type="submit" class="btn btn-secondary">{{ t("settings.add_staff_btn") }}</button>
   </form>
-  {% if zero_credit_suppliers %}
-  <hr class="divider">
-  <form method="post" action="/settings/apply-credit-days" class="stack">
-    <p>{{ t("settings.zero_credit_note", count=zero_credit_suppliers, days=credit_days_value) }}</p>
-    <button type="submit" class="btn btn-secondary">{{ t("settings.zero_credit_btn", count=zero_credit_suppliers, days=credit_days_value) }}</button>
-  </form>
-  {% endif %}
 </section>
 
-<section class="card narrow-card qr-section">
-  <h2>{{ t("start.connect_phone_title") }}</h2>
+<section class="card stack">
+  <h2 class="card-title">{{ t("start.connect_phone_title") }}</h2>
   <p class="muted">{{ t("start.connect_phone_help") }}</p>
-  <div class="qr-layout">
-    <img src="/qr.png" alt="QR code for {{ lan_url }}" class="qr-image" width="180" height="180">
-    <div class="qr-details">
-      <div class="url-box">
-        <span class="muted">{{ t("start.lan_url_label") }}</span>
-        <code class="lan-url">{{ lan_url }}</code>
-      </div>
-      <div class="url-box">
-        <span class="muted">{{ t("start.local_url_label") }}</span>
-        <code>{{ local_url }}</code>
-      </div>
-      <div class="url-box">
-        <span class="muted">{{ t("start.ocr_status") }}</span>
-        <strong>{% if tesseract_found %}{{ t("start.ocr_ready") }} + Tesseract{% else %}{{ t("start.tesseract_missing") }}{% endif %}</strong>
-      </div>
-      <div class="url-box">
-        <span class="muted">{{ t("start.app_version_label") }}</span>
-        <code>v{{ app_version }}</code>
-      </div>
-      <div class="url-box">
-        <span class="muted">{{ t("start.server_started_label") }}</span>
-        <code>{{ server_started_at }}</code>
-      </div>
-    </div>
+  <div class="bk-qr">
+    <img src="/qr.png" alt="QR code for {{ lan_url }}" width="180" height="180">
+    <dl class="bk-facts">
+      <dt>{{ t("start.lan_url_label") }}</dt><dd><code>{{ lan_url }}</code></dd>
+      <dt>{{ t("start.local_url_label") }}</dt><dd><code>{{ local_url }}</code></dd>
+    </dl>
   </div>
 </section>
 
-<div class="narrow-card">{{ release_notes_card() }}</div>
+<section class="card stack">
+  <h2 class="card-title">{{ t("settings.about_title") }}</h2>
+  <dl class="bk-facts">
+    <dt>{{ t("start.app_version_label") }}</dt><dd>v{{ app_version }}</dd>
+    <dt>{{ t("start.ocr_status") }}</dt><dd>{% if tesseract_found %}{{ t("start.ocr_ready") }} + Tesseract{% else %}{{ t("start.tesseract_missing") }}{% endif %}</dd>
+    <dt>{{ t("start.server_started_label") }}</dt><dd>{{ server_started_at }}</dd>
+  </dl>
+</section>
+
+{{ release_notes_card() }}
+</div>
 {% endblock %}
+
+{% block toasts %}{% if banner %}{{ toast(banner) }}{% endif %}{% endblock %}

@@ -1,31 +1,27 @@
 {% extends "base.html" %}
+{% from "_ui.html" import page_header with context %}
 {% block title %}{{ t("bootstrap.title") }} - {{ t("app.name") }}{% endblock %}
 
 {% block content %}
+<div class="bk-page bk-auth">
+{{ page_header(t("bootstrap.title"), t("bootstrap.subtitle")) }}
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 <section class="card">
-  <h1>{{ t("bootstrap.title") }}</h1>
-  <p class="muted">{{ t("bootstrap.subtitle") }}</p>
-
-  {% if error %}
-  <div class="alert alert-error">{{ error }}</div>
-  {% endif %}
-
   <form method="post" action="/bootstrap" class="stack">
     <label class="field">
       <span>{{ t("bootstrap.shop_name_label") }}</span>
-      <input type="text" name="shop_name" required maxlength="120"
-             placeholder="{{ t('bootstrap.shop_name_placeholder') }}"
-             value="{{ shop_name_input or '' }}">
+      <input type="text" name="shop_name" required maxlength="120" autofocus
+             placeholder="{{ t('bootstrap.shop_name_placeholder') }}" value="{{ shop_name_input or '' }}">
+      <span class="field-hint">{{ t("bootstrap.shop_name_hint") }}</span>
     </label>
-
     <label class="field">
       <span>{{ t("bootstrap.staff_name_label") }}</span>
-      <input type="text" name="staff_name" required maxlength="80"
-             placeholder="{{ t('bootstrap.staff_name_placeholder') }}"
-             value="{{ staff_name_input or '' }}">
+      <input type="text" name="staff_name" required maxlength="80" autocomplete="name"
+             placeholder="{{ t('bootstrap.staff_name_placeholder') }}" value="{{ staff_name_input or '' }}">
+      <span class="field-hint">{{ t("bootstrap.staff_name_hint") }}</span>
     </label>
-
-    <button type="submit" class="btn btn-primary">{{ t("bootstrap.submit") }}</button>
+    <button type="submit" class="btn btn-primary btn-lg btn-block">{{ t("bootstrap.submit") }}</button>
   </form>
 </section>
+</div>
 {% endblock %}

@@ -1,20 +1,26 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
 {% block title %}{{ t("pin.title") }} - {{ t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card narrow-card">
-  <h1>{{ t("pin.title") }}</h1>
+<div class="bk-page bk-auth">
+<section class="card stack bk-lock">
+  <span class="bk-lock-icon">{{ icon("lock") }}</span>
+  <h1 class="page-title">{{ t("pin.title") }}</h1>
   <p class="muted">{{ t("pin.subtitle", minutes=minutes) }}</p>
-  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+  {% if again %}<p class="alert alert-info">{{ t("pin.press_again") }}</p>{% endif %}
   <form method="post" action="/unlock" class="stack">
     <input type="hidden" name="next" value="{{ next_url }}">
+    {% if again %}<input type="hidden" name="again" value="1">{% endif %}
     <label class="field">
       <span>{{ t("pin.label") }}</span>
-      <input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4"
-             autocomplete="off" required autofocus class="pin-input">
+      <input type="password" name="pin" class="bk-pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4"
+             autocomplete="off" required autofocus data-bk-pin>
+      {% if error %}<span class="field-error" role="alert">{{ error }}</span>{% endif %}
     </label>
-    <button type="submit" class="btn btn-primary btn-lg">{{ t("pin.submit") }}</button>
-    <a href="/" class="btn btn-link">{{ t("pin.cancel") }}</a>
+    <button type="submit" class="btn btn-primary btn-lg btn-block">{{ t("pin.submit") }}</button>
+    <a href="/" class="btn btn-ghost">{{ t("pin.cancel") }}</a>
   </form>
 </section>
+</div>
 {% endblock %}

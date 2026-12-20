@@ -53,9 +53,9 @@ def test_all_six_reports_pdf_csv_filters_sorts_and_home_links(isolated_env) -> N
     with db_session() as db:
         bob = create_bank_account(
             db,
-            name="Bank of Baroda Current A/c",
-            bank_name="Bank of Baroda",
-            account_number="20390200000408",
+            name="Test Current A/c",
+            bank_name="Test Bank",
+            account_number="11112222333344",
             opening_balance_minor=5000000,
             opening_balance_date=month_day,
             is_default=True,

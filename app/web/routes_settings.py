@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.money import to_paise
 from app.core.db import get_db, get_session_factory
 from app.core.i18n import t
 from app.ledger.settings_service import (
@@ -42,9 +43,10 @@ router = APIRouter()
 PIN_COOKIE_NAME = "pharmabill_pin_ok"
 
 # Owner only (and the PIN, once one is set): settings, staff, cancelling or changing confirmed
-# records, opening balances and bank accounts.
+# records, editing suppliers, opening balances and bank accounts.
 OWNER_PATH_RE = re.compile(
-    r"^/(settings(/|$)|staff/add$|bills/[^/]+/(void|reopen|edit)$|credit-notes/[^/]+/void$|bank/tx/[^/]+/void$"
+    r"^/(settings(/|$)|staff/add$|bills/[^/]+/(void|reopen|edit|suppliers/inline-edit)$|credit-notes/[^/]+/void$"
+    r"|bank/tx/[^/]+/void$"
     r"|bank/accounts(/|$)|payments/[^/]+/(void|allocations|edit)$|suppliers/[^/]+/(edit|apply-credit)$)"
 )
 # Everyday money entries: any staff member, with the PIN only while the owner's switch is on.
@@ -71,10 +73,19 @@ def _safe_next(raw: str | None) -> str:
     return path + (f"?{parsed.query}" if parsed.query else "")
 
 
+async def _sets_opening_balance(request: Request) -> bool:
+    """A new supplier with an opening balance: owner only (staff may still add the supplier itself)."""
+    if request.method != "POST" or request.url.path != "/suppliers":
+        return False
+    await request.body()  # read the body first: Starlette then hands the same body on to the route
+    form = await request.form()
+    return bool(to_paise(form.get("opening_balance_rupees")))
+
+
 async def pin_middleware(request: Request, call_next):
     """Owner-only actions need the owner; owner actions and (switch on) staff money entries need the PIN."""
     path = request.url.path
-    owner_only = bool(OWNER_PATH_RE.match(path))
+    owner_only = bool(OWNER_PATH_RE.match(path)) or await _sets_opening_balance(request)
     if not owner_only and not STAFF_MONEY_PATH_RE.match(path):
         return await call_next(request)
     db = get_session_factory()()
@@ -93,11 +104,12 @@ async def pin_middleware(request: Request, call_next):
         db.close()
     if not needed:  # no staff picked yet: the page itself sends them to pick a name
         return await call_next(request)
+    again = ""
     if request.method == "GET":
         target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
     else:  # a form was sent from a page: after the PIN, go back to that page and press again
-        target = _safe_next(request.headers.get("referer"))
-    return RedirectResponse(url=f"/unlock?next={quote(target, safe='')}", status_code=status.HTTP_303_SEE_OTHER)
+        target, again = _safe_next(request.headers.get("referer")), "&again=1"
+    return RedirectResponse(url=f"/unlock?next={quote(target, safe='')}{again}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _client_key(request: Request) -> str:
@@ -112,12 +124,14 @@ def _locked_for(request: Request) -> int:
 
 
 @router.get("/unlock", response_class=HTMLResponse)
-def unlock_page(request: Request, next: str = "/", db: Session = Depends(get_db), staff=Depends(get_current_staff)):
+def unlock_page(
+    request: Request, next: str = "/", again: int = 0, db: Session = Depends(get_db), staff=Depends(get_current_staff)
+):
     guard = _guard_staff(db, staff)
     if guard:
         return guard
     ctx = build_base_context(request, db, staff)
-    ctx.update({"next_url": _safe_next(next), "error": None, "minutes": PIN_UNLOCK_MINUTES})
+    ctx.update({"next_url": _safe_next(next), "again": bool(again), "error": None, "minutes": PIN_UNLOCK_MINUTES})
     return templates.TemplateResponse(request=request, name="unlock.html", context=ctx)
 
 
@@ -126,6 +140,7 @@ def unlock_submit(
     request: Request,
     pin: str = Form(default=""),
     next: str = Form(default="/"),
+    again: int = Form(default=0),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -146,7 +161,7 @@ def unlock_submit(
         wait = _locked_for(request)
     ctx = build_base_context(request, db, staff)
     error = t("pin.locked", seconds=wait) if wait else t("pin.wrong")
-    ctx.update({"next_url": target, "error": error, "minutes": PIN_UNLOCK_MINUTES})
+    ctx.update({"next_url": target, "again": bool(again), "error": error, "minutes": PIN_UNLOCK_MINUTES})
     return templates.TemplateResponse(request=request, name="unlock.html", context=ctx, status_code=403)
 
 
@@ -238,7 +253,8 @@ def settings_save(
         set_setting(db, "shop_name", clean_shop, staff_id=staff.id, device_label=device)
     if int(days_txt) != int(get_setting(db, "default_credit_days", 21) or 0):
         set_setting(db, "default_credit_days", int(days_txt), staff_id=staff.id, device_label=device)
-    if pin_for_staff_money != bool(get_setting(db, "pin_for_staff_money", True)):
+    # The switch is shown (and sent) only once a PIN exists; before that its default stays.
+    if pin_is_set(db) and pin_for_staff_money != bool(get_setting(db, "pin_for_staff_money", True)):
         set_setting(db, "pin_for_staff_money", pin_for_staff_money, staff_id=staff.id, device_label=device)
     resp = RedirectResponse(url="/settings?saved=1", status_code=status.HTTP_303_SEE_OTHER)
     if pin_txt:

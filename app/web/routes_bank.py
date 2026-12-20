@@ -32,7 +32,6 @@ from app.web.deps import (
     guard_staff,
     resolve_date_preset,
     store_and_read_proof_file,
-    store_optional_proof_upload,
     templates,
 )
 
@@ -145,12 +144,12 @@ def bank_passbook_page(
 def create_bank_account_route(
     request: Request,
     name: str = Form(...),
-    bank_name: str = Form(default="Bank of Baroda"),
+    bank_name: str = Form(...),
     account_number: str | None = Form(default=None),
     ifsc: str | None = Form(default=None),
     opening_balance_rupees: str | None = Form(default=None),
     opening_balance_date: str | None = Form(default=None),
-    is_default: str | None = Form(default="1"),
+    is_default: str | None = Form(default=None),
     notes: str | None = Form(default=None),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
@@ -234,6 +233,13 @@ def edit_bank_account_route(
     )
 
 
+def _slip_kind(proof_kind: str, raw_text: str) -> str:
+    """Money out of the account (a UPI/GPay screen, a withdrawal slip) is a withdrawal; slips and cheques paid in are deposits."""
+    if proof_kind == "deposit_slip":
+        return "deposit"
+    return "withdrawal" if proof_kind == "gpay_upi" or "WITHDRAW" in raw_text.upper() else "deposit"
+
+
 @router.post("/bank/{account_id}/read-slip", response_class=HTMLResponse)
 async def read_deposit_slip_route(
     account_id: str,
@@ -262,10 +268,10 @@ async def read_deposit_slip_route(
         "tx_date": parsed.tx_date or today_iso(),
         "amount_rupees": format_minor_rupees(parsed.amount_minor) if parsed.amount_minor else "",
         "reference": parsed.reference or "",
-        "kind": "deposit" if parsed.proof_kind in {"deposit_slip", "cheque", "unknown"} else "deposit",
+        "kind": _slip_kind(parsed.proof_kind, parsed.raw_text),
         "document_id": doc.id,
         "preview_url": f"/documents/{doc.id}/preview?page=1",
-        "notes": "Cash/Cheque deposit slip" if parsed.proof_kind == "deposit_slip" else "",
+        "notes": t("bank.slip_notes") if parsed.proof_kind == "deposit_slip" else "",
         "banner": t("bank.slip_read_banner"),
     }
     ctx = _build_bank_page_context(
@@ -300,6 +306,7 @@ async def record_bank_tx_route(
     reference = str(form.get("reference") or "")
     notes = str(form.get("notes") or "")
     request_id = str(form.get("request_id") or "")
+    # The slip photo was saved when it was read (read-slip); the entry only links it.
     doc_id = str(form.get("slip_document_id") or "").strip() or None
 
     try:
@@ -318,8 +325,6 @@ async def record_bank_tx_route(
         else:
             raise ValueError("Invalid transaction type.")
 
-        doc_id = await store_optional_proof_upload(db, form, "slip_file", existing_doc_id=doc_id)
-
         record_bank_transaction(
             db,
             bank_account_id=account_id,
@@ -334,7 +339,7 @@ async def record_bank_tx_route(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except (UnsupportedFileError, ValueError, BillValidationError) as exc:
+    except (ValueError, BillValidationError) as exc:
         db.rollback()
         return RedirectResponse(
             url=f"/bank?account_id={account_id}&error={quote_plus(str(exc))}",

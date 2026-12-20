@@ -1,10 +1,17 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon with context %}
 {% block title %}{{ t("owner_only.title") }} - {{ t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card narrow-card stack">
-  <h1>{{ t("owner_only.title") }}</h1>
-  <p>{{ t("owner_only.body") }}</p>
-  <a class="btn btn-secondary" href="/">{{ t("pin.cancel") }}</a>
+<div class="bk-page bk-auth">
+<section class="card empty">
+  {{ icon("lock") }}
+  <h1 class="empty-title">{{ t("owner_only.title") }}</h1>
+  <p class="empty-text">{{ t("owner_only.body") }}</p>
+  <div class="cluster">
+    <a class="btn btn-primary" href="/staff/pick">{{ icon("switch") }}{{ t("nav.switch_staff") }}</a>
+    <a class="btn btn-secondary" href="/">{{ t("nav.home") }}</a>
+  </div>
 </section>
+</div>
 {% endblock %}
