@@ -213,11 +213,11 @@ Short past-tense outcome ("Backup done."). Bottom centre, above the tab bar.
 - **Review page** (check a bill): `.split` → `.split-media` (bill photo, sticky on PC) + form column; on phone the photo comes first.
   Primary "Confirm" in a sticky `.form-actions`.
 
-## 6. Who edits what (rebuild packages)
+## 6. Where page styles live
 
-Shared parts (tokens, sections 1-19 of `app.css`, the `// == shared ==` part of `app.js`, `base.html`, `_ui.html`,
-`_period.html`, locale groups `app nav ui status period start errors`) are read-only for packages; ask the coordinator
-for a new shared component. Each package writes only between its markers, with its class prefix:
+Shared parts: tokens, sections 1-19 of `app.css`, the `// == shared ==` part of `app.js`, `base.html`, `_ui.html`,
+`_period.html`, locale groups `app nav ui status period start errors`. Put something there only when two areas need it.
+Page-area styles and scripts sit between these markers, with the area's class prefix:
 
 | Package | CSS markers / class prefix | JS markers |
 |---|---|---|
@@ -228,5 +228,4 @@ for a new shared component. Each package writes only between its markers, with i
 
 Each JS section is its own IIFE; begin new code with a guard for your page (`if (!document.getElementById("…")) return;`).
 The P1 upload queue runs on every page on purpose (it sends photos queued while offline).
-The `/* LEGACY … */` block at the end of `app.css` keeps old templates usable; do not edit it. When your pages no longer use
-a legacy class, say so in your report; the final clean-up deletes the block.
+Phone extras in shared CSS: stat figures shrink and wrap under 600px; the raised Add bill hides on pages with `.form-actions.is-sticky`.

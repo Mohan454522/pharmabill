@@ -84,14 +84,14 @@
 </form>
 
 {% if is_cn %}
-<div class="grid grid-stats section sp-stats">
+<div class="grid grid-stats section">
   {{ stat_tile(t("payments_list.t_cn_count"), tot.count) }}
   {{ stat_tile(t("credit_notes.kind_credit_note"), money(tot.cn_minor)) }}
   {{ stat_tile(t("credit_notes.kind_expiry_return"), money(tot.expiry_return_minor)) }}
   {{ stat_tile(t("payments_list.t_cn_total"), money(tot.total_minor)) }}
 </div>
 {% else %}
-<div class="grid grid-stats section sp-stats">
+<div class="grid grid-stats section">
   {{ stat_tile(t("payments_list.t_count"), tot.count) }}
   {{ stat_tile(t("payments_list.t_paid"), money(tot.paid_cash_minor),
                sub=t("payments_list.t_cash_bank", cash=rupees(tot.cash_mode_minor), bank=rupees(tot.bank_mode_minor))) }}

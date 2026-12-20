@@ -1,6 +1,6 @@
 # STATUS (short: what is now and next; history is in CHANGELOG.md and git)
 
-**Version:** 0.1.0-beta.22 (2026-12-20). Alembic head `20261219_0008`. 93 tests pass.
+**Version:** 0.1.0-beta.23 (2026-12-20). Alembic head `20261219_0008`. 112 tests pass.
 Pre-revamp snapshot: commit `86c0526` (pushed).
 
 ## Now: full UI revamp (owner asked 2026-12-19)
@@ -9,7 +9,7 @@ Decisions: calm clinical look (white/grey, one teal accent), phone first (bottom
 Menu: Home, Bills (To check, All bills, Medicines, Batch search, GST register), Suppliers (+ Dues by age), Payments, Bank, + Add bill; Settings for the owner.
 1. Done (beta.22): design system and app shell: `docs/design.md`, `_ui.html`, `app.css`, `base.html`, Home.
 2. Screen specs: `docs/screens.md` (what each screen shows and does; what to drop).
-3. Rebuild the screens in parallel packages (split in `docs/screens.md`), then delete all old CSS/JS/templates.
+3. Done (beta.23): all screens rebuilt in 4 parallel packages and merged; old LEGACY CSS deleted. Owner to try it on phone and PC.
 
 ## Next
 - Ledger number fixes and lost edit history (wrong opening/closing on the all-banks report, one cash-vs-bank rule, one meaning of "Paid", stored due dates, opening-balance date, `to_paise` inputs, line and allocation history, write locks).

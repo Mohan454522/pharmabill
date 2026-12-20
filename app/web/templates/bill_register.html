@@ -64,7 +64,7 @@
 </form>
 
 <section class="section" aria-label="{{ t('register.totals_label') }}">
-  <div class="grid grid-stats bl-totals">
+  <div class="grid grid-stats">
     {{ stat_tile(t("register.tile_bills"), totals.count, sub=t("register.drafts_not_counted", count=totals.drafts) if totals.drafts else "") }}
     {{ stat_tile(t("register.tile_billed"), money(totals.billed_minor)) }}
     {{ stat_tile(t("register.tile_paid"), money(totals.paid_minor)) }}

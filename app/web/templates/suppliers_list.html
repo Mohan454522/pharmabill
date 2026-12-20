@@ -15,7 +15,7 @@
 {{ empty_state(t("suppliers.empty"), t("suppliers.empty_text"), icon_name="supplier") }}
 {% else %}
 {% set total_overdue = overdue_by_id.values() | sum %}
-<div class="grid grid-stats section sp-stats">
+<div class="grid grid-stats section">
   {{ stat_tile(t("suppliers.total_pending"), money(summaries | sum(attribute="pending_minor")), icon_name="supplier") }}
   {{ stat_tile(t("suppliers.total_overdue"), money(total_overdue), href="/dues?status_filter=overdue",
                tone="bad" if total_overdue > 0 else "", icon_name="alert") }}

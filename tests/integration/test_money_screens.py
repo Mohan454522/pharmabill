@@ -83,12 +83,14 @@ def test_payments_list_row_actions_are_for_the_owner_only(isolated_env) -> None:
 def test_staff_cannot_set_an_opening_balance_and_legacy_pay_routes_are_gone(isolated_env) -> None:
     owner = _client()
     staff = _staff_device(owner)
-    r = staff.post("/suppliers", data={"name": "Staff Added", "opening_balance_rupees": "5000"}, follow_redirects=False)
+    r = staff.post("/suppliers", data={"name": "Staff Refused", "opening_balance_rupees": "5000"}, follow_redirects=False)
+    assert r.status_code == 403  # pin_middleware: an opening balance is owner-only
+    r = staff.post("/suppliers", data={"name": "Staff Added"}, follow_redirects=False)
     assert r.status_code == 303
     owner.post("/suppliers", data={"name": "Owner Added", "opening_balance_rupees": "5000"}, follow_redirects=False)
     with db_session() as db:
         by_name = {s.name: s for s in db.query(Supplier).all()}
-        assert by_name["Staff Added"].opening_balance_minor == 0
+        assert "Staff Refused" not in by_name and by_name["Staff Added"].opening_balance_minor == 0
         assert by_name["Owner Added"].opening_balance_minor == 500000
         sup_id = by_name["Owner Added"].id
     # Only the owner sees the opening balance box.

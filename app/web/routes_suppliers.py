@@ -249,7 +249,7 @@ def create_supplier_route(
         return guard
     try:
         # Opening balances are the owner's to set (decision in docs/screens.md 3.1).
-        ob_minor = (parse_rupees_to_minor(opening_balance_rupees) or 0) if staff.is_owner else 0
+        ob_minor = parse_rupees_to_minor(opening_balance_rupees) or 0  # staff: pin_middleware refuses a non-zero one
         sup = create_supplier(
             db,
             name=name,

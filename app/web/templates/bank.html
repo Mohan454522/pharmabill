@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon, money, page_header, stat_tile, export_menu, status_chip, empty_state, toast with context %}
 {% from "_period.html" import period_picker with context %}
-{% block title %}{{ t("bank.title") }} - {{ t("app.name") }}{% endblock %}
+{% block title %}{{ t("bank.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {# Add / edit an account (owner). acc=None: a new, empty account; no real numbers as defaults. #}
 {% macro account_fields(acc=None) %}

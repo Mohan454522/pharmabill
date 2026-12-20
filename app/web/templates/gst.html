@@ -50,7 +50,7 @@
 
 {% set tot = data.totals %}
 <section class="section" aria-label="{{ t('register.totals_label') }}">
-  <div class="grid grid-stats bl-totals">
+  <div class="grid grid-stats">
     {{ stat_tile(t("register.tile_bills"), tot.count) }}
     {{ stat_tile(t("gst.taxable"), money(tot.taxable_minor)) }}
     {{ stat_tile(t("gst.gst"), money(tot.tax_minor)) }}

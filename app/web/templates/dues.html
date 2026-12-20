@@ -36,7 +36,7 @@
   </div>
 </form>
 
-<div class="grid grid-stats section sp-stats">
+<div class="grid grid-stats section">
   {{ stat_tile(t("dues.t_suppliers"), tot.supplier_count, icon_name="supplier") }}
   {{ stat_tile(t("dues.t_open_bills"), tot.open_bills_count, icon_name="bill") }}
   {{ stat_tile(t("dues.t_overdue"), money(tot.overdue_minor), tone="bad" if tot.overdue_minor > 0 else "", icon_name="alert") }}

@@ -51,7 +51,7 @@ OWNER_PATH_RE = re.compile(
 )
 # Everyday money entries: any staff member, with the PIN only while the owner's switch is on.
 STAFF_MONEY_PATH_RE = re.compile(
-    r"^/(payments/new(-from-proof)?$|suppliers/[^/]+/(pay|credit-notes)(/|$)|bank/[^/]+/(tx|read-slip)$)"
+    r"^/(payments/new(-from-proof)?$|suppliers/[^/]+/credit-notes(/|$)|bank/[^/]+/(tx|read-slip)$)"
 )
 
 # Wrong PINs: after 5 tries the PIN screen waits a minute (kept in memory; a restart clears it).

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_ui.html" import icon with context %}
-{% block title %}{{ t("pin.title") }} - {{ t("app.name") }}{% endblock %}
+{% block title %}{{ t("pin.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
 <div class="bk-page bk-auth">

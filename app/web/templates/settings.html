@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_ui.html" import page_header, release_notes_card, toast with context %}
-{% block title %}{{ t("settings.title") }} - {{ t("app.name") }}{% endblock %}
+{% block title %}{{ t("settings.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
 <div class="form-page bk-page bk-settings">

@@ -8,7 +8,6 @@ from app.core.db import db_session
 from app.ledger.bill_service import create_draft_bill
 from app.ledger.supplier_service import create_supplier
 from app.main import create_app
-from app.web import routes_reports
 
 
 def _confirm(client, sup_id: str, bill_no: str) -> str:
@@ -26,7 +25,7 @@ def _confirm(client, sup_id: str, bill_no: str) -> str:
     return bill_id
 
 
-def test_bill_lists_markup(isolated_env, monkeypatch) -> None:
+def test_bill_lists_markup(isolated_env) -> None:
     client = TestClient(create_app(run_startup_migrations=False))
     client.post("/bootstrap", data={"shop_name": "Shop", "staff_name": "Mohan"}, follow_redirects=False)
     with db_session() as db:
@@ -57,13 +56,6 @@ def test_bill_lists_markup(isolated_env, monkeypatch) -> None:
     assert "/batch-search?mode=both&amp;q=d650x" in miss
 
     # GST register (gst.html with the context routes_reports gives /gst): no payment columns or filter.
-    # shortcut: swaps the template until routes_reports renders gst.html itself (P3), then it is a no-op.
-    real = routes_reports.templates.TemplateResponse
-
-    def as_gst(*, request, name, context, **kw):
-        return real(request=request, name="gst.html" if request.url.path == "/gst" else name, context=context, **kw)
-
-    monkeypatch.setattr(routes_reports.templates, "TemplateResponse", as_gst)
     gst = client.get("/gst", params={"period": "all"})
     assert gst.status_code == 200
     page = gst.text

@@ -5,6 +5,18 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.23] - 2026-12-20
+
+### Changed
+- **Every screen rebuilt in the new look.** Bills: Add bill (drop photos on PC), To check, Check bill (photo beside the form on PC, supplier search, Page menu), confirmed bill with owner actions in a side card. All bills, Medicines, Batch search and GST register with short filters ("More filters" for the rest) and tap-the-row lists that turn into cards on phones. Suppliers: a list, then one supplier's ledger with Bills / Payments / Credit notes tabs; Dues by age. Payments list with owner Change split / Void. Pay a supplier with one "start from photo". Bank passbook with tiles and one bank entry sheet. Settings in cards; big name tiles to pick who you are.
+- Voiding and other "are you sure" steps use one Yes/No box with a reason.
+
+### Fixed
+- Your bank account number is no longer written into the add-account form.
+- Staff can no longer edit a supplier from the bill screen or set an opening balance.
+- A bank slip that shows a withdrawal (or a GPay screen) now fills in Withdrawal, not Deposit.
+- Staff with no bank account see "ask the owner" instead of an empty page; the PIN switch waits until a PIN is set.
+
 ## [0.1.0-beta.22] - 2026-12-20
 
 ### Changed
