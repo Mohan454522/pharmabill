@@ -938,51 +938,47 @@
 (function () {
   "use strict";
 
-  // Batch Search: the result rows refresh while typing (no Enter, no pop-up), and when the
-  // Medicine / Batch / Both choice changes. The address bar keeps the search, so Back works.
-  var batchForm = document.querySelector("form[data-batch-search]");
-  var batchResults = document.getElementById("batch-results");
-  if (batchForm && batchResults) {
-    var bsInput = batchForm.querySelector("input[name='q']");
-    var bsTimer = null;
-    var bsSeq = 0;
-    var bsMode = function () {
-      var c = batchForm.querySelector("input[name='mode']:checked");
-      return c ? c.value : "both";
-    };
-    var bsRefresh = function () {
-      var params = "q=" + encodeURIComponent((bsInput.value || "").trim()) + "&mode=" + encodeURIComponent(bsMode());
-      var mySeq = ++bsSeq;
-      fetch("/batch-search?" + params + "&partial=1", { credentials: "same-origin" })
-        .then(function (r) { if (!r.ok) { throw new Error("search failed"); } return r.text(); })
-        .then(function (html) {
-          if (mySeq !== bsSeq) { return; }  // a newer search is on its way
-          batchResults.innerHTML = html;
-          window.history.replaceState(null, "", "/batch-search?" + params);
-        })
-        .catch(function () {});
-    };
-    bsInput.addEventListener("input", function () {
-      if (bsTimer) { window.clearTimeout(bsTimer); }
-      bsTimer = window.setTimeout(bsRefresh, 150);
-    });
-    batchForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      if (bsTimer) { window.clearTimeout(bsTimer); }
-      bsRefresh();
-    });
-    batchForm.querySelectorAll("input[name='mode']").forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        var checked = batchForm.querySelector("input[name='mode']:checked");
-        batchForm.querySelectorAll(".mode-option").forEach(function (lbl) {
-          lbl.classList.toggle("is-active", lbl.contains(checked));
-        });
-        var ph = bsInput.getAttribute("data-placeholder-" + bsMode());
-        if (ph) { bsInput.placeholder = ph; }
-        bsRefresh();
-      });
-    });
-  }
+  // Batch search: the result rows refresh while typing (no Enter, no pop-up), and when the
+  // Both / Medicine / Batch choice changes. The address bar keeps the search, so Back works.
+  var form = document.querySelector("form[data-batch-search]");
+  var results = document.getElementById("batch-results");
+  if (!form || !results) return;
+  var input = form.querySelector("input[name='q']");
+  var timer = null;
+  var seq = 0;
+  var mode = function () {
+    var c = form.querySelector("input[name='mode']:checked");
+    return c ? c.value : "both";
+  };
+  var refresh = function () {
+    var params = "q=" + encodeURIComponent((input.value || "").trim()) + "&mode=" + encodeURIComponent(mode());
+    var mine = ++seq;
+    results.setAttribute("aria-busy", "true");
+    fetch("/batch-search?" + params + "&partial=1", { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) { throw new Error("search failed"); } return r.text(); })
+      .then(function (html) {
+        if (mine !== seq) { return; }  // a newer search is on its way
+        results.innerHTML = html;
+        window.history.replaceState(null, "", "/batch-search?" + params);
+      })
+      .catch(function () {})
+      .then(function () { if (mine === seq) { results.removeAttribute("aria-busy"); } });
+  };
+  input.addEventListener("input", function () {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(refresh, 150);
+  });
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    window.clearTimeout(timer);
+    refresh();
+  });
+  form.addEventListener("change", function (e) {
+    if (e.target.name !== "mode") return;
+    var ph = input.getAttribute("data-placeholder-" + mode());
+    if (ph) { input.placeholder = ph; }
+    refresh();
+  });
 })();
 // == end P2 ==
 

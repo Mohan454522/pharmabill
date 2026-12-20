@@ -76,13 +76,13 @@ def test_search_modes_live_rows_and_medicine_list(isolated_env) -> None:
     # The price list lives on the Medicines page: every medicine, each purchase inside.
     page = client.get("/medicines")
     assert page.status_code == 200 and "2 medicine(s)" in page.text
-    assert "Alpha Pharma, Beta Distributors" in page.text and "(was ₹20.00)" in page.text
+    assert "Alpha Pharma, Beta Distributors" in page.text and "was ₹20.00" in page.text
     assert "PCM-500" in page.text and "PCM-501" in page.text and "D650X" in page.text
     page = client.get("/medicines", params={"q": "dolo"})
     assert "1 medicine(s)" in page.text and "PCM-500" not in page.text
     # Nothing in the chosen mode, but something in Both: offer it.
     page = client.get("/batch-search", params={"q": "dolo", "mode": "batch"})
-    assert "Nothing found" in page.text and "Found 1 line(s) when searching Both" in page.text
+    assert "Nothing found" in page.text and "Show 1 found in Both" in page.text
     page = client.get("/batch-search", params={"q": "zz", "mode": "nonsense"})
     assert page.status_code == 200 and 'value="both" checked' in page.text
 

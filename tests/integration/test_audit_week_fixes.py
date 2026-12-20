@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
@@ -183,8 +185,9 @@ def test_register_all_totals_count_confirmed_bills_only_and_discarded_has_its_ow
     r = client.post(f"/bills/{d2_id}/discard", follow_redirects=False)
     assert r.status_code == 303
     page = client.get("/bills", params={"status_filter": "all", "period": "all"}).text
-    assert "1 bill(s) · Billed ₹3369.00" in page  # was ₹23369.00 with the draft counted
-    assert "1 draft(s) listed, not counted" in page
+    assert re.search(r'Bills</span>\s*<span class="stat-value">1</span>', page)
+    assert re.search(r'Billed</span>\s*<span class="stat-value"><span class="money">₹3,369.00<', page)  # was ₹23,369.00 with the draft counted
+    assert "1 to check, not counted" in page
     void_page = client.get("/bills", params={"status_filter": "void", "period": "all"}).text
     assert "Discarded" in void_page
     assert "Discarded draft" in client.get(f"/bills/{d2_id}").text

@@ -1,181 +1,145 @@
 {% extends "base.html" %}
-{% block title %}{{ t("register.title") }} - {{ t("app.name") }}{% endblock %}
-
+{% from "_ui.html" import page_header, money, bill_chip, stat_tile, export_menu, empty_state with context %}
 {% from "_period.html" import period_picker with context %}
+{% block title %}{{ t("register.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
+
 {% block content %}
-<section class="card">
-  {% include "_bills_tabs.html" %}
-  <div class="section-head">
-    <div>
-      <h1>{{ t("register.title") }}</h1>
-      <p class="muted">{{ t("register.subtitle") }}</p>
-    </div>
-    <div class="toolbar-actions no-print">
-      <a href="{{ pdf_url }}" target="_blank" class="btn btn-secondary">{{ t("register.download_pdf") }}</a>
-      <button type="button" class="btn btn-secondary" onclick="window.print()">{{ t("register.print_btn") }}</button>
-    </div>
+{% set period_line = t("register.period_line", field=t("register.date_field_" ~ date_field),
+                       start=(date_from | dmy) if date_from else "…", end=(date_to | dmy) if date_to else "…")
+                     if (date_from or date_to) else "" %}
+{% call page_header(t("register.title"), period_line) %}{{ export_menu(pdf_url=pdf_url) }}{% endcall %}
+{% include "_bills_tabs.html" %}
+
+{% if filter_error %}<div class="alert alert-error" role="alert">{{ filter_error }}</div>{% endif %}
+
+<form method="get" action="/bills" class="bl-filters no-print">
+  <div class="bl-filter-row">
+    <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('register.search_placeholder') }}" aria-label="{{ t('register.search_label') }}">
+    <select name="supplier_id" aria-label="{{ t('register.col_supplier') }}">
+      <option value="">{{ t("register.supplier_all") }}</option>
+      {% for sup in suppliers %}<option value="{{ sup.id }}"{% if supplier_id == sup.id %} selected{% endif %}>{{ sup.name }}</option>{% endfor %}
+    </select>
+    <select name="status_filter" aria-label="{{ t('register.col_status') }}">
+      <option value="all">{{ t("register.filter_all") }}</option>
+      {% for key in ("unpaid", "part_paid", "paid", "overdue", "confirmed", "draft", "void") %}
+      <option value="{{ key }}"{% if status_filter == key %} selected{% endif %}>{{ t("status." ~ key) }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">{{ t("period.apply") }}</button>
+    {% if has_active_filters %}<a class="btn btn-ghost" href="/bills">{{ t("ui.clear") }}</a>{% endif %}
   </div>
 
-  {% if filter_error %}
-  <div class="alert alert-error">{{ filter_error }}</div>
-  {% endif %}
+  {{ period_picker(preset, date_from, date_to) }}
 
-  <form method="get" action="/bills" class="register-filter-form stack">
-    <div class="search-bar">
-      <input type="search" name="q" value="{{ query }}" placeholder="{{ t('register.search_placeholder') }}">
-      <select name="supplier_id" aria-label="{{ t('register.col_supplier') }}">
-        <option value="">{{ t("register.supplier_all") }}</option>
-        {% for sup in suppliers %}
-        <option value="{{ sup.id }}" {% if supplier_id == sup.id %}selected{% endif %}>{{ sup.name }}</option>
-        {% endfor %}
-      </select>
-      <select name="status_filter" aria-label="{{ t('register.col_status') }}">
-        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>{{ t("register.filter_all") }}</option>
-        <option value="unpaid" {% if status_filter == 'unpaid' %}selected{% endif %}>{{ t("register.filter_unpaid") }}</option>
-        <option value="part_paid" {% if status_filter == 'part_paid' %}selected{% endif %}>{{ t("register.filter_part_paid") }}</option>
-        <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>{{ t("register.filter_paid") }}</option>
-        <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>{{ t("register.filter_overdue") }}</option>
-        <option value="confirmed" {% if status_filter == 'confirmed' %}selected{% endif %}>{{ t("register.filter_confirmed") }}</option>
-        <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>{{ t("register.filter_draft") }}</option>
-        <option value="void" {% if status_filter == 'void' %}selected{% endif %}>{{ t("register.filter_void") }}</option>
-      </select>
-      <select name="group_by" aria-label="{{ t('register.group_by_label') }}">
-        <option value="none" {% if group_by == 'none' %}selected{% endif %}>{{ t("register.group_none") }}</option>
-        <option value="date" {% if group_by == 'date' %}selected{% endif %}>{{ t("register.group_date") }}</option>
-        <option value="supplier" {% if group_by == 'supplier' %}selected{% endif %}>{{ t("register.group_supplier") }}</option>
-        <option value="month" {% if group_by == 'month' %}selected{% endif %}>{{ t("register.group_month") }}</option>
-      </select>
-      <select name="sort_by" aria-label="{{ t('register.sort_by_label') }}">
-        <option value="date_desc" {% if sort_by == 'date_desc' %}selected{% endif %}>{{ t("register.sort_date_desc") }}</option>
-        <option value="date_asc" {% if sort_by == 'date_asc' %}selected{% endif %}>{{ t("register.sort_date_asc") }}</option>
-        <option value="total_desc" {% if sort_by == 'total_desc' %}selected{% endif %}>{{ t("register.sort_total_desc") }}</option>
-        <option value="total_asc" {% if sort_by == 'total_asc' %}selected{% endif %}>{{ t("register.sort_total_asc") }}</option>
-        <option value="pending_desc" {% if sort_by == 'pending_desc' %}selected{% endif %}>{{ t("register.sort_pending_desc") }}</option>
-        <option value="supplier_asc" {% if sort_by == 'supplier_asc' %}selected{% endif %}>{{ t("register.sort_supplier_asc") }}</option>
-      </select>
-      <button type="submit" class="btn btn-primary">{{ t("register.search_btn") }}</button>
-      {% if has_active_filters %}
-      <a href="/bills" class="btn btn-secondary">{{ t("register.clear_btn") }}</a>
-      {% endif %}
-    </div>
-
-    <div class="register-subfilters">
-      {{ period_picker(preset, date_from, date_to) }}
-      <label class="inline-field">
-        <span>{{ t("register.date_field_label") }}</span>
+  {% set more_count = [date_field != "entered", min_total, max_total, paper_file_no, group_by != "none", sort_by != "date_desc"] | select | list | length %}
+  <details class="bl-more">
+    <summary class="btn btn-secondary btn-sm">{{ t("ui.more_filters") }}{% if more_count %}<span class="nav-count">{{ more_count }}</span>{% endif %}</summary>
+    <div class="form-grid bl-more-panel">
+      <label class="field"><span>{{ t("register.date_field_label") }}</span>
         <select name="date_field">
-          <option value="entered" {% if date_field == 'entered' %}selected{% endif %}>{{ t("register.date_field_entered") }}</option>
-          <option value="bill" {% if date_field == 'bill' %}selected{% endif %}>{{ t("register.date_field_bill") }}</option>
-          <option value="confirmed" {% if date_field == 'confirmed' %}selected{% endif %}>{{ t("register.date_field_confirmed") }}</option>
+          {% for key in ("entered", "bill", "confirmed") %}<option value="{{ key }}"{% if date_field == key %} selected{% endif %}>{{ t("register.date_field_" ~ key) }}</option>{% endfor %}
         </select>
       </label>
-      <label class="inline-field">
-        <span>{{ t("register.min_total_label") }}</span>
-        <input type="text" inputmode="decimal" name="min_total" value="{{ min_total }}" placeholder="0.00" style="width:90px;">
+      <label class="field"><span>{{ t("register.min_total_label") }}</span>
+        <input type="text" inputmode="decimal" name="min_total" value="{{ min_total }}" placeholder="0.00">
       </label>
-      <label class="inline-field">
-        <span>{{ t("register.max_total_label") }}</span>
-        <input type="text" inputmode="decimal" name="max_total" value="{{ max_total }}" placeholder="50000" style="width:90px;">
+      <label class="field"><span>{{ t("register.max_total_label") }}</span>
+        <input type="text" inputmode="decimal" name="max_total" value="{{ max_total }}" placeholder="50000">
       </label>
-      <label class="inline-field">
-        <span>{{ t("register.col_file_no") }}</span>
-        <input type="text" name="paper_file_no" value="{{ paper_file_no }}" placeholder="Nov-14" style="width:95px;">
+      <label class="field"><span>{{ t("register.col_file_no") }}</span>
+        <input type="text" name="paper_file_no" value="{{ paper_file_no }}" placeholder="Nov-14">
+      </label>
+      <label class="field"><span>{{ t("register.group_by_label") }}</span>
+        <select name="group_by">
+          {% for key in ("none", "date", "supplier", "month") %}<option value="{{ key }}"{% if group_by == key %} selected{% endif %}>{{ t("register.group_" ~ key) }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field"><span>{{ t("register.sort_by_label") }}</span>
+        <select name="sort_by">
+          {% for key in ("date_desc", "date_asc", "total_desc", "total_asc", "pending_desc", "supplier_asc") %}<option value="{{ key }}"{% if sort_by == key %} selected{% endif %}>{{ t("register.sort_" ~ key) }}</option>{% endfor %}
+        </select>
       </label>
     </div>
-  </form>
+  </details>
+</form>
 
-  <div class="totals-bar">
-    <strong>
-      {{ t("register.totals_bar",
-           count=totals.count,
-           billed=format_minor(totals.billed_minor),
-           paid=format_minor(totals.paid_minor),
-           pending=format_minor(totals.pending_minor)) }}
-    </strong>
-    {% if totals.drafts %}<span class="muted"> &middot; {{ t("register.drafts_not_counted", count=totals.drafts) }}</span>{% endif %}
+<section class="section" aria-label="{{ t('register.totals_label') }}">
+  <div class="grid grid-stats bl-totals">
+    {{ stat_tile(t("register.tile_bills"), totals.count, sub=t("register.drafts_not_counted", count=totals.drafts) if totals.drafts else "") }}
+    {{ stat_tile(t("register.tile_billed"), money(totals.billed_minor)) }}
+    {{ stat_tile(t("register.tile_paid"), money(totals.paid_minor)) }}
+    {{ stat_tile(t("register.tile_pending"), money(totals.pending_minor)) }}
   </div>
+</section>
 
-  {% if groups %}
-  <div class="group-summary-wrap table-scroll">
-    <table class="register-table">
-      <thead>
-        <tr>
-          <th>{% if group_by == 'supplier' %}{{ t("register.col_supplier") }}{% elif group_by == 'month' %}{{ t("register.month_label") }}{% else %}{{ t("register.col_date") }}{% endif %}</th>
-          <th class="num">Bills</th>
-          <th class="num">{{ t("register.col_total") }}</th>
-          <th class="num">{{ t("register.col_paid") }}</th>
-          <th class="num">{{ t("register.col_pending") }}</th>
-        </tr>
-      </thead>
+{% if groups %}
+<section class="section">
+  <h2 class="section-title bl-section-title">{{ t("register.group_" ~ group_by) }}</h2>
+  <div class="table-wrap">
+    <table class="table cards-on-phone">
+      <thead><tr>
+        <th>{{ t("register.col_group_" ~ group_by) }}</th>
+        <th class="num">{{ t("register.col_bills") }}</th>
+        <th class="num">{{ t("register.col_total") }}</th>
+        <th class="num">{{ t("register.col_paid") }}</th>
+        <th class="num">{{ t("register.col_pending") }}</th>
+      </tr></thead>
       <tbody>
         {% for grp in groups %}
         <tr>
-          <td><strong>{{ grp.label }}</strong></td>
-          <td class="num">{{ grp.count }}</td>
-          <td class="num">&#8377;{{ format_minor(grp.billed_minor) }}</td>
-          <td class="num">&#8377;{{ format_minor(grp.paid_minor) }}</td>
-          <td class="num">&#8377;{{ format_minor(grp.pending_minor) }}</td>
+          <td class="cell-main bl-wrap">{{ grp.label | dmy if group_by == "date" else grp.label }}</td>
+          <td class="num" data-label="{{ t('register.col_bills') }}">{{ grp.count }}</td>
+          <td class="num" data-label="{{ t('register.col_total') }}">{{ money(grp.billed_minor) }}</td>
+          <td class="num" data-label="{{ t('register.col_paid') }}">{{ money(grp.paid_minor) }}</td>
+          <td class="num" data-label="{{ t('register.col_pending') }}">{{ money(grp.pending_minor) }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  {% endif %}
-
-  {% if not entries %}
-  <p class="muted">{{ t("register.empty") }}</p>
-  {% else %}
-  <!-- One table for PC and phone: on a phone each row shows as a card (see .cards-on-phone in app.css) -->
-  <div class="register-table-wrap table-scroll">
-    <table class="register-table cards-on-phone">
-      <thead>
-        <tr>
-          <th>{{ t("register.col_entered") }}</th>
-          <th>{{ t("register.col_date") }}</th>
-          <th>{{ t("register.col_supplier") }}</th>
-          <th>{{ t("register.col_bill_no") }}</th>
-          <th>{{ t("register.col_file_no") }}</th>
-          <th class="num">{{ t("register.col_total") }}</th>
-          <th class="num">{{ t("register.col_paid") }}</th>
-          <th class="num">{{ t("register.col_pending") }}</th>
-          <th>{{ t("register.col_status") }}</th>
-          <th>{{ t("register.col_actions") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for item in entries %}
-        <tr>
-          <td data-label="{{ t('register.col_entered') }}">{{ item.entered_on or "-" }}</td>
-          <td data-label="{{ t('register.col_date') }}">{{ item.bill.bill_date or "-" }}</td>
-          <td data-label="{{ t('register.col_supplier') }}">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</td>
-          <td data-label="{{ t('register.col_bill_no') }}"><strong>{{ item.bill.bill_no or t("drafts.untitled") }}</strong></td>
-          <td data-label="{{ t('register.col_file_no') }}">{{ item.bill.paper_file_no or "-" }}</td>
-          <td data-label="{{ t('register.col_total') }}" class="num">{% if item.bill.total_minor is not none %}&#8377;{{ format_minor(item.bill.total_minor) }}{% else %}-{% endif %}</td>
-          <td data-label="{{ t('register.col_paid') }}" class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.settled_minor) }}{% else %}-{% endif %}</td>
-          <td data-label="{{ t('register.col_pending') }}" class="num">{% if item.bill.status == 'confirmed' %}&#8377;{{ format_minor(item.settlement.pending_minor) }}{% else %}-{% endif %}</td>
-          <td data-label="{{ t('register.col_status') }}">
-            {% if item.bill.status == 'void' and not item.bill.confirmed_at %}
-            <span class="badge badge-muted">{{ t("register.discarded_badge") }}</span>
-            {% else %}
-            <span class="badge {% if item.settlement.computed_status == 'paid' %}badge-ok{% elif item.settlement.computed_status in ('overdue', 'void') %}badge-warn{% elif item.settlement.computed_status == 'part_paid' %}badge-info{% else %}badge-muted{% endif %}">
-              {{ item.settlement.computed_status | replace('_', ' ') }}
-            </span>
-            {% endif %}
-            {% if item.entered_as %}
-            <a class="badge badge-warn" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>
-            {% endif %}
-          </td>
-          <td>
-            <a href="/bills/{{ item.bill.id }}" class="btn btn-secondary btn-sm">
-              {% if item.first_preview_url %}<img src="{{ item.first_preview_url }}" alt="" class="inline-thumb"> {% endif %}
-              {{ t("register.view_btn") }}
-            </a>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% endif %}
 </section>
+{% endif %}
+
+{% if not entries %}
+  {% if has_active_filters %}
+  {{ empty_state(t("register.empty"), action_url="/bills", action_label=t("register.clear_filters"), icon_name="bill") }}
+  {% else %}
+  {{ empty_state(t("register.empty_none"), action_url="/bills/new", action_label=t("nav.add_bill"), icon_name="bill") }}
+  {% endif %}
+{% else %}
+<div class="table-wrap">
+  <table class="table cards-on-phone bl-rows">
+    <thead><tr>
+      <th>{{ t("register.col_supplier_bill") }}</th>
+      <th class="bl-pc">{{ t("register.col_entered") }}</th>
+      <th>{{ t("register.col_date") }}</th>
+      <th class="bl-pc">{{ t("register.col_file_no") }}</th>
+      <th class="num">{{ t("register.col_total") }}</th>
+      <th class="num bl-pc">{{ t("register.col_paid") }}</th>
+      <th class="num">{{ t("register.col_pending") }}</th>
+      <th>{{ t("register.col_status") }}</th>
+    </tr></thead>
+    <tbody>
+      {% for item in entries %}
+      {% set confirmed = item.bill.status == "confirmed" %}
+      <tr>
+        <td class="cell-main">
+          <a class="bl-row-link" href="/bills/{{ item.bill.id }}">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</a>
+          <span class="bl-sub">{{ item.bill.bill_no or t("drafts.untitled") }}</span>
+        </td>
+        <td class="bl-pc" data-label="{{ t('register.col_entered') }}">{{ item.entered_on | dmy(short=True) }}</td>
+        <td data-label="{{ t('register.col_date') }}">{{ item.bill.bill_date | dmy(short=True) }}</td>
+        <td class="bl-pc" data-label="{{ t('register.col_file_no') }}">{{ item.bill.paper_file_no or "–" }}</td>
+        <td class="num" data-label="{{ t('register.col_total') }}">{{ money(item.bill.total_minor) }}</td>
+        <td class="num bl-pc" data-label="{{ t('register.col_paid') }}">{{ money(item.settlement.settled_minor if confirmed else none) }}</td>
+        <td class="num" data-label="{{ t('register.col_pending') }}">{{ money(item.settlement.pending_minor if confirmed else none) }}</td>
+        <td data-label="{{ t('register.col_status') }}">
+          <span class="bl-chips">{{ bill_chip(item.bill, item.settlement) }}{% if item.entered_as %}<a class="badge badge-warn bl-above" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>{% endif %}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% endblock %}

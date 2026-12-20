@@ -1,38 +1,28 @@
 {% extends "base.html" %}
-{% block title %}{{ t("batch_search.title") }} - {{ t("app.name") }}{% endblock %}
+{% from "_ui.html" import page_header with context %}
+{% block title %}{{ t("batch_search.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card">
-  {% include "_bills_tabs.html" %}
-  <div class="section-head">
-    <div>
-      <h1>{{ t("batch_search.title") }}</h1>
-      <p class="muted">{{ t("batch_search.subtitle") }} <a href="/medicines">{{ t("medicines.see_list") }}</a></p>
-    </div>
-  </div>
+{{ page_header(t("batch_search.title"), t("batch_search.subtitle")) }}
+{% include "_bills_tabs.html" %}
 
-  <form method="get" action="/batch-search" class="batch-search-form" data-batch-search>
-    <fieldset class="mode-choice" role="radiogroup" aria-label="{{ t('batch_search.mode_label') }}">
-      <legend class="muted">{{ t("batch_search.mode_label") }}</legend>
-      {% for m in modes %}
-      <label class="mode-option{% if mode == m %} is-active{% endif %}">
-        <input type="radio" name="mode" value="{{ m }}" {% if mode == m %}checked{% endif %}>
-        {{ t("batch_search.mode_" ~ m) }}
-      </label>
-      {% endfor %}
-    </fieldset>
-    <div class="toolbar-actions">
-      <input type="search" name="q" value="{{ query }}" placeholder="{{ t('batch_search.placeholder_' ~ mode) }}"
-             autofocus autocomplete="off" autocapitalize="characters"
-             data-placeholder-both="{{ t('batch_search.placeholder_both') }}"
-             data-placeholder-medicine="{{ t('batch_search.placeholder_medicine') }}"
-             data-placeholder-batch="{{ t('batch_search.placeholder_batch') }}">
-      <button type="submit" class="btn btn-primary">{{ t("batch_search.search_btn") }}</button>
-    </div>
-  </form>
-
-  <div id="batch-results" aria-live="polite">
-  {% include "_batch_results.html" %}
+<form method="get" action="/batch-search" class="bl-filters no-print" role="search" data-batch-search>
+  <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("period.apply") }}</button>
+  <div class="seg" role="radiogroup" aria-label="{{ t('batch_search.mode_label') }}">
+    {% for m in modes %}
+    <label class="seg-btn"><input type="radio" name="mode" value="{{ m }}"{% if mode == m %} checked{% endif %}>{{ t("batch_search.mode_" ~ m) }}</label>
+    {% endfor %}
   </div>
-</section>
+  <div class="bl-filter-row">
+    <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('batch_search.placeholder_' ~ mode) }}"
+           aria-label="{{ t('batch_search.search_label') }}" autofocus autocomplete="off" autocapitalize="characters"
+           data-placeholder-both="{{ t('batch_search.placeholder_both') }}"
+           data-placeholder-medicine="{{ t('batch_search.placeholder_medicine') }}"
+           data-placeholder-batch="{{ t('batch_search.placeholder_batch') }}">
+  </div>
+</form>
+
+<div id="batch-results" class="bl-results" aria-live="polite">
+{% include "_batch_results.html" %}
+</div>
 {% endblock %}

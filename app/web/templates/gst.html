@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, money, stat_tile, export_menu, empty_state with context %}
+{% from "_period.html" import period_picker with context %}
+{% block title %}{{ page_title }} - {{ shop_name or t("app.name") }}{% endblock %}
+
+{# GET /gst (routes_reports._report_page, report "bills"): confirmed bills by invoice date for the accountant.
+   Payment state (pending, status) is All bills' job, so it is not filtered or shown here. #}
+{% block content %}
+{% call page_header(page_title, filters_desc) %}
+{{ export_menu(pdf_url="/reports/export.pdf?" ~ export_qs, csv_url="/reports/export.csv?" ~ export_qs) }}
+{% endcall %}
+{% include "_bills_tabs.html" %}
+
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+<form method="get" action="/gst" class="bl-filters no-print">
+  <input type="hidden" name="report" value="bills">
+  <div class="bl-filter-row">
+    <input type="search" name="q" value="{{ params.q }}" class="bl-search" placeholder="{{ t('gst.search_placeholder') }}" aria-label="{{ t('register.search_label') }}">
+    <select name="supplier_id" aria-label="{{ t('register.col_supplier') }}">
+      <option value="">{{ t("register.supplier_all") }}</option>
+      {% for s in suppliers %}<option value="{{ s.id }}"{% if params.supplier_id == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">{{ t("period.apply") }}</button>
+    {% set more_count = [params.min_amount, params.group_by not in ("", "none"), params.sort_by not in ("", "date_desc")] | select | list | length %}
+    {% if params.q or params.supplier_id or more_count %}<a class="btn btn-ghost" href="/gst">{{ t("ui.clear") }}</a>{% endif %}
+  </div>
+
+  {{ period_picker(params.preset, params.date_from, params.date_to, ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")) }}
+
+  <details class="bl-more">
+    <summary class="btn btn-secondary btn-sm">{{ t("ui.more_filters") }}{% if more_count %}<span class="nav-count">{{ more_count }}</span>{% endif %}</summary>
+    <div class="form-grid bl-more-panel">
+      <label class="field"><span>{{ t("register.min_total_label") }}</span>
+        <input type="text" inputmode="decimal" name="min_amount" value="{{ params.min_amount }}" placeholder="0.00">
+      </label>
+      <label class="field"><span>{{ t("register.group_by_label") }}</span>
+        <select name="group_by">
+          {% for key in ("none", "supplier", "date", "month") %}<option value="{{ key }}"{% if params.group_by == key %} selected{% endif %}>{{ t("register.group_" ~ key) }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field"><span>{{ t("register.sort_by_label") }}</span>
+        <select name="sort_by">
+          {% for key in ("date_desc", "date_asc", "total_desc", "total_asc", "supplier_asc") %}<option value="{{ key }}"{% if params.sort_by == key %} selected{% endif %}>{{ t("register.sort_" ~ key) }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+  </details>
+</form>
+
+{% set tot = data.totals %}
+<section class="section" aria-label="{{ t('register.totals_label') }}">
+  <div class="grid grid-stats bl-totals">
+    {{ stat_tile(t("register.tile_bills"), tot.count) }}
+    {{ stat_tile(t("gst.taxable"), money(tot.taxable_minor)) }}
+    {{ stat_tile(t("gst.gst"), money(tot.tax_minor)) }}
+    {{ stat_tile(t("gst.total"), money(tot.billed_minor)) }}
+  </div>
+</section>
+
+{% if data.groups %}
+<section class="section">
+  <h2 class="section-title bl-section-title">{{ t("register.group_" ~ params.group_by) }}</h2>
+  <div class="table-wrap">
+    <table class="table cards-on-phone">
+      <thead><tr>
+        <th>{{ t("register.col_group_" ~ params.group_by) }}</th>
+        <th class="num">{{ t("register.col_bills") }}</th>
+        <th class="num">{{ t("gst.total") }}</th>
+      </tr></thead>
+      <tbody>
+        {% for grp in data.groups %}
+        <tr>
+          <td class="cell-main bl-wrap">{{ grp.label | dmy if params.group_by == "date" else grp.label }}</td>
+          <td class="num" data-label="{{ t('register.col_bills') }}">{{ grp.count }}</td>
+          <td class="num" data-label="{{ t('gst.total') }}">{{ money(grp.billed_minor) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if not data.entries %}
+{{ empty_state(t("gst.empty"), t("gst.empty_text"), icon_name="bill") }}
+{% else %}
+<div class="table-wrap">
+  <table class="table cards-on-phone bl-rows">
+    <thead><tr>
+      <th>{{ t("register.col_supplier") }}</th>
+      <th>{{ t("register.col_date") }}</th>
+      <th>{{ t("gst.gstin") }}</th>
+      <th>{{ t("gst.bill_no") }}</th>
+      <th class="num">{{ t("gst.taxable") }}</th>
+      <th class="num">{{ t("gst.gst") }}</th>
+      <th class="num">{{ t("gst.total") }}</th>
+    </tr></thead>
+    <tbody>
+      {% for e in data.entries %}
+      <tr>
+        <td class="cell-main"><a class="bl-row-link" href="/bills/{{ e.bill.id }}">{{ e.supplier.name if e.supplier else "–" }}</a></td>
+        <td data-label="{{ t('register.col_date') }}">{{ (e.bill.bill_date or e.bill.created_at[:10]) | dmy }}</td>
+        <td data-label="{{ t('gst.gstin') }}">{{ e.supplier.gstin if e.supplier and e.supplier.gstin else "–" }}</td>
+        <td class="bl-wrap" data-label="{{ t('gst.bill_no') }}">{{ e.bill.bill_no or "–" }}</td>
+        <td class="num" data-label="{{ t('gst.taxable') }}">{{ money(e.bill.taxable_minor) }}</td>
+        <td class="num" data-label="{{ t('gst.gst') }}">{{ money(e.bill.tax_total_minor) }}</td>
+        <td class="num" data-label="{{ t('gst.total') }}"><strong>{{ money(e.bill.total_minor) }}</strong></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

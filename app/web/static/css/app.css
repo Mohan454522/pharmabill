@@ -1709,6 +1709,225 @@ body:not(.has-nav) .toast-region {
 /* == end P1 == */
 
 /* == P2 bills-lists (.bl-) == */
+/* Filter form of All bills, GST register, Medicines, Batch search: search + 1-2 filters, period, "More filters" */
+.bl-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-bottom: var(--s-5);
+}
+
+/* min-width 0 lets the period chips scroll sideways instead of widening the page */
+.bl-filters > * {
+  min-width: 0;
+}
+
+.bl-filters > .seg {
+  align-self: flex-start;
+}
+
+/* Totals tiles: a month of bills (₹12,34,567.00) fits two tiles across a phone; absurd sums wrap, never clip */
+.bl-totals .money {
+  white-space: normal;
+}
+
+@media (max-width: 599px) {
+  .bl-totals .stat-value {
+    font-size: var(--fs-lg);
+  }
+}
+
+.bl-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+}
+
+.bl-filter-row select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bl-search {
+  flex: 2 1 240px;
+  min-width: 0;
+  width: 100%;
+}
+
+.bl-more {
+  width: 100%;
+}
+
+.bl-more > summary {
+  list-style: none;
+}
+
+.bl-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bl-more-panel {
+  margin-top: var(--s-3);
+  padding: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.bl-section-title {
+  margin-bottom: var(--s-3);
+}
+
+/* Whole row is the link: the first cell's link covers the row; other links in the row sit above it. */
+.bl-rows tbody tr {
+  position: relative;
+}
+
+.bl-row-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.bl-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.bl-row-link:focus-visible {
+  outline: none;
+}
+
+.bl-rows tbody tr:has(.bl-row-link:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bl-rows tbody tr:has(.bl-row-link):active {
+  background: var(--surface-2);
+}
+
+.bl-above {
+  position: relative;
+  z-index: 1;
+}
+
+.bl-sub {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+/* Long supplier / medicine names and bill numbers wrap instead of widening the table */
+.bl-rows .cell-main,
+.bl-sub,
+.bl-wrap {
+  overflow-wrap: anywhere;
+}
+
+.bl-rows .cell-main {
+  min-width: 10rem;
+}
+
+.bl-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 759px) {
+  .bl-pc {
+    display: none !important;
+  }
+
+  .bl-rows td.cell-main {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .bl-chips {
+    justify-content: flex-end;
+  }
+
+  /* A long value wraps; its label never gets squeezed into "Sup plie r" */
+  .bl-rows td[data-label]::before {
+    flex-shrink: 0;
+  }
+}
+
+/* Medicines: one row per medicine; open it to see each purchase */
+.bl-med + .bl-med {
+  border-top: 1px solid var(--border);
+}
+
+.bl-med > summary {
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.bl-med > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bl-med > summary:active {
+  background: var(--surface-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bl-med > summary:hover {
+    background: var(--surface-2);
+  }
+}
+
+.bl-med .list-title {
+  white-space: normal;
+}
+
+.bl-med .list-main {
+  overflow-wrap: anywhere;
+}
+
+.bl-med > summary > .icon {
+  color: var(--text-2);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.bl-med[open] > summary > .icon {
+  transform: rotate(180deg);
+}
+
+.bl-med-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  background: var(--surface-2);
+}
+
+.bl-med-body .list {
+  width: 100%;
+  box-shadow: none;
+}
+
+/* Batch search: dim old rows only when a search takes a moment (no flicker while typing) */
+.bl-results {
+  transition: opacity var(--dur-fast) ease;
+}
+
+.bl-results[aria-busy="true"] {
+  opacity: 0.55;
+  transition-delay: 200ms;
+}
 /* == end P2 == */
 
 /* == P3 money (.sp-) == */

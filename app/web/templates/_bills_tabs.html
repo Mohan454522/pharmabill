@@ -1,6 +1,6 @@
 {# The Bills menu item: one place for drafts, the register, medicines, batch search and the GST register. #}
-<nav class="report-tabs no-print" aria-label="{{ t('nav.bills') }}">
+<nav class="tabs no-print" aria-label="{{ t('nav.bills') }}">
   {% for path, key in (("/drafts", "to_check"), ("/bills", "all_bills"), ("/medicines", "medicines"), ("/batch-search", "batch_search"), ("/gst", "gst")) %}
-  <a href="{{ path }}" class="nav-pill {% if active_path == path %}active{% endif %}">{{ t("bills_tabs." ~ key) }}{% if key == "to_check" and drafts_count %} ({{ drafts_count }}){% endif %}</a>
+  <a class="tab" href="{{ path }}"{% if active_path == path %} aria-current="page"{% endif %}>{{ t("bills_tabs." ~ key) }}{% if key == "to_check" and drafts_count %}<span class="nav-count">{{ drafts_count }}</span>{% endif %}</a>
   {% endfor %}
 </nav>

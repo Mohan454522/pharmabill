@@ -180,7 +180,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
 
     # 7. Check Bill Register filters + Totals Bar + Group By Date / Supplier (FR-VIEW-02/03/09)
     reg_all = client.get("/bills?group_by=supplier").text
-    assert "3 bill(s)" in reg_all
+    assert re.search(r'Bills</span>\s*<span class="stat-value">3</span>', reg_all)
     assert "Palepu Pharma Distributors" in reg_all
     assert "Amman Agencies" in reg_all
 
@@ -191,7 +191,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
     reg_nov = client.get(f"/bills?date_field=bill&month=2026-11&supplier_id={sup1_id}&group_by=date&min_total=1000&max_total=2000").text
     assert "PP-102" in reg_nov
     assert "AA-201" not in reg_nov
-    assert "1 bill(s)" in reg_nov
+    assert re.search(r'Bills</span>\s*<span class="stat-value">1</span>', reg_nov)
 
     # 8. Void PP-101 (which has ₹1,000 paid) -> D22 warning shown cleanly
     b1_html = client.get(f"/bills/{b1_id}").text

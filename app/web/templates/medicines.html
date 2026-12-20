@@ -1,67 +1,63 @@
 {% extends "base.html" %}
-{% block title %}{{ t("medicines.title") }} - {{ t("app.name") }}{% endblock %}
+{% from "_ui.html" import page_header, money, icon, empty_state with context %}
+{% block title %}{{ t("medicines.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
-<section class="card">
-  {% include "_bills_tabs.html" %}
-  <div class="section-head">
-    <div>
-      <h1>{{ t("medicines.title") }}</h1>
-      <p class="muted">{{ t("medicines.hint") }}</p>
-    </div>
+{{ page_header(t("medicines.title"), t("medicines.count", count=medicines | length)) }}
+{% include "_bills_tabs.html" %}
+
+<form method="get" action="/medicines" class="bl-filters no-print" role="search">
+  <div class="bl-filter-row">
+    <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('medicines.placeholder') }}"
+           autocomplete="off" autocapitalize="characters" aria-label="{{ t('medicines.search_label') }}">
+    <button type="submit" class="btn btn-primary">{{ t("medicines.search_btn") }}</button>
+    {% if query %}<a class="btn btn-ghost" href="/medicines">{{ t("ui.clear") }}</a>{% endif %}
   </div>
+</form>
 
-  <form method="get" action="/medicines" class="toolbar-actions">
-    <input type="search" name="q" value="{{ query }}" placeholder="{{ t('batch_search.placeholder_medicine') }}"
-           autocomplete="off" autocapitalize="characters" aria-label="{{ t('medicines.title') }}">
-    <button type="submit" class="btn btn-primary">{{ t("batch_search.search_btn") }}</button>
-  </form>
-
-  <p class="muted">{{ t("medicines.count", count=medicines|length) }}</p>
-  {% if query and not medicines %}<p class="muted">{{ t("batch_search.no_results", q=query) }}</p>{% endif %}
-
+{% if not medicines %}
+  {% if query %}
+  {{ empty_state(t("medicines.no_match", q=query), action_url="/medicines", action_label=t("ui.clear"), icon_name="bill") }}
+  {% else %}
+  {{ empty_state(t("medicines.empty"), icon_name="bill") }}
+  {% endif %}
+{% else %}
+<p class="muted no-print">{{ t("medicines.hint") }}</p>
+<div class="list">
   {% for m in medicines %}
-  <details class="collapsible">
-    <summary>
-      <strong>{{ m.name }}</strong>
-      &middot; {{ t("lines.mrp") }} {% if m.mrp_minor is not none %}&#8377;{{ format_minor(m.mrp_minor) }}{% else %}-{% endif %}
-      {% if m.previous_mrp_minor is not none %}<span class="text-warn">{{ t("medicines.mrp_was", old=format_minor(m.previous_mrp_minor)) }}</span>{% endif %}
-      &middot; {{ t("lines.rate") }} {% if m.rate_minor is not none %}&#8377;{{ format_minor(m.rate_minor) }}{% else %}-{% endif %}
-      &middot; {{ m.supplier_names | join(", ") if m.supplier_names else "-" }}
-      &middot; {{ t("medicines.bill_count", count=m.bill_count) }}
+  <details class="bl-med">
+    <summary class="list-row">
+      <span class="list-main">
+        <span class="list-title">{{ m.name }}</span>
+        <span class="list-meta">{{ m.supplier_names | join(", ") if m.supplier_names else "–" }} · {{ t("medicines.bill_count", count=m.bill_count) }}</span>
+      </span>
+      <span class="list-end">
+        <span>{{ t("lines.mrp") }} {{ money(m.mrp_minor) }}</span>
+        {% if m.previous_mrp_minor is not none %}<span class="badge badge-warn">{{ t("medicines.mrp_was", old=rupees(m.previous_mrp_minor)) }}</span>{% endif %}
+        <span class="list-meta">{{ t("lines.rate") }} {{ money(m.rate_minor) }}</span>
+      </span>
+      {{ icon("chevron") }}
     </summary>
-    <div class="register-table-wrap">
-    <table class="register-table cards-on-phone">
-      <thead>
-        <tr>
-          <th>{{ t("batch_search.supplier") }}</th>
-          <th>{{ t("batch_search.bill") }}</th>
-          <th>{{ t("lines.batch") }}</th>
-          <th>{{ t("lines.expiry") }}</th>
-          <th class="num">{{ t("lines.mrp") }}</th>
-          <th class="num">{{ t("lines.rate") }}</th>
-          <th class="num">{{ t("lines.qty") }}</th>
-        </tr>
-      </thead>
-      <tbody>
+    <div class="bl-med-body">
+      <div class="list">
         {% for p in m.purchases %}
-        <tr>
-          <td data-label="{{ t('batch_search.supplier') }}">{{ p.supplier.name if p.supplier else "-" }}</td>
-          <td data-label="{{ t('batch_search.bill') }}">
-            <a href="/bills/{{ p.bill.id }}">{{ p.bill.bill_no or t("batch_search.open_bill") }}</a>
-            <div class="muted">{{ p.bill.bill_date or p.bill.received_date or "" }}</div>
-          </td>
-          <td data-label="{{ t('lines.batch') }}">{{ p.line.batch_no or "-" }}</td>
-          <td data-label="{{ t('lines.expiry') }}">{{ format_expiry(p.line.expiry_date, p.line.expiry_raw) }}</td>
-          <td class="num" data-label="{{ t('lines.mrp') }}">{% if p.line.mrp_minor is not none %}&#8377;{{ format_minor(p.line.mrp_minor) }}{% endif %}</td>
-          <td class="num" data-label="{{ t('lines.rate') }}">{% if p.line.rate_minor is not none %}&#8377;{{ format_minor(p.line.rate_minor) }}{% endif %}</td>
-          <td class="num" data-label="{{ t('lines.qty') }}">{{ '%g'|format(p.line.qty) if p.line.qty is not none else '' }}</td>
-        </tr>
+        <a class="list-row" href="/bills/{{ p.bill.id }}">
+          <span class="list-main">
+            <span class="list-title">{{ p.supplier.name if p.supplier else "–" }}</span>
+            <span class="list-meta">{{ p.bill.bill_no or t("batch_search.open_bill") }} · {{ (p.bill.bill_date or p.bill.received_date) | dmy }}</span>
+            <span class="list-meta">{{ t("lines.batch") }} {{ p.line.batch_no or "–" }} · {{ t("lines.expiry") }} {{ format_expiry(p.line.expiry_date, p.line.expiry_raw) or "–" }}</span>
+          </span>
+          <span class="list-end">
+            <span>{{ t("lines.mrp") }} {{ money(p.line.mrp_minor) }}</span>
+            <span class="list-meta">{{ t("lines.rate") }} {{ money(p.line.rate_minor) }} · {{ t("lines.qty") }} {{ '%g' | format(p.line.qty) if p.line.qty is not none else "–" }}</span>
+          </span>
+        </a>
         {% endfor %}
-      </tbody>
-    </table>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="/batch-search?mode=medicine&amp;q={{ m.name | urlencode }}">{{ t("medicines.see_batches") }}</a>
     </div>
   </details>
   {% endfor %}
-</section>
+</div>
+{% endif %}
 {% endblock %}

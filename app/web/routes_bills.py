@@ -927,14 +927,11 @@ def bill_register_page(
     entries = []
     for item in reg["entries"]:
         bill = item["bill"]
-        docs = list_active_documents(db, bill.id)
         entries.append(
             {
                 "bill": bill,
                 "supplier": item["supplier"],
                 "settlement": item["settlement"],
-                "pages_count": len(docs),
-                "first_preview_url": f"/documents/{docs[0].id}/preview?page=1" if docs else None,
                 "entered_as": find_already_entered(db, bill),
                 "entered_on": bill.received_date or local_date_of(bill.created_at),
             }

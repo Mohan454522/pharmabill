@@ -109,7 +109,7 @@ def test_manual_bill_confirm_reopen_and_register(isolated_env) -> None:
     reg = client.get("/bills", params={"q": "INV-901", "status_filter": "confirmed"})
     assert reg.status_code == 200
     assert "Kaveri Distributors" in reg.text
-    assert "1250.50" in reg.text
+    assert "₹1,250.50" in reg.text
 
 
 def test_upload_staging_ocr_polling_and_heic_rejection(isolated_env) -> None:
