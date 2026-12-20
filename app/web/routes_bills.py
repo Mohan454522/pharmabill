@@ -80,6 +80,7 @@ from app.web.deps import (
     extract_device_label,
     get_current_staff,
     resolve_date_preset,
+    rupees,
     templates,
 )
 from app.web.deps import (
@@ -140,6 +141,11 @@ def _build_bill_pages_view(db: Session, bill_id: str) -> list[dict[str, Any]]:
     return pages_view
 
 
+def _ocr_label(st: dict[str, Any]) -> str:
+    """Reading chip on a draft card: Waiting / Reading 2 of 3 / Read / Could not read."""
+    return t(f"drafts.status_{st['state']}", done=st["done_pages"], total=st["total_pages"])
+
+
 def _parse_ocr_draft(bill) -> dict[str, Any]:
     if not bill.ocr_draft_json:
         return {}
@@ -164,7 +170,7 @@ def _compute_review_warnings(db: Session, bill) -> dict[str, Any]:
         round_off_minor=bill.round_off_minor,
         total_minor=bill.total_minor,
     )
-    diff_str = format_minor_rupees(abs(diff_minor)) if diff_minor is not None else ""
+    diff_str = rupees(abs(diff_minor)) if diff_minor is not None else ""
     return {
         "biz_dup": biz_dup,
         "biz_dup_url": f"/bills/{biz_dup.id}" if biz_dup else "",
@@ -192,7 +198,7 @@ def _format_revisions_view(db: Session, bill_id: str) -> list[dict[str, Any]]:
                 "prev_status": snap.get("status", "-"),
                 "prev_bill_no": snap.get("bill_no") or "-",
                 "prev_bill_date": snap.get("bill_date") or "-",
-                "prev_total_rupees": format_minor_rupees(snap.get("total_minor")),
+                "prev_total_minor": snap.get("total_minor"),
             }
         )
     return out
@@ -730,6 +736,7 @@ def drafts_list_page(
                 "bill": bill,
                 "supplier": supplier,
                 "ocr_status": ocr_status,
+                "ocr_label": _ocr_label(ocr_status),
                 "pages_count": len(docs),
                 "first_preview_url": f"/documents/{docs[0].id}/preview?page=1" if docs else None,
                 "same_photo": bool(has_hash_duplicates_for_bill(db, bill.id)),
@@ -753,6 +760,7 @@ def drafts_list_page(
             "draft_cards": draft_cards,
             "any_running": any_running,
             "banners": banners,
+            "banners_warn": bool(failed),
             "first_to_check": nxt.id if nxt is not None else None,
         }
     )
@@ -802,10 +810,10 @@ def drafts_poll_json(
                 "bill_id": bill.id,
                 "state": st["state"],
                 "running": st["running"],
-                "label": t(f"drafts.status_{st['state']}"),
+                "label": _ocr_label(st),
                 "bill_no": bill.bill_no or "",
                 "supplier_name": supplier.name if supplier else "",
-                "total": format_minor_rupees(bill.total_minor),
+                "total": rupees(bill.total_minor),
                 "entered_as_url": f"/bills/{dup.id}" if (dup := find_already_entered(db, bill)) else "",
             }
         )
@@ -1142,7 +1150,7 @@ def bill_review_page(
         banner_map["next"] = t("review.next_banner", left=waiting + (1 if bill.status == "draft" else 0))
     banner_text = banner_map.get(banner or "")
     moved_warning = (
-        t("review.moved_on_account_banner", amount=format_minor_rupees(moved_minor))
+        t("review.moved_on_account_banner", amount=rupees(moved_minor))
         if moved_minor > 0
         else None
     )
@@ -1468,6 +1476,7 @@ def save_draft_route(
         bill = get_bill(db, bill_id) or bill
         # Someone else saved first: show their version number but keep what this person typed.
         ctx = _build_review_context(request, db, staff, bill, error=str(exc), form_override=submitted, typed_lines=typed_lines)
+        ctx["conflict"] = True
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except BillValidationError as exc:
         db.rollback()
@@ -1553,6 +1562,7 @@ def confirm_bill_route(
         db.rollback()
         bill = get_bill(db, bill_id) or bill
         ctx = _build_review_context(request, db, staff, bill, error=str(exc))
+        ctx["conflict"] = True
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except DuplicateBillError as exc:
         db.rollback()
@@ -1670,6 +1680,7 @@ def edit_confirmed_bill_route(
         db.rollback()
         bill = get_bill(db, bill_id) or bill
         ctx = _build_review_context(request, db, staff, bill, error=str(exc), edit_mode=True)
+        ctx["conflict"] = True
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except DuplicateBillError as exc:
         db.rollback()
@@ -1741,6 +1752,7 @@ def void_bill_route(
         db.rollback()
         bill = get_bill(db, bill_id) or bill
         ctx = _build_review_context(request, db, staff, bill, error=str(exc))
+        ctx["conflict"] = True
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except BillValidationError as exc:
         db.rollback()

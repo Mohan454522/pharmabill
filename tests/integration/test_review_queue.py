@@ -21,7 +21,7 @@ def test_confirm_opens_next_draft_then_all_done(isolated_env) -> None:
         assert count_drafts(db) == 2
 
     page = client.get(f"/bills/{ids[0][0]}").text
-    assert f'href="/bills/{ids[1][0]}"' in page and 'href="/bills/new"' in page  # Next bill and + Add bill
+    assert f'href="/bills/{ids[1][0]}"' in page and 'href="/bills/new"' not in page  # Next bill; Add bill is in the menu only
 
     def confirm(bill_id: str, version: int, no: str):
         return client.post(
@@ -34,7 +34,7 @@ def test_confirm_opens_next_draft_then_all_done(isolated_env) -> None:
     r = confirm(*ids[0], "Q-1")
     assert r.status_code == 303 and r.headers["location"] == f"/bills/{ids[1][0]}?banner=next&prev={ids[0][0]}"
     nxt = client.get(r.headers["location"]).text
-    assert "next bill to check" in nxt and f'href="/bills/{ids[0][0]}"' in nxt
+    assert "Bill confirmed. Next bill" in nxt and f'href="/bills/{ids[0][0]}"' in nxt  # toast + Previous bill
     r = confirm(*ids[1], "Q-2")
     assert r.headers["location"] == f"/bills/{ids[1][0]}?banner=all_done"
     assert "No more bills waiting" in client.get(r.headers["location"]).text
