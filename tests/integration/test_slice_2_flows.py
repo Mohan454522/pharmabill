@@ -107,17 +107,18 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
     sup_page = client.get(f"/suppliers?supplier_id={sup1_id}")
     assert sup_page.status_code == 200
     assert "Palepu Pharma Distributors" in sup_page.text
-    assert "2 bill(s)" in sup_page.text
-    assert "3000.00" in sup_page.text  # 500 opening + 2500 billed
+    assert "PP-101" in sup_page.text and "PP-102" in sup_page.text
+    assert "₹3,000.00" in sup_page.text  # 500 opening + 2500 billed
 
     # 3. Record lump-sum payment of ₹1,800 via auto oldest-first split -> clears ₹500 opening + ₹1,000 PP-101 + ₹300 PP-102
-    pay_form = client.get(f"/suppliers/{sup1_id}/pay")
+    pay_form = client.get(f"/payments/new?supplier_id={sup1_id}")
     assert pay_form.status_code == 200
     req_pay = re.search(r'name="request_id" value="([^"]+)"', pay_form.text).group(1)
 
     p_resp = client.post(
-        f"/suppliers/{sup1_id}/pay",
+        "/payments/new",
         data={
+            "supplier_id": sup1_id,
             "payment_date": "2026-11-29",
             "amount_rupees": "1800.00",
             "mode": "UPI",
@@ -135,7 +136,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
 
     # 4. Change Payment Split (move PP-102 allocation down to 0 so ₹300 stays On Account)
     edit_pay_html = client.get(f"/payments/{pay_id}/edit").text
-    assert "Change Payment Split" in edit_pay_html
+    assert "Change split" in edit_pay_html
     re_resp = client.post(
         f"/payments/{pay_id}/allocations",
         data={
@@ -148,7 +149,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
         follow_redirects=False,
     )
     assert re_resp.status_code == 303
-    assert "Adv" in client.get(f"/suppliers?supplier_id={sup1_id}").text
+    assert "₹300.00 advance not used yet" in client.get(f"/suppliers?supplier_id={sup1_id}").text
 
     # 5. Record Credit Note on PP-102 (₹200) -> PP-102 pending becomes ₹1,300 (part_paid)
     cn_form = client.get(f"/suppliers/{sup1_id}/credit-notes/new").text
@@ -206,7 +207,7 @@ def test_slice_2_suppliers_payments_credit_notes_statement_register_and_start_to
 
     # 9. Printable Supplier Statement HTML & PDF bytes (FR-LED-06)
     stmt_html = client.get(f"/suppliers/{sup1_id}/statement?date_from=2026-11-01").text
-    assert "Supplier Statement" in stmt_html
+    assert "Statement</h1>" in stmt_html
     assert "CN-900" in stmt_html
 
     stmt_pdf = client.get(f"/suppliers/{sup1_id}/statement.pdf")

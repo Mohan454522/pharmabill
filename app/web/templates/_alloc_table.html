@@ -1,0 +1,45 @@
+{# "Which bills" table of the Pay, Change split and Credit note forms: opening balance + open bills,
+   one "apply ₹" box each (names the routes read: opening_alloc_rupees, bill_alloc_<id>).
+   values: {bill_id: minor} already filled; pick=True adds a "Pay full" button per row.
+   The <template> row is what app.js (P3) copies when another supplier is chosen on the Pay form. #}
+{% macro alloc_row(kind, label, date, due, pending_minor, value_minor=0, bill_id="", latest=False, pick=True) %}
+<tr>
+  <td class="cell-main"><span data-f="label">{{ label }}</span>{% if latest %} <span class="badge badge-info" data-f="latest">{{ t("payments.latest_badge") }}</span>{% endif %}</td>
+  <td data-label="{{ t('payments.col_date') }}" data-f="date">{{ date | dmy if date else "–" }}</td>
+  <td data-label="{{ t('payments.col_due') }}" data-f="due">{{ due | dmy if due else "–" }}</td>
+  <td class="num" data-label="{{ t('payments.col_pending') }}" data-f="pending">{{ rupees(pending_minor) }}</td>
+  <td class="num" data-label="{{ t('payments.col_apply') }}">
+    <input type="text" inputmode="decimal" class="sp-alloc-input" placeholder="0.00" autocomplete="off"
+           name="{{ 'opening_alloc_rupees' if kind == 'opening' else 'bill_alloc_' ~ bill_id }}"
+           {% if bill_id %}data-bill-id="{{ bill_id }}"{% endif %} data-max-minor="{{ pending_minor }}"
+           aria-label="{{ t('payments.col_apply') }}"
+           value="{% if value_minor > 0 %}{{ format_minor(value_minor) }}{% endif %}">
+  </td>
+  {% if pick %}<td class="sp-actions"><button type="button" class="btn btn-ghost btn-sm" data-sp-pick>{{ t("payments.pay_full_btn") }}</button></td>{% endif %}
+</tr>
+{% endmacro %}
+
+{% macro alloc_table(supplier, opening_pending, open_bills, values={}, opening_value=0, latest_bill_id="", pick=True) %}
+<div class="table-wrap" data-sp-alloc-wrap data-opening-label="{{ t('payments.opening_row') }}" {% if not (opening_pending > 0 or open_bills) %}hidden{% endif %}>
+  <table class="table cards-on-phone sp-alloc">
+    <thead><tr>
+      <th>{{ t("payments.col_bill") }}</th>
+      <th>{{ t("payments.col_date") }}</th>
+      <th>{{ t("payments.col_due") }}</th>
+      <th class="num">{{ t("payments.col_pending") }}</th>
+      <th class="num">{{ t("payments.col_apply") }}</th>
+      {% if pick %}<th><span class="visually-hidden">{{ t("payments.pay_full_btn") }}</span></th>{% endif %}
+    </tr></thead>
+    <tbody data-sp-alloc-body>
+      {% if opening_pending > 0 %}
+      {{ alloc_row("opening", t("payments.opening_row"), supplier.opening_balance_date, "", opening_pending, opening_value, pick=pick) }}
+      {% endif %}
+      {% for b, st in open_bills %}
+      {{ alloc_row("bill", b.bill_no or b.id[:8], b.bill_date, st.effective_due_date, st.pending_minor, values.get(b.id, 0),
+                   bill_id=b.id, latest=(b.id == latest_bill_id), pick=pick) }}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pick %}<template id="sp-alloc-row">{{ alloc_row("bill", "", "", "", 0, latest=True) }}</template>{% endif %}
+{% endmacro %}

@@ -33,6 +33,7 @@ from app.ledger.reports_service import (
 from app.ledger.settings_service import get_shop_name
 from app.ledger.supplier_service import list_suppliers
 from app.web.deps import build_base_context, get_current_staff, guard_staff, templates
+from app.web.routes_suppliers import BANNERS
 
 router = APIRouter()
 
@@ -212,11 +213,11 @@ def _build_filters_desc(db: Session, params: dict[str, str]) -> str:
     return " | ".join(parts)
 
 
-# Each list page shows some report types as tabs; the page path decides which.
-REPORT_PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "/payments": ("nav.payments", ("payments", "credit_notes")),
-    "/gst": ("reports.tab_bills", ("bills",)),
-    "/dues": ("reports.tab_dues", ("dues",)),
+# Each list page: (title key, report types shown as its tabs, template).
+REPORT_PAGES: dict[str, tuple[str, tuple[str, ...], str]] = {
+    "/payments": ("nav.payments", ("payments", "credit_notes"), "payments_list.html"),
+    "/gst": ("reports.tab_bills", ("bills",), "gst.html"),
+    "/dues": ("dues.title", ("dues",), "dues.html"),
 }
 
 
@@ -224,7 +225,7 @@ def _report_page(request: Request, db: Session, staff, filters: ReportFilters) -
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    title_key, tabs = REPORT_PAGES[request.url.path]
+    title_key, tabs, template = REPORT_PAGES[request.url.path]
     if filters.report not in tabs:
         filters.report = tabs[0]
     data, params, error = _run_report_query(db, **asdict(filters))
@@ -245,10 +246,12 @@ def _report_page(request: Request, db: Session, staff, filters: ReportFilters) -
             "suppliers": list_suppliers(db),
             "modes": get_payment_modes(db),
             "bank_accounts": list_bank_accounts(db),
-            "error": error,
+            "error": error or request.query_params.get("error"),
+            # After a void / split save from this list (routes_suppliers.py sends ?banner=key back here).
+            "banner": t(BANNERS[key]) if (key := request.query_params.get("banner", "")) in BANNERS else None,
         }
     )
-    return templates.TemplateResponse(request=request, name="report_page.html", context=ctx)
+    return templates.TemplateResponse(request=request, name=template, context=ctx)
 
 
 @router.get("/payments", response_class=HTMLResponse)

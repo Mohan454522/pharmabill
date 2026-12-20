@@ -1,93 +1,56 @@
 {% extends "base.html" %}
-{% block title %}{{ t("suppliers.cn_title") }} - {{ supplier.name }}{% endblock %}
+{% from "_ui.html" import page_header with context %}
+{% from "_alloc_table.html" import alloc_table with context %}
+{% block title %}{{ t("credit_notes.title") }} - {{ supplier.name }}{% endblock %}
 
 {% block content %}
-<section class="card">
-  <div class="section-head">
-    <div>
-      <h1>{{ t("suppliers.cn_title") }}: {{ supplier.name }}</h1>
-      <p class="muted">Reduces supplier pending balance against chosen bills or stays on account.</p>
+<div class="form-page">
+<a class="sp-back no-print" href="/suppliers?supplier_id={{ supplier.id }}&amp;tab=credit_notes">{{ supplier.name }}</a>
+{{ page_header(t("credit_notes.title"), t("credit_notes.sub", name=supplier.name)) }}
+
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+<form method="post" action="/suppliers/{{ supplier.id }}/credit-notes" class="stack" data-sp-alloc>
+  <input type="hidden" name="request_id" value="{{ request_id }}">
+  <section class="card stack">
+    <div class="seg" role="radiogroup" aria-label="{{ t('credit_notes.type_label') }}">
+      <label class="seg-btn"><input type="radio" name="kind" value="credit_note" checked> {{ t("credit_notes.kind_credit_note") }}</label>
+      <label class="seg-btn"><input type="radio" name="kind" value="expiry_return"> {{ t("credit_notes.kind_expiry_return") }}</label>
     </div>
-    <a href="/suppliers?supplier_id={{ supplier.id }}" class="btn btn-secondary">{{ t("suppliers.back_to_suppliers") }}</a>
-  </div>
-
-  {% if error %}
-  <div class="alert alert-error">{{ error }}</div>
-  {% endif %}
-
-  <form method="post" action="/suppliers/{{ supplier.id }}/credit-notes" class="stack">
-    <input type="hidden" name="request_id" value="{{ request_id }}">
-    <div class="two-col">
-      <label class="field">
-        <span>Date *</span>
-        <input type="date" name="note_date" value="{{ default_date }}" required>
-      </label>
-      <label class="field">
-        <span>Type *</span>
-        <select name="kind">
-          <option value="credit_note">Credit Note</option>
-          <option value="expiry_return">Expiry Return</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Credit Note / Return No.</span>
-        <input type="text" name="number" maxlength="80" placeholder="e.g., CN-42">
-      </label>
-      <label class="field">
-        <span>Amount (&#8377;) *</span>
-        <input type="text" inputmode="decimal" name="amount_rupees" required placeholder="0.00">
-      </label>
+    <div class="form-grid">
+      <label class="field"><span>{{ t("credit_notes.amount") }}</span>
+        <input type="text" inputmode="decimal" name="amount_rupees" required placeholder="0.00" autocomplete="off" data-sp-amount></label>
+      <label class="field"><span>{{ t("credit_notes.date") }}</span>
+        <input type="date" name="note_date" value="{{ default_date }}" required></label>
+      <label class="field"><span>{{ t("credit_notes.number") }}</span>
+        <input type="text" name="number" maxlength="80" placeholder="{{ t('credit_notes.number_ph') }}" autocomplete="off"></label>
+      <label class="field span-all"><span>{{ t("credit_notes.reason") }}</span>
+        <input type="text" name="reason" maxlength="500" placeholder="{{ t('credit_notes.reason_ph') }}"></label>
     </div>
-    <label class="field">
-      <span>Reason / Notes (optional)</span>
-      <input type="text" name="reason" placeholder="e.g., Expired stock return">
-    </label>
+  </section>
 
-    <fieldset class="mode-fieldset">
-      <legend>Apply Credit Note To</legend>
-      <label class="radio-row">
-        <input type="radio" name="split_mode" value="auto" checked>
-        <span>Auto-split oldest unpaid bills first (excess stays On Account)</span>
-      </label>
-      <label class="radio-row">
-        <input type="radio" name="split_mode" value="on_account">
-        <span>Keep full amount On Account (unallocated supplier credit)</span>
-      </label>
-      <label class="radio-row">
-        <input type="radio" name="split_mode" value="manual">
-        <span>Apply manually to selected bills below</span>
-      </label>
-    </fieldset>
-
+  <section class="section">
+    <div class="section-head"><h2 class="section-title">{{ t("credit_notes.use_for") }}</h2></div>
+    <div class="seg" role="radiogroup" aria-label="{{ t('credit_notes.use_for') }}">
+      <label class="seg-btn"><input type="radio" name="split_mode" value="auto" checked> {{ t("payments.split_auto") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="on_account"> {{ t("credit_notes.split_advance") }}</label>
+      {% if opening_pending > 0 or open_bills %}
+      <label class="seg-btn"><input type="radio" name="split_mode" value="manual"> {{ t("payments.split_manual") }}</label>
+      {% endif %}
+    </div>
     {% if opening_pending > 0 or open_bills %}
-    <table class="register-table">
-      <thead>
-        <tr>
-          <th>Item</th>
-          <th class="num">Open Pending (&#8377;)</th>
-          <th class="num">Apply (&#8377;)</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if opening_pending > 0 %}
-        <tr>
-          <td><strong>Opening Balance</strong></td>
-          <td class="num">&#8377;{{ format_minor(opening_pending) }}</td>
-          <td class="num"><input type="text" inputmode="decimal" name="opening_alloc_rupees" placeholder="0.00" style="width:110px; text-align:right;"></td>
-        </tr>
-        {% endif %}
-        {% for b, st in open_bills %}
-        <tr>
-          <td><strong>{{ b.bill_no or b.id[:8] }}</strong> ({{ b.bill_date or "-" }})</td>
-          <td class="num">&#8377;{{ format_minor(st.pending_minor) }}</td>
-          <td class="num"><input type="text" inputmode="decimal" name="bill_alloc_{{ b.id }}" placeholder="0.00" style="width:110px; text-align:right;"></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    {{ alloc_table(supplier, opening_pending, open_bills, pick=False) }}
+    {% else %}
+    <p class="muted">{{ t("credit_notes.nothing_open") }}</p>
     {% endif %}
+    <p class="sp-preview" data-sp-preview aria-live="polite"
+       data-text="{{ t('payments.preview', bills='{bills}', advance='{advance}') }}"></p>
+  </section>
 
-    <button type="submit" class="btn btn-primary btn-lg">{{ t("suppliers.save_cn_btn") }}</button>
-  </form>
-</section>
+  <div class="form-actions is-sticky">
+    <button type="submit" class="btn btn-primary">{{ t("credit_notes.save_btn") }}</button>
+    <a class="btn btn-secondary" href="/suppliers?supplier_id={{ supplier.id }}&amp;tab=credit_notes">{{ t("ui.cancel") }}</a>
+  </div>
+</form>
+</div>
 {% endblock %}

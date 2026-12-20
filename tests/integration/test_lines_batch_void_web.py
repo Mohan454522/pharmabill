@@ -55,8 +55,8 @@ def test_lines_batch_search_void_payment_and_register(isolated_env) -> None:
 
     # Pay, then void the payment from the supplier page.
     r = client.post(
-        f"/suppliers/{sup_id}/pay",
-        data={"payment_date": "2026-01-20", "amount_rupees": "3,369.00", "mode": "Cash", "split_mode": "auto"},
+        "/payments/new",
+        data={"supplier_id": sup_id, "payment_date": "2026-01-20", "amount_rupees": "3,369.00", "mode": "Cash", "split_mode": "auto"},
         follow_redirects=False,
     )
     assert r.status_code == 303

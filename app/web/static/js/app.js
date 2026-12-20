@@ -872,415 +872,249 @@
 (function () {
   "use strict";
 
-  // 7. Unified Make Payment: searchable supplier combobox, live bill load, +/- adjustment & waterfall
-  var payForm = document.getElementById("payment-form");
-  if (payForm) {
-    var amtInput = document.getElementById("pay-amount-input");
-    var adjInput = document.getElementById("pay-adj-input");
-    var modeSelect = document.getElementById("pay-mode-select");
-    var bankWrap = document.getElementById("pay-bank-wrap");
-    var bankSelect = document.getElementById("pay-bank-select");
-    var splitRadios = payForm.querySelectorAll('input[name="split_mode"]');
-    var onAcctPreview = document.getElementById("pay-on-account-preview");
-    var pickLatestBtn = document.getElementById("pay-pick-latest-btn");
-    var allocTbody = document.getElementById("pay-alloc-tbody");
-    var allocWrap = document.getElementById("pay-alloc-table-wrap");
-    var noBillsMsg = document.getElementById("pay-no-bills-msg");
-    var supWrap = payForm.querySelector(".combobox-wrap");
-    var supSearch = document.getElementById("pay-supplier-search");
-    var supSelect = document.getElementById("pay-supplier-select");
-    var supMenu = document.getElementById("pay-supplier-menu");
-    var supEmpty = document.getElementById("pay-supplier-empty");
-    var supClear = document.getElementById("pay-supplier-clear");
+  // Same rule as the server (app/core/money.py): "12,500.50" -> 1250050 paise.
+  function toPaise(raw) {
+    var n = parseFloat(String(raw || "").replace(/[,\u20B9\s]/g, ""));
+    return isFinite(n) ? Math.round(n * 100) : 0;
+  }
+  // Like rupees() on the server: 18420000 -> "₹1,84,200.00".
+  function fmtRs(paise) {
+    return (paise < 0 ? "\u2212" : "") + "\u20B9" +
+      (Math.abs(paise) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  // Like |dmy: "2026-12-19" -> "19 Dec 2026".
+  function fmtDate(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return "\u2013";
+    return new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  }
 
-    // Same rule as the server (app/core/money.py): "12,500.50" -> 1250050 paise.
-    function toPaise(raw) {
-      var txt = String(raw || "").replace(/[,\u20B9\s]/g, "");
-      var n = parseFloat(txt);
-      return isFinite(n) ? Math.round(n * 100) : 0;
+  // All suppliers: instant search by name, GSTIN and other names.
+  var supSearch = document.getElementById("sp-supplier-search");
+  if (supSearch) {
+    var supRows = document.querySelectorAll("[data-supplier-search]");
+    var supNone = document.getElementById("sp-search-empty");
+    supSearch.addEventListener("input", function () {
+      var q = supSearch.value.trim().toLowerCase();
+      var shown = 0;
+      supRows.forEach(function (row) {
+        row.hidden = Boolean(q) && row.getAttribute("data-supplier-search").indexOf(q) === -1;
+        if (!row.hidden) shown += 1;
+      });
+      if (supNone) supNone.hidden = shown > 0;
+    });
+  }
+
+  // Pay: the photo is read as soon as it is chosen.
+  document.querySelectorAll("input[data-sp-autosubmit]").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      if (!inp.files || !inp.files.length) return;
+      if (inp.form.requestSubmit) { inp.form.requestSubmit(); } else { inp.form.submit(); }
+    });
+  });
+
+  // "Which bills" (Pay, Change split, Credit note): oldest-first preview, Pick bills, Pay full, live summary.
+  document.querySelectorAll("form[data-sp-alloc]").forEach(function (form) {
+    var amt = form.querySelector("[data-sp-amount]");
+    var adj = form.querySelector("[data-sp-adj]");
+    var preview = form.querySelector("[data-sp-preview]");
+    function inputs() { return form.querySelectorAll(".sp-alloc-input"); }
+    function mode() {
+      var c = form.querySelector('input[name="split_mode"]:checked');
+      return c ? c.value : "auto";
     }
-
-    function getAllocInputs() {
-      return payForm.querySelectorAll(".pay-alloc-input");
+    function settling() { return Math.max(0, toPaise(amt && amt.value) - toPaise(adj && adj.value)); }
+    function setManual() {
+      var r = form.querySelector('input[name="split_mode"][value="manual"]');
+      if (r) r.checked = true;
     }
-
-    function currentSplitMode() {
-      var checked = payForm.querySelector('input[name="split_mode"]:checked');
-      return checked ? checked.value : "auto";
-    }
-
-    function effectiveSettledPaise() {
-      if (!amtInput) return 0;
-      var paid = toPaise(amtInput.value);
-      var adj = adjInput ? toPaise(adjInput.value) : 0;
-      return Math.max(0, paid - adj);
-    }
-
-    function syncBankVisibility() {
-      if (!modeSelect || !bankWrap || !bankSelect) return;
-      var isCash = (modeSelect.value || "").toLowerCase() === "cash";
-      bankWrap.style.opacity = isCash ? "0.55" : "1";
-      bankSelect.disabled = isCash;
-    }
-
-    function updateRowHighlights() {
-      getAllocInputs().forEach(function (inp) {
-        var tr = inp.closest("tr");
-        if (!tr) return;
+    function summary() {
+      var used = 0;
+      inputs().forEach(function (inp) {
         var v = toPaise(inp.value);
-        if (v > 0) tr.classList.add("is-selected-row");
-        else tr.classList.remove("is-selected-row");
+        used += v;
+        inp.closest("tr").classList.toggle("is-selected-row", v > 0);
+      });
+      var total = settling();
+      if (preview) {
+        preview.textContent = total > 0 || used > 0
+          ? preview.getAttribute("data-text").replace("{bills}", fmtRs(used)).replace("{advance}", fmtRs(Math.max(0, total - used)))
+          : "";
+      }
+    }
+    function recalc() {
+      var m = mode();
+      if (m !== "manual") {
+        var rem = m === "auto" ? settling() : 0;  // "on_account" (credit note): nothing goes to bills
+        inputs().forEach(function (inp) {
+          var take = Math.max(0, Math.min(parseInt(inp.getAttribute("data-max-minor"), 10) || 0, rem));
+          inp.value = take > 0 ? (take / 100).toFixed(2) : "";
+          rem -= take;
+        });
+      }
+      summary();
+    }
+    function pickRow(target) {
+      setManual();
+      var full = parseInt(target.getAttribute("data-max-minor"), 10) || 0;
+      inputs().forEach(function (inp) { inp.value = inp === target && full > 0 ? (full / 100).toFixed(2) : ""; });
+      if (amt && amt.type !== "hidden" && full > 0) amt.value = (Math.max(100, full + toPaise(adj && adj.value)) / 100).toFixed(2);
+      summary();
+    }
+    form.addEventListener("input", function (e) {
+      if (e.target.classList.contains("sp-alloc-input")) { setManual(); summary(); }
+      else if (e.target === amt || e.target === adj) recalc();
+    });
+    form.addEventListener("change", function (e) { if (e.target.name === "split_mode") recalc(); });
+    form.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-sp-pick]");
+      if (btn) pickRow(btn.closest("tr").querySelector(".sp-alloc-input"));
+    });
+    recalc();
+    if (form.id === "payment-form") payExtras(form, pickRow, recalc);
+  });
+
+  // Pay only: supplier combobox (loads its open bills live), bank hidden for Cash, "Latest bill".
+  function payExtras(form, pickRow, recalc) {
+    var modeSel = document.getElementById("pay-mode-select");
+    var bankWrap = document.getElementById("pay-bank-wrap");
+    var bankSel = document.getElementById("pay-bank-select");
+    function syncBank() {
+      if (!modeSel || !bankWrap) return;
+      var isCash = modeSel.value.toLowerCase() === "cash";
+      bankWrap.hidden = isCash;
+      bankSel.disabled = isCash;
+    }
+    if (modeSel) modeSel.addEventListener("change", syncBank);
+    syncBank();
+
+    var latestBtn = document.getElementById("pay-pick-latest-btn");
+    if (latestBtn) {
+      latestBtn.addEventListener("click", function () {
+        var id = form.getAttribute("data-latest-bill-id");
+        var inp = id && form.querySelector('.sp-alloc-input[data-bill-id="' + id + '"]');
+        if (inp) pickRow(inp);
       });
     }
 
-    function updateOnAccountSummary() {
-      if (!onAcctPreview || !amtInput) return;
-      var effPaise = effectiveSettledPaise();
-      var usedPaise = 0;
-      getAllocInputs().forEach(function (inp) {
-        usedPaise += toPaise(inp.value);
-      });
-      var remPaise = Math.max(0, effPaise - usedPaise);
-      onAcctPreview.textContent =
-        "Settling: \u20B9" + (effPaise / 100).toFixed(2) +
-        " \u00B7 Allocated: \u20B9" + (usedPaise / 100).toFixed(2) +
-        " \u00B7 On Account remainder: \u20B9" + (remPaise / 100).toFixed(2);
-      updateRowHighlights();
-    }
+    var wrap = form.querySelector(".sp-combo-wrap");
+    var search = document.getElementById("pay-supplier-search");
+    var select = document.getElementById("pay-supplier-select");
+    var menu = document.getElementById("pay-supplier-menu");
+    if (!wrap || !search || !select || !menu) return;
+    var none = document.getElementById("pay-supplier-empty");
+    var balance = document.getElementById("pay-supplier-balance");
+    var noBills = document.getElementById("pay-no-bills-msg");
+    var allocWrap = form.querySelector("[data-sp-alloc-wrap]");
+    var body = form.querySelector("[data-sp-alloc-body]");
+    var rowTpl = document.getElementById("sp-alloc-row");
+    var options = Array.prototype.slice.call(menu.querySelectorAll(".sp-combo-option"));
+    var hi = -1;
+    wrap.classList.add("is-enhanced");
+    select.required = false;
 
-    function recalcOldestFirst() {
-      if (currentSplitMode() !== "auto" || !amtInput) {
-        updateOnAccountSummary();
+    function showMenu(open) {
+      menu.hidden = !open;
+      search.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function visible() { return options.filter(function (o) { return !o.hidden; }); }
+    function highlight(i) {
+      var vis = visible();
+      options.forEach(function (o) { o.classList.remove("is-highlighted"); });
+      hi = i >= 0 && i < vis.length ? i : -1;
+      if (hi >= 0) { vis[hi].classList.add("is-highlighted"); vis[hi].scrollIntoView({ block: "nearest" }); }
+    }
+    function filter(q) {
+      q = (q || "").trim().toLowerCase();
+      var shown = 0;
+      options.forEach(function (o) {
+        o.hidden = Boolean(q) && o.getAttribute("data-search").indexOf(q) === -1;
+        if (!o.hidden) shown += 1;
+      });
+      if (none) none.hidden = shown > 0;
+      highlight(shown > 0 ? 0 : -1);
+    }
+    function makeRow(label, date, due, pendingMinor, billId, latest) {
+      var tr = rowTpl.content.firstElementChild.cloneNode(true);
+      tr.querySelector('[data-f="label"]').textContent = label;
+      tr.querySelector('[data-f="date"]').textContent = fmtDate(date);
+      tr.querySelector('[data-f="due"]').textContent = fmtDate(due);
+      tr.querySelector('[data-f="pending"]').textContent = fmtRs(pendingMinor);
+      var inp = tr.querySelector(".sp-alloc-input");
+      inp.name = billId ? "bill_alloc_" + billId : "opening_alloc_rupees";
+      if (billId) inp.setAttribute("data-bill-id", billId);
+      inp.setAttribute("data-max-minor", String(pendingMinor));
+      if (!latest) tr.querySelector('[data-f="latest"]').remove();
+      return tr;
+    }
+    function fillBills(data) {
+      while (body.firstChild) body.removeChild(body.firstChild);
+      var opening = (data && data.summary.opening_pending_minor) || 0;
+      var bills = (data && data.open_bills) || [];
+      var latestId = (data && data.latest_bill_id) || "";
+      if (opening > 0) body.appendChild(makeRow(allocWrap.getAttribute("data-opening-label"), data.supplier.opening_balance_date, "", opening, "", false));
+      bills.forEach(function (b) { body.appendChild(makeRow(b.bill_no, b.bill_date, b.due_date, b.pending_minor, b.id, b.id === latestId)); });
+      form.setAttribute("data-latest-bill-id", latestId);
+      if (latestBtn) latestBtn.hidden = !latestId;
+      allocWrap.hidden = !(opening > 0 || bills.length);
+      noBills.textContent = noBills.getAttribute(data ? "data-text-empty" : "data-text-none");
+      noBills.hidden = !allocWrap.hidden;
+      recalc();
+    }
+    function choose(id, name) {
+      select.value = id || "";
+      search.value = name || "";
+      var fallback = document.getElementById("proof-fallback-supplier-id");
+      if (fallback) fallback.value = id || "";
+      var back = document.getElementById("pay-back-link");
+      if (back && id) { back.href = "/suppliers?supplier_id=" + encodeURIComponent(id); back.textContent = name; }
+      if (!id) {
+        balance.textContent = "";
+        fillBills(null);
         return;
       }
-      var rem = effectiveSettledPaise();
-      getAllocInputs().forEach(function (inp) {
-        var maxP = parseInt(inp.getAttribute("data-max-minor") || "0", 10);
-        var take = Math.max(0, Math.min(maxP, rem));
-        inp.value = take > 0 ? (take / 100).toFixed(2) : "";
-        rem -= take;
-      });
-      updateOnAccountSummary();
-    }
-
-    function pickSingleRow(targetKind, billId) {
-      var manRadio = payForm.querySelector('input[name="split_mode"][value="manual"]');
-      if (manRadio) manRadio.checked = true;
-      var chosenMinor = 0;
-      getAllocInputs().forEach(function (inp) {
-        var isTarget =
-          (targetKind === "opening" && inp.name === "opening_alloc_rupees") ||
-          (targetKind === "bill" && inp.getAttribute("data-bill-id") === billId);
-        if (isTarget) {
-          chosenMinor = parseInt(inp.getAttribute("data-max-minor") || "0", 10);
-          inp.value = chosenMinor > 0 ? (chosenMinor / 100).toFixed(2) : "";
-        } else {
-          inp.value = "";
-        }
-      });
-      if (amtInput && chosenMinor > 0) {
-        var adjP = adjInput ? toPaise(adjInput.value) : 0;
-        var payP = Math.max(100, chosenMinor + adjP);
-        amtInput.value = (payP / 100).toFixed(2);
-      }
-      updateOnAccountSummary();
-    }
-
-    function bindAllocTableEvents() {
-      getAllocInputs().forEach(function (inp) {
-        inp.addEventListener("input", function () {
-          var manRadio = payForm.querySelector('input[name="split_mode"][value="manual"]');
-          if (manRadio) manRadio.checked = true;
-          updateOnAccountSummary();
-        });
-      });
-      payForm.querySelectorAll(".pay-row-pick-btn").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          pickSingleRow(
-            btn.getAttribute("data-pick-target") || "bill",
-            btn.getAttribute("data-pick-bill-id") || ""
-          );
-        });
-      });
-    }
-
-    function rebuildOpenItemsTable(data) {
-      if (!allocTbody) return;
-      while (allocTbody.firstChild) allocTbody.removeChild(allocTbody.firstChild);
-
-      var openPend = (data.summary && data.summary.opening_pending_minor) || 0;
-      var bills = data.open_bills || [];
-      var latestId = data.latest_bill_id || "";
-      payForm.setAttribute("data-latest-bill-id", latestId);
-      if (pickLatestBtn) pickLatestBtn.hidden = !latestId;
-
-      if (openPend > 0) {
-        var trO = document.createElement("tr");
-        var td1 = document.createElement("td");
-        var stO = document.createElement("strong");
-        stO.textContent = "Opening Balance (Oldest)";
-        td1.appendChild(stO);
-        var td2 = document.createElement("td");
-        td2.textContent = (data.supplier && data.supplier.opening_balance_date) || "-";
-        var td3 = document.createElement("td");
-        td3.className = "num";
-        td3.textContent = "\u20B9" + (openPend / 100).toFixed(2);
-        var td4 = document.createElement("td");
-        td4.className = "num";
-        var inpO = document.createElement("input");
-        inpO.type = "text";
-        inpO.inputMode = "decimal";
-        inpO.name = "opening_alloc_rupees";
-        inpO.className = "pay-alloc-input alloc-amt-input";
-        inpO.setAttribute("data-max-minor", String(openPend));
-        inpO.placeholder = "0.00";
-        td4.appendChild(inpO);
-        var td5 = document.createElement("td");
-        var btnO = document.createElement("button");
-        btnO.type = "button";
-        btnO.className = "btn btn-secondary btn-sm pay-row-pick-btn";
-        btnO.setAttribute("data-pick-target", "opening");
-        btnO.setAttribute("data-pick-minor", String(openPend));
-        btnO.textContent = "Pay Full";
-        td5.appendChild(btnO);
-        trO.appendChild(td1);
-        trO.appendChild(td2);
-        trO.appendChild(td3);
-        trO.appendChild(td4);
-        trO.appendChild(td5);
-        allocTbody.appendChild(trO);
-      }
-
-      bills.forEach(function (b) {
-        var tr = document.createElement("tr");
-        var td1 = document.createElement("td");
-        var st = document.createElement("strong");
-        st.textContent = b.bill_no + " ";
-        td1.appendChild(st);
-        if (b.id === latestId) {
-          var badge = document.createElement("span");
-          badge.className = "badge badge-info";
-          badge.textContent = "Latest";
-          td1.appendChild(badge);
-        }
-        var td2 = document.createElement("td");
-        td2.textContent = b.bill_date + (b.due_date ? " (due " + b.due_date + ")" : "");
-        var td3 = document.createElement("td");
-        td3.className = "num";
-        td3.textContent = "\u20B9" + (b.pending_minor / 100).toFixed(2);
-        var td4 = document.createElement("td");
-        td4.className = "num";
-        var inp = document.createElement("input");
-        inp.type = "text";
-        inp.inputMode = "decimal";
-        inp.name = "bill_alloc_" + b.id;
-        inp.className = "pay-alloc-input alloc-amt-input";
-        inp.setAttribute("data-bill-id", b.id);
-        inp.setAttribute("data-max-minor", String(b.pending_minor));
-        inp.placeholder = "0.00";
-        td4.appendChild(inp);
-        var td5 = document.createElement("td");
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn btn-secondary btn-sm pay-row-pick-btn";
-        btn.setAttribute("data-pick-target", "bill");
-        btn.setAttribute("data-pick-bill-id", b.id);
-        btn.setAttribute("data-pick-minor", String(b.pending_minor));
-        btn.textContent = "Pay This";
-        td5.appendChild(btn);
-        tr.appendChild(td1);
-        tr.appendChild(td2);
-        tr.appendChild(td3);
-        tr.appendChild(td4);
-        tr.appendChild(td5);
-        allocTbody.appendChild(tr);
-      });
-
-      var hasRows = openPend > 0 || bills.length > 0;
-      if (allocWrap) allocWrap.hidden = !hasRows;
-      if (noBillsMsg) {
-        noBillsMsg.textContent = "All confirmed bills for this supplier are paid. Any new payment stays On Account.";
-        noBillsMsg.hidden = hasRows;
-      }
-      bindAllocTableEvents();
-      recalcOldestFirst();
-    }
-
-    function applySelectedSupplier(supId, supName) {
-      if (supSelect) supSelect.value = supId || "";
-      if (supSearch) supSearch.value = supName || "";
-      if (supClear) supClear.hidden = !supId;
-      var proofFb = document.getElementById("proof-fallback-supplier-id");
-      if (proofFb) proofFb.value = supId || "";
-      var heading = document.getElementById("pay-page-heading");
-      if (heading) heading.textContent = supName ? ("Record Payment: " + supName) : "Make Payment";
-      var aliasSup = document.getElementById("pay-alias-supplier-name");
-      if (aliasSup) aliasSup.textContent = supName || "selected supplier";
-      var backLink = document.getElementById("pay-back-link");
-      if (backLink) backLink.href = supId ? ("/suppliers?supplier_id=" + encodeURIComponent(supId)) : "/suppliers";
-      if (!supId) {
-        if (allocWrap) allocWrap.hidden = true;
-        if (noBillsMsg) {
-          noBillsMsg.textContent = "Select a supplier above to view open unpaid bills.";
-          noBillsMsg.hidden = false;
-        }
-        if (pickLatestBtn) pickLatestBtn.hidden = true;
-        var balLine = document.getElementById("pay-supplier-balance-line");
-        if (balLine) balLine.textContent = "Pick a supplier below or upload a GPay / Cheque pic to auto-fill.";
-        updateOnAccountSummary();
-        return;
-      }
-      fetch("/api/suppliers/" + encodeURIComponent(supId) + "/open-items", { credentials: "same-origin" })
+      fetch("/api/suppliers/" + encodeURIComponent(id) + "/open-items", { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) {
-          if (!data || !data.summary) return;
-          var balLine = document.getElementById("pay-supplier-balance-line");
-          if (balLine) {
-            var txt = "Net Pending: \u20B9" + (data.summary.pending_minor / 100).toFixed(2);
-            if (data.summary.on_account_minor > 0) {
-              txt += " \u00B7 On Account Credit: \u20B9" + (data.summary.on_account_minor / 100).toFixed(2);
-            }
-            balLine.textContent = txt;
-          }
-          rebuildOpenItemsTable(data);
+          if (!data || !data.summary || select.value !== id) return;  // a newer choice won
+          var s = data.summary;
+          balance.textContent = s.on_account_minor > 0
+            ? balance.getAttribute("data-text-advance").replace("{pending}", fmtRs(s.pending_minor)).replace("{advance}", fmtRs(s.on_account_minor))
+            : balance.getAttribute("data-text").replace("{pending}", fmtRs(s.pending_minor));
+          fillBills(data);
         })
         .catch(function () {});
     }
 
-    if (supWrap && supSearch && supSelect && supMenu) {
-      supWrap.classList.add("is-enhanced");
-      supSelect.required = false;
-      var supOptions = Array.prototype.slice.call(supMenu.querySelectorAll(".combobox-option"));
-      var hiIdx = -1;
-
-      function visibleOptions() {
-        return supOptions.filter(function (o) { return !o.hidden; });
-      }
-
-      function setHighlight(idx) {
-        var vis = visibleOptions();
-        supOptions.forEach(function (o) { o.classList.remove("is-highlighted"); });
-        if (idx >= 0 && idx < vis.length) {
-          hiIdx = idx;
-          vis[idx].classList.add("is-highlighted");
-        } else {
-          hiIdx = -1;
-        }
-      }
-
-      function filterSupplierOptions(queryStr) {
-        var q = (queryStr || "").trim().toLowerCase();
-        var shown = 0;
-        supOptions.forEach(function (opt) {
-          var hay = opt.getAttribute("data-search") || "";
-          var ok = !q || hay.indexOf(q) !== -1;
-          opt.hidden = !ok;
-          if (ok) shown += 1;
-        });
-        if (supEmpty) supEmpty.hidden = shown > 0;
-        setHighlight(shown > 0 ? 0 : -1);
-      }
-
-      supSearch.addEventListener("focus", function () {
-        var q = supSelect.value ? "" : supSearch.value;
-        filterSupplierOptions(q);
-        supMenu.hidden = false;
-      });
-
-      supSearch.addEventListener("input", function () {
-        if (supSelect.value) {
-          supSelect.value = "";
-          if (supClear) supClear.hidden = true;
-        }
-        filterSupplierOptions(supSearch.value);
-        supMenu.hidden = false;
-      });
-
-      supSearch.addEventListener("keydown", function (evt) {
-        var vis = visibleOptions();
-        if (evt.key === "ArrowDown") {
-          evt.preventDefault();
-          supMenu.hidden = false;
-          setHighlight(Math.min(vis.length - 1, hiIdx + 1));
-        } else if (evt.key === "ArrowUp") {
-          evt.preventDefault();
-          setHighlight(Math.max(0, hiIdx - 1));
-        } else if (evt.key === "Enter" && !supMenu.hidden && hiIdx >= 0 && hiIdx < vis.length) {
-          evt.preventDefault();
-          var pick = vis[hiIdx];
-          supMenu.hidden = true;
-          applySelectedSupplier(pick.getAttribute("data-supplier-id"), pick.getAttribute("data-name"));
-        } else if (evt.key === "Escape") {
-          supMenu.hidden = true;
-        }
-      });
-
-      supOptions.forEach(function (opt) {
-        opt.addEventListener("click", function () {
-          supMenu.hidden = true;
-          applySelectedSupplier(opt.getAttribute("data-supplier-id"), opt.getAttribute("data-name"));
-        });
-      });
-
-      if (supClear) {
-        supClear.addEventListener("click", function () {
-          applySelectedSupplier("", "");
-          filterSupplierOptions("");
-          supMenu.hidden = false;
-          supSearch.focus();
-        });
-      }
-
-      document.addEventListener("click", function (evt) {
-        if (!supWrap.contains(evt.target)) {
-          supMenu.hidden = true;
-        }
-      });
-
-      payForm.addEventListener("submit", function (evt) {
-        if (!supSelect.value) {
-          evt.preventDefault();
-          filterSupplierOptions(supSearch.value);
-          supMenu.hidden = false;
-          supSearch.focus();
-        }
-      });
-    }
-
-    if (pickLatestBtn) {
-      pickLatestBtn.addEventListener("click", function () {
-        var latestId = payForm.getAttribute("data-latest-bill-id") || "";
-        if (latestId) pickSingleRow("bill", latestId);
-      });
-    }
-
-    if (amtInput) amtInput.addEventListener("input", recalcOldestFirst);
-    if (adjInput) adjInput.addEventListener("input", recalcOldestFirst);
-    if (modeSelect) modeSelect.addEventListener("change", syncBankVisibility);
-    splitRadios.forEach(function (rad) {
-      rad.addEventListener("change", recalcOldestFirst);
+    search.addEventListener("focus", function () { filter(select.value ? "" : search.value); showMenu(true); });
+    search.addEventListener("input", function () {
+      if (select.value) choose("", search.value);
+      filter(search.value);
+      showMenu(true);
     });
-    bindAllocTableEvents();
-    syncBankVisibility();
-    recalcOldestFirst();
-  }
-
-  var sidebarSearch = document.getElementById("supplier-sidebar-search");
-  if (sidebarSearch) {
-    var supRows = document.querySelectorAll("[data-supplier-search]");
-    sidebarSearch.addEventListener("input", function () {
-      var q = (sidebarSearch.value || "").trim().toLowerCase();
-      supRows.forEach(function (row) {
-        var hay = row.getAttribute("data-supplier-search") || "";
-        row.hidden = Boolean(q) && hay.indexOf(q) === -1;
+    search.addEventListener("keydown", function (e) {
+      var vis = visible();
+      if (e.key === "ArrowDown") { e.preventDefault(); showMenu(true); highlight(Math.min(vis.length - 1, hi + 1)); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); highlight(Math.max(0, hi - 1)); }
+      else if (e.key === "Enter" && !menu.hidden && hi >= 0) {
+        e.preventDefault();
+        showMenu(false);
+        choose(vis[hi].getAttribute("data-supplier-id"), vis[hi].getAttribute("data-name"));
+      } else if (e.key === "Escape") { showMenu(false); }
+    });
+    options.forEach(function (o) {
+      o.addEventListener("click", function () {
+        showMenu(false);
+        choose(o.getAttribute("data-supplier-id"), o.getAttribute("data-name"));
       });
     });
-  }
-
-  var printStmtBtn = document.getElementById("print-statement-btn");
-  if (printStmtBtn) {
-    printStmtBtn.addEventListener("click", function () {
-      window.print();
+    document.addEventListener("click", function (e) { if (!wrap.contains(e.target)) showMenu(false); });
+    // Runs before the one-press code (on document), so a missing supplier does not grey out Save.
+    form.addEventListener("submit", function (e) {
+      if (select.value) return;
+      e.preventDefault();
+      filter(search.value);
+      showMenu(true);
+      search.focus();
     });
   }
 })();

@@ -1,305 +1,177 @@
 {% extends "base.html" %}
-{% block title %}
-  {% if edit_payment %}{{ t("suppliers.reallocate_title") }} - {{ supplier.name }}{% elif supplier %}{{ t("suppliers.pay_title") }} - {{ supplier.name }}{% else %}{{ t("payments_list.pay_btn") }}{% endif %} - {{ t("app.name") }}
-{% endblock %}
+{% from "_ui.html" import money, page_header, toast with context %}
+{% from "_alloc_table.html" import alloc_table with context %}
+{% block title %}{{ t("payments.split_title") if edit_payment else t("payments.title") }}{% if supplier %} - {{ supplier.name }}{% endif %}{% endblock %}
 
 {% block content %}
-<section class="card stack">
-  <div class="section-head">
+<div class="form-page">
+{% if edit_payment %}
+<a class="sp-back no-print" href="{{ next_url or '/suppliers?supplier_id=' ~ supplier.id ~ '&tab=payments' }}">{{ t("ui.back") }}</a>
+{{ page_header(t("payments.split_title"), supplier.name) }}
+{% else %}
+<a class="sp-back no-print" id="pay-back-link" href="{{ '/suppliers?supplier_id=' ~ supplier.id if supplier else '/payments' }}">{{ supplier.name if supplier else t("nav.payments") }}</a>
+{{ page_header(t("payments.title")) }}
+{% endif %}
+
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+{% if not edit_payment %}
+{# Step 1 (optional): the photo is read and attached (proof_document_id below) in one go. #}
+<form class="card sp-proof no-print" method="post" action="/payments/new-from-proof" enctype="multipart/form-data">
+  <input type="hidden" name="fallback_supplier_id" id="proof-fallback-supplier-id" value="{{ supplier.id if supplier else '' }}">
+  <input type="hidden" name="bill_id" value="{{ preselect_bill_id }}">
+  {% if proof_preview_url %}
+  <div class="sp-proof-read">
+    <a href="{{ proof_preview_url }}" target="_blank" rel="noopener"><img src="{{ proof_preview_url }}" alt="{{ t('payments.proof_alt') }}" class="sp-proof-thumb"></a>
     <div>
-      <h1 id="pay-page-heading">
-        {% if edit_payment %}
-          {{ t("suppliers.reallocate_title") }}: {{ supplier.name }}
-        {% elif supplier %}
-          {{ t("suppliers.pay_title") }}: {{ supplier.name }}
-        {% else %}
-          {{ t("payments_list.pay_btn") }}
-        {% endif %}
-      </h1>
-      <p class="muted" id="pay-supplier-balance-line">
-        {% if summary %}
-          {{ t("suppliers.metric_pending") }}: <strong>&#8377;{{ format_minor(summary.pending_minor) }}</strong>
-          {% if summary.on_account_minor > 0 %}
-            &middot; {{ t("suppliers.advance_note", amount=format_minor(summary.on_account_minor)) }}
-          {% endif %}
-        {% else %}
-          {{ t("payments.pick_supplier_hint") }}
-        {% endif %}
-      </p>
-    </div>
-    <div class="toolbar-actions">
-      {% if supplier %}
-      <a href="/suppliers?supplier_id={{ supplier.id }}" class="btn btn-secondary" id="pay-back-link">{{ t("suppliers.back_to_suppliers") }}</a>
-      {% else %}
-      <a href="/suppliers" class="btn btn-secondary" id="pay-back-link">{{ t("suppliers.back_to_suppliers") }}</a>
-      {% endif %}
+      <strong>{{ banner }}</strong>
+      {% set read = [] %}
+      {% if default_amount %}{% set _ = read.append("₹" ~ default_amount) %}{% endif %}
+      {% if default_date %}{% set _ = read.append(default_date | dmy) %}{% endif %}
+      {% if default_reference %}{% set _ = read.append(t("payments.read_ref", ref=default_reference)) %}{% endif %}
+      {% if detected_payee %}{% set _ = read.append(t("payments.read_payee", payee=detected_payee)) %}{% endif %}
+      <p class="muted sp-wrap">{{ t("payments.read_line", what=read | join(" · ")) }}</p>
     </div>
   </div>
-
-  {% if banner %}
-  <div class="alert alert-info">{{ banner }}</div>
   {% endif %}
-  {% if error %}
-  <div class="alert alert-error">{{ error }}</div>
-  {% endif %}
+  <label class="field">
+    <span>{{ t("payments.proof_label_again") if proof_preview_url else t("payments.proof_label") }}</span>
+    <input type="file" name="proof_file" accept="image/*,.pdf" required data-sp-autosubmit>
+    <span class="field-hint">{{ t("payments.proof_hint") }}</span>
+  </label>
+  <noscript><button type="submit" class="btn btn-secondary btn-sm">{{ t("payments.read_proof_btn") }}</button></noscript>
+</form>
+{% endif %}
 
-  {% if not edit_payment %}
-  <div class="proof-box stack">
-    <div class="section-head">
-      <div>
-        <strong>{{ t("suppliers.proof_upload_title") }}</strong>
-        <div class="muted">{{ t("suppliers.proof_upload_help") }}</div>
-      </div>
-      <form method="post" action="/payments/new-from-proof" enctype="multipart/form-data" class="inline-action-form">
-        <input type="hidden" name="fallback_supplier_id" id="proof-fallback-supplier-id" value="{{ supplier.id if supplier else '' }}">
-        <input type="hidden" name="bill_id" value="{{ preselect_bill_id }}">
-        <input type="file" name="proof_file" accept="image/*,.pdf" required aria-label="{{ t('suppliers.proof_upload_title') }}">
-        <button type="submit" class="btn btn-secondary btn-sm">{{ t("suppliers.read_proof_btn") }}</button>
-      </form>
-    </div>
-    {% if proof_preview_url %}
-    <div style="display:flex; gap:0.75rem; align-items:center;">
-      <a href="{{ proof_preview_url }}" target="_blank">
-        <img src="{{ proof_preview_url }}" alt="Payment proof preview" class="proof-thumb">
-      </a>
-      <div class="muted">
-        Proof image attached.
-        {% if detected_payee %}Detected Payee: <strong>{{ detected_payee }}</strong>{% endif %}
-      </div>
-    </div>
-    {% endif %}
-  </div>
-  {% endif %}
+<form id="payment-form" method="post" class="stack" data-sp-alloc
+      action="{{ '/payments/' ~ edit_payment.id ~ '/allocations' if edit_payment else '/payments/new' }}"
+      data-latest-bill-id="{{ latest_bill_id }}">
+  {% if edit_payment %}
+  <input type="hidden" name="expected_version" value="{{ edit_payment.version }}">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <input type="hidden" data-sp-amount value="{{ format_minor(edit_payment.amount_minor) }}">
+  <input type="hidden" data-sp-adj value="{{ format_minor(edit_payment.adjustment_minor or 0) }}">
+  <section class="card">
+    <dl class="sp-figures">
+      <div><dt>{{ t("payments.date") }}</dt><dd>{{ edit_payment.payment_date | dmy }}</dd></div>
+      <div><dt>{{ t("payments.mode") }}</dt><dd>{{ edit_payment.mode }}</dd></div>
+      <div><dt>{{ t("payments.amount_paid") }}</dt><dd>{{ money(edit_payment.amount_minor) }}</dd></div>
+      {% if edit_payment.adjustment_minor %}<div><dt>{{ t("payments.adjustment") }}</dt><dd>{{ money(edit_payment.adjustment_minor) }}</dd></div>{% endif %}
+      {% if edit_payment.reference %}<div><dt>{{ t("payments.reference") }}</dt><dd class="sp-wrap">{{ edit_payment.reference }}</dd></div>{% endif %}
+    </dl>
+  </section>
+  {% else %}
+  <input type="hidden" name="request_id" value="{{ request_id }}">
+  {% if proof_document_id %}<input type="hidden" name="proof_document_id" value="{{ proof_document_id }}">{% endif %}
 
-  <form id="payment-form"
-        method="post"
-        action="{% if edit_payment %}/payments/{{ edit_payment.id }}/allocations{% else %}/payments/new{% endif %}"
-        {% if not edit_payment %}enctype="multipart/form-data"{% endif %}
-        class="stack"
-        data-latest-bill-id="{{ latest_bill_id }}">
-    {% if edit_payment %}
-    <input type="hidden" name="expected_version" value="{{ edit_payment.version }}">
-    <div class="alert alert-info">
-      Editing split for Payment dated <strong>{{ edit_payment.payment_date }}</strong> ({{ edit_payment.mode }}):
-      <strong>&#8377;{{ format_minor(edit_payment.amount_minor) }}</strong>
-      {% if edit_payment.adjustment_minor != 0 %}
-      (Adj &#8377;{{ format_minor(edit_payment.adjustment_minor) }})
-      {% endif %}
-      <input type="hidden" id="pay-amount-input" value="{{ format_minor(edit_payment.amount_minor) }}">
-      <input type="hidden" id="pay-adj-input" value="{{ format_minor(edit_payment.adjustment_minor or 0) }}">
-    </div>
-    {% else %}
-    <input type="hidden" name="request_id" value="{{ request_id }}">
-    {% if proof_document_id %}
-    <input type="hidden" name="proof_document_id" value="{{ proof_document_id }}">
-    {% endif %}
-
-    <!-- Searchable Supplier Picker -->
-    <div class="field combobox-field" id="pay-supplier-combobox">
-      <div class="field-label-row">
-        <label for="pay-supplier-search">{{ t("payments.supplier_label") }} *</label>
-        <button type="button" class="btn-link btn-sm" id="pay-supplier-clear" {% if not supplier %}hidden{% endif %}>{{ t("payments.change_supplier_btn") }}</button>
-      </div>
-      <div class="combobox-wrap">
-        <input type="search"
-               id="pay-supplier-search"
-               autocomplete="off"
-               value="{{ supplier.name if supplier else '' }}"
-               placeholder="{{ t('payments.supplier_search_placeholder') }}"
-               {% if not supplier %}autofocus{% endif %}
-               aria-autocomplete="list"
-               aria-controls="pay-supplier-menu">
-        <select name="supplier_id" id="pay-supplier-select" class="combobox-native-select" required>
-          <option value="">{{ t("review.supplier_choose") }}</option>
+  <section class="card stack">
+    <div class="field sp-combo" id="pay-supplier-combobox">
+      <label for="pay-supplier-search">{{ t("payments.supplier_label") }}</label>
+      <div class="sp-combo-wrap">
+        <input type="search" id="pay-supplier-search" autocomplete="off" role="combobox" aria-expanded="false"
+               value="{{ supplier.name if supplier else '' }}" placeholder="{{ t('payments.supplier_search_placeholder') }}"
+               {% if not supplier %}autofocus{% endif %} aria-autocomplete="list" aria-controls="pay-supplier-menu">
+        <select name="supplier_id" id="pay-supplier-select" class="sp-combo-select" required aria-label="{{ t('payments.supplier_label') }}">
+          <option value="">{{ t("payments.supplier_choose") }}</option>
           {% for sp in supplier_picker_items %}
-          <option value="{{ sp.id }}"
-                  data-name="{{ sp.name }}"
-                  data-search="{{ sp.name }} {{ sp.aliases }} {{ sp.gstin }}"
-                  data-pending="{{ format_minor(sp.pending_minor) }}"
-                  data-on-account="{{ format_minor(sp.on_account_minor) }}"
-                  {% if supplier and supplier.id == sp.id %}selected{% endif %}>
-            {{ sp.name }} (Pending ₹{{ format_minor(sp.pending_minor) }})
-          </option>
+          <option value="{{ sp.id }}" {% if supplier and supplier.id == sp.id %}selected{% endif %}>{{ sp.name }} ({{ rupees(sp.pending_minor) }})</option>
           {% endfor %}
         </select>
-        <div id="pay-supplier-menu" class="combobox-menu" role="listbox" hidden>
+        <div id="pay-supplier-menu" class="sp-combo-menu" role="listbox" hidden>
           {% for sp in supplier_picker_items %}
-          <button type="button"
-                  class="combobox-option"
-                  role="option"
-                  data-supplier-id="{{ sp.id }}"
-                  data-name="{{ sp.name }}"
+          <button type="button" class="sp-combo-option" role="option" data-supplier-id="{{ sp.id }}" data-name="{{ sp.name }}"
                   data-search="{{ (sp.name ~ ' ' ~ sp.aliases ~ ' ' ~ sp.gstin) | lower }}">
-            <span class="combobox-option-main">
-              <strong>{{ sp.name }}</strong>
-              {% if sp.aliases %}<span class="muted">({{ sp.aliases }})</span>{% endif %}
-            </span>
-            <span class="combobox-option-amt {% if sp.pending_minor > 0 %}text-warn{% endif %}">
-              Pending &#8377;{{ format_minor(sp.pending_minor) }}
-            </span>
+            <span class="sp-combo-main"><strong>{{ sp.name }}</strong>{% if sp.aliases %}<span class="sp-sub">{{ sp.aliases }}</span>{% endif %}</span>
+            <span class="money {% if sp.pending_minor > 0 %}text-due{% endif %}">{{ rupees(sp.pending_minor) }}</span>
           </button>
           {% endfor %}
-          <div class="combobox-empty muted" id="pay-supplier-empty" hidden>{{ t("payments.no_matching_supplier") }}</div>
+          <p class="sp-combo-empty muted" id="pay-supplier-empty" hidden>{{ t("payments.no_matching_supplier") }}</p>
         </div>
       </div>
+      <span class="field-hint" id="pay-supplier-balance"
+            data-text="{{ t('payments.balance_line', pending='{pending}') }}"
+            data-text-advance="{{ t('payments.balance_line_advance', pending='{pending}', advance='{advance}') }}">
+        {%- if summary -%}
+        {{ t("payments.balance_line_advance", pending=rupees(summary.pending_minor), advance=rupees(summary.on_account_minor)) if summary.on_account_minor > 0
+           else t("payments.balance_line", pending=rupees(summary.pending_minor)) }}
+        {%- else -%}{{ t("payments.pick_supplier_hint") }}{%- endif -%}
+      </span>
     </div>
 
-    <div class="two-col">
-      <label class="field">
-        <span>Payment Date *</span>
-        <input type="date" name="payment_date" value="{{ default_date }}" required>
-      </label>
-      <label class="field">
-        <span>Amount Paid (&#8377;) *</span>
-        <input type="text" inputmode="decimal" id="pay-amount-input" name="amount_rupees" value="{{ default_amount }}" required placeholder="0.00">
-      </label>
-      <label class="field">
-        <span>Adjustment (+/- &#8377;, e.g. -200 discount / +50 extra)</span>
-        <input type="text" inputmode="decimal" id="pay-adj-input" name="adjustment_rupees" value="{{ default_adjustment }}" placeholder="0.00">
-      </label>
-      <label class="field">
-        <span>Payment Mode *</span>
+    <div class="form-grid">
+      <label class="field"><span>{{ t("payments.amount_paid") }}</span>
+        <input type="text" inputmode="decimal" name="amount_rupees" value="{{ default_amount }}" required placeholder="0.00" autocomplete="off" data-sp-amount></label>
+      <label class="field"><span>{{ t("payments.date") }}</span>
+        <input type="date" name="payment_date" value="{{ default_date }}" required></label>
+      <label class="field"><span>{{ t("payments.mode") }}</span>
         <select name="mode" id="pay-mode-select" required>
-          {% for m in modes %}
-          <option value="{{ m }}" {% if default_mode and default_mode.lower() == m.lower() %}selected{% endif %}>{{ m }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field" id="pay-bank-wrap">
-        <span>Bank Account (auto-deducted when not Cash)</span>
+          {% for m in modes %}<option value="{{ m }}" {% if default_mode and default_mode.lower() == m.lower() %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select></label>
+      <label class="field" id="pay-bank-wrap"><span>{{ t("payments.bank") }}</span>
         <select name="bank_account_id" id="pay-bank-select">
-          <option value="none">Do not deduct from Bank / Cash only</option>
+          <option value="none">{{ t("payments.bank_none") }}</option>
           {% for acc in bank_accounts %}
-          <option value="{{ acc.id }}" {% if default_bank_id == acc.id %}selected{% endif %}>{{ acc.name }}{% if acc.account_number %} (...{{ acc.account_number[-4:] }}){% endif %}</option>
+          <option value="{{ acc.id }}" {% if default_bank_id == acc.id %}selected{% endif %}>{{ acc.name }}{% if acc.account_number %} (…{{ acc.account_number[-4:] }}){% endif %}</option>
           {% endfor %}
         </select>
-      </label>
-      <label class="field">
-        <span>Reference / UTR / Cheque No.</span>
-        <input type="text" name="reference" value="{{ default_reference }}" maxlength="120" placeholder="Optional UTR or cheque ref">
-      </label>
-      <label class="field">
-        <span>Attach Proof Pic (GPay / Cheque, optional)</span>
-        <input type="file" name="proof_file" accept="image/*,.pdf">
-      </label>
+        <span class="field-hint">{{ t("payments.bank_hint") }}</span></label>
+      <label class="field span-all"><span>{{ t("payments.reference") }}</span>
+        <input type="text" name="reference" value="{{ default_reference }}" maxlength="120" autocomplete="off"></label>
     </div>
+
+    <details class="sp-more" {% if default_adjustment not in ("", "0", "0.00") %}open{% endif %}>
+      <summary>{{ t("payments.more_toggle") }}</summary>
+      <div class="form-grid">
+        <label class="field"><span>{{ t("payments.adjustment") }}</span>
+          <input type="text" inputmode="decimal" name="adjustment_rupees" value="{{ default_adjustment }}" placeholder="0.00" autocomplete="off" data-sp-adj>
+          <span class="field-hint">{{ t("payments.adjustment_hint") }}</span></label>
+        <label class="field"><span>{{ t("payments.notes") }}</span>
+          <input type="text" name="notes" maxlength="500"></label>
+      </div>
+    </details>
+
     {% if detected_payee %}
-    <label class="checkbox-row">
-      <input type="checkbox" name="save_payee_alias" value="1" {% if suggest_alias %}checked{% endif %}>
-      <span>Save payee alias for <strong id="pay-alias-supplier-name">{{ supplier.name if supplier else "selected supplier" }}</strong>:</span>
-      <input type="text" name="payee_alias_value" value="{{ detected_payee }}" class="compact-input">
-    </label>
-    {% endif %}
-    <label class="field">
-      <span>Notes (optional)</span>
-      <input type="text" name="notes">
-    </label>
-    {% endif %}
-
-    <fieldset class="mode-fieldset">
-      <legend>Bill Allocation Split</legend>
-      <div class="split-controls-row">
-        <label class="radio-row">
-          <input type="radio" name="split_mode" value="auto" {% if not edit_payment and not preselect_bill_id %}checked{% endif %}>
-          <span>Auto: Oldest unpaid first</span>
-        </label>
-        <label class="radio-row">
-          <input type="radio" name="split_mode" value="manual" {% if edit_payment or preselect_bill_id %}checked{% endif %}>
-          <span>Manual: Pick specific bills</span>
-        </label>
-        {% if not edit_payment %}
-        <button type="button" class="btn btn-secondary btn-sm" id="pay-pick-latest-btn" {% if not latest_bill_id %}hidden{% endif %}>
-          {{ t("payments.pick_latest_bill_btn") }}
-        </button>
-        {% endif %}
-      </div>
-    </fieldset>
-
-    <div class="stack">
-      <p class="muted" id="pay-no-bills-msg" {% if (supplier and (opening_pending > 0 or open_bills)) or (edit_payment and (opening_pending > 0 or open_bills)) %}hidden{% endif %}>
-        {% if supplier %}
-          {{ t("payments.no_open_bills") }}
-        {% else %}
-          {{ t("payments.select_supplier_to_list_bills") }}
-        {% endif %}
-      </p>
-      <div class="table-scroll" id="pay-alloc-table-wrap" {% if not (opening_pending > 0 or open_bills) %}hidden{% endif %}>
-        <table class="register-table" id="pay-alloc-table">
-          <thead>
-            <tr>
-              <th>Bill / Item</th>
-              <th>Date / Due</th>
-              <th class="num">Open Pending (&#8377;)</th>
-              <th class="num">Apply Amount (&#8377;)</th>
-              {% if not edit_payment %}<th>Pick</th>{% endif %}
-            </tr>
-          </thead>
-          <tbody id="pay-alloc-tbody">
-            {% if opening_pending > 0 %}
-            <tr>
-              <td><strong>Opening Balance (Oldest)</strong></td>
-              <td>{{ supplier.opening_balance_date or "-" }}</td>
-              <td class="num">&#8377;{{ format_minor(opening_pending) }}</td>
-              <td class="num">
-                <input type="text"
-                       inputmode="decimal"
-                       name="opening_alloc_rupees"
-                       class="pay-alloc-input alloc-amt-input"
-                       data-max-minor="{{ opening_pending }}"
-                       value="{% if edit_payment and existing_open_alloc > 0 %}{{ format_minor(existing_open_alloc) }}{% endif %}"
-                       placeholder="0.00">
-              </td>
-              {% if not edit_payment %}
-              <td>
-                <button type="button"
-                        class="btn btn-secondary btn-sm pay-row-pick-btn"
-                        data-pick-target="opening"
-                        data-pick-minor="{{ opening_pending }}">Pay Full</button>
-              </td>
-              {% endif %}
-            </tr>
-            {% endif %}
-            {% for b, st in open_bills %}
-            <tr>
-              <td>
-                <strong>{{ b.bill_no or b.id[:8] }}</strong>
-                {% if b.id == latest_bill_id %}<span class="badge badge-info">Latest</span>{% endif %}
-              </td>
-              <td>{{ b.bill_date or "-" }}{% if st.effective_due_date %} (due {{ st.effective_due_date }}){% endif %}</td>
-              <td class="num">&#8377;{{ format_minor(st.pending_minor) }}</td>
-              <td class="num">
-                {% set preset_val = existing_bill_allocs.get(b.id, 0) if edit_payment else (st.pending_minor if preselect_bill_id == b.id else 0) %}
-                <input type="text"
-                       inputmode="decimal"
-                       name="bill_alloc_{{ b.id }}"
-                       class="pay-alloc-input alloc-amt-input"
-                       data-bill-id="{{ b.id }}"
-                       data-max-minor="{{ st.pending_minor }}"
-                       value="{% if preset_val > 0 %}{{ format_minor(preset_val) }}{% endif %}"
-                       placeholder="0.00">
-              </td>
-              {% if not edit_payment %}
-              <td>
-                <button type="button"
-                        class="btn btn-secondary btn-sm pay-row-pick-btn"
-                        data-pick-target="bill"
-                        data-pick-bill-id="{{ b.id }}"
-                        data-pick-minor="{{ st.pending_minor }}">Pay This</button>
-              </td>
-              {% endif %}
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <p id="pay-on-account-preview" class="muted" style="margin:0; font-weight:600;"></p>
+    <div class="sp-alias">
+      <label class="check"><input type="checkbox" name="save_payee_alias" value="1" {% if suggest_alias %}checked{% endif %}>
+        <span>{{ t("payments.alias_offer") }}</span></label>
+      <label class="field"><span class="visually-hidden">{{ t("payments.alias_label") }}</span>
+        <input type="text" name="payee_alias_value" value="{{ detected_payee }}" maxlength="120"></label>
     </div>
+    {% endif %}
+  </section>
+  {% endif %}
 
-    <div class="toolbar-actions">
-      <button type="submit" class="btn btn-primary btn-lg">
-        {% if edit_payment %}{{ t("suppliers.save_split_btn") }}{% else %}{{ t("suppliers.save_payment_btn") }}{% endif %}
-      </button>
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">{{ t("payments.which_bills") }}</h2>
+      {% if not edit_payment %}
+      <button type="button" class="btn btn-ghost btn-sm" id="pay-pick-latest-btn" {% if not latest_bill_id %}hidden{% endif %}>{{ t("payments.pick_latest_bill_btn") }}</button>
+      {% endif %}
     </div>
-  </form>
-</section>
+    <div class="seg" role="radiogroup" aria-label="{{ t('payments.which_bills') }}">
+      <label class="seg-btn"><input type="radio" name="split_mode" value="auto" {% if not edit_payment and not preselect_allocs %}checked{% endif %}> {{ t("payments.split_auto") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="manual" {% if edit_payment or preselect_allocs %}checked{% endif %}> {{ t("payments.split_manual") }}</label>
+    </div>
+    {% set has_items = opening_pending > 0 or open_bills %}
+    <p class="muted" id="pay-no-bills-msg" {% if has_items %}hidden{% endif %}
+       data-text-empty="{{ t('payments.no_open_bills') }}" data-text-none="{{ t('payments.select_supplier_to_list_bills') }}">
+      {{ t("payments.no_open_bills") if supplier else t("payments.select_supplier_to_list_bills") }}
+    </p>
+    {% if edit_payment %}
+    {{ alloc_table(supplier, opening_pending, open_bills, values=existing_bill_allocs, opening_value=existing_open_alloc, pick=False) }}
+    {% else %}
+    {{ alloc_table(supplier, opening_pending, open_bills, values=preselect_allocs, latest_bill_id=latest_bill_id) }}
+    {% endif %}
+    <p class="sp-preview" data-sp-preview aria-live="polite"
+       data-text="{{ t('payments.preview', bills='{bills}', advance='{advance}') }}"></p>
+  </section>
+
+  <div class="form-actions is-sticky">
+    <button type="submit" class="btn btn-primary">{{ t("payments.save_split_btn") if edit_payment else t("payments.save_btn") }}</button>
+    <a class="btn btn-secondary" href="{{ next_url or ('/suppliers?supplier_id=' ~ supplier.id ~ '&tab=payments' if edit_payment else ('/suppliers?supplier_id=' ~ supplier.id if supplier else '/payments')) }}">{{ t("ui.cancel") }}</a>
+  </div>
+</form>
+</div>
 {% endblock %}
+
+{% block toasts %}{% if banner and not proof_preview_url %}{{ toast(banner) }}{% endif %}{% endblock %}

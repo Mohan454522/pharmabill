@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_ui.html" import icon, money, page_header, stat_tile, empty_state, toast with context %}
+{% from "_supplier_form.html" import supplier_dialog with context %}
+{% block title %}{{ t("suppliers.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
+
+{% block content %}
+{% call page_header(t("suppliers.title"), t("suppliers.count", count=summaries | length)) %}
+<button type="button" class="btn btn-primary" data-dialog-open="sp-add-supplier">{{ icon("plus") }}{{ t("suppliers.add_btn") }}</button>
+{% endcall %}
+{% include "_suppliers_tabs.html" %}
+
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+{% if not summaries %}
+{{ empty_state(t("suppliers.empty"), t("suppliers.empty_text"), icon_name="supplier") }}
+{% else %}
+{% set total_overdue = overdue_by_id.values() | sum %}
+<div class="grid grid-stats section sp-stats">
+  {{ stat_tile(t("suppliers.total_pending"), money(summaries | sum(attribute="pending_minor")), icon_name="supplier") }}
+  {{ stat_tile(t("suppliers.total_overdue"), money(total_overdue), href="/dues?status_filter=overdue",
+               tone="bad" if total_overdue > 0 else "", icon_name="alert") }}
+</div>
+
+<div class="sp-toolbar no-print">
+  <label class="sp-search">
+    <span class="visually-hidden">{{ t("suppliers.search_label") }}</span>
+    <input type="search" id="sp-supplier-search" placeholder="{{ t('suppliers.search_placeholder') }}" autocomplete="off">
+  </label>
+  <nav class="seg" aria-label="{{ t('suppliers.sort_label') }}">
+    {% for key in ("pending", "overdue", "name") %}
+    <a class="seg-btn" href="/suppliers?sort={{ key }}" {% if sort == key %}aria-current="page"{% endif %}>{{ t("suppliers.sort_" ~ key) }}</a>
+    {% endfor %}
+  </nav>
+</div>
+
+<div class="table-wrap">
+  <table class="table cards-on-phone">
+    <thead>
+      <tr>
+        <th>{{ t("suppliers.col_supplier") }}</th>
+        <th class="num">{{ t("suppliers.col_pending") }}</th>
+        <th class="num">{{ t("suppliers.col_overdue") }}</th>
+        <th class="num">{{ t("suppliers.col_bills") }}</th>
+        <th class="num sp-pc-only">{{ t("suppliers.col_billed") }}</th>
+        <th class="num sp-pc-only">{{ t("suppliers.col_paid") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in summaries %}
+      {% set s = item.supplier %}
+      {% set overdue = overdue_by_id.get(s.id, 0) %}
+      <tr class="sp-row" data-supplier-search="{{ (s.name ~ ' ' ~ (s.gstin or '') ~ ' ' ~ aliases_by_supplier_id.get(s.id, '')) | lower }}">
+        <td class="cell-main">
+          <a class="sp-rowlink" href="/suppliers?supplier_id={{ s.id }}">{{ s.name }}</a>
+          {% if aliases_by_supplier_id.get(s.id) %}<span class="sp-sub">{{ aliases_by_supplier_id[s.id] }}</span>{% endif %}
+        </td>
+        <td class="num" data-label="{{ t('suppliers.col_pending') }}">
+          {{ money(item.pending_minor, "text-due" if item.pending_minor > 0 else "") }}
+          {% if item.pending_minor < 0 %}<span class="sp-sub">{{ t("suppliers.advance_short") }}</span>{% endif %}
+        </td>
+        <td class="num" data-label="{{ t('suppliers.col_overdue') }}">{{ money(overdue, "text-bad") if overdue > 0 else "–" }}</td>
+        <td class="num" data-label="{{ t('suppliers.col_bills') }}"><span>{{ item.bill_count }}{% if item.unpaid_bill_count %} <span class="sp-sub-inline">{{ t("suppliers.unpaid_count", count=item.unpaid_bill_count) }}</span>{% endif %}</span></td>
+        <td class="num sp-pc-only" data-label="{{ t('suppliers.col_billed') }}">{{ money(item.billed_minor) }}</td>
+        <td class="num sp-pc-only" data-label="{{ t('suppliers.col_paid') }}">{{ money(item.paid_minor) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted sp-search-empty" id="sp-search-empty" hidden>{{ t("suppliers.search_empty") }}</p>
+{% endif %}
+
+{{ supplier_dialog("sp-add-supplier", "/suppliers", t("suppliers.add_title")) }}
+{% endblock %}
+
+{% block toasts %}{% if banner %}{{ toast(banner) }}{% endif %}{% endblock %}
