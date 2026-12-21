@@ -151,7 +151,7 @@ def test_all_six_reports_pdf_csv_filters_sorts_and_home_links(isolated_env) -> N
     r_home = client.get("/")
     assert r_home.status_code == 200
     assert "/payments?preset=month" in r_home.text and "report=summary" in r_home.text
-    assert client.get("/reports").status_code == 404
+    assert client.get("/reports", follow_redirects=False).headers["location"] == "/"  # old link: no Reports page
 
     # Test every report type renders cleanly on screen, PDF, and Excel CSV
     # Each report lives on its own list page (None = export only: Home summary, Bank passbook).
