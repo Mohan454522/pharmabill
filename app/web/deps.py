@@ -27,7 +27,8 @@ from app.people.service import get_setting, get_shop_name, get_staff_by_id, has_
 
 STAFF_COOKIE_NAME = "pharmabill_staff_id"
 WEB_DIR = Path(__file__).resolve().parent
-TEMPLATES_DIR = WEB_DIR / "templates"
+# Shared templates (shell, macros) first, then each feature's own folder. Names are unique across folders.
+TEMPLATE_DIRS = [WEB_DIR / "templates", *sorted(p for p in WEB_DIR.parent.glob("*/templates") if p.parent != WEB_DIR)]
 STATIC_DIR = WEB_DIR / "static"
 
 
@@ -54,7 +55,7 @@ def rupees(minor: int | None) -> str:
     return fmt_rupees(minor, empty="–", grouped=True, prefix="₹", minus="−")
 
 
-templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+templates = Jinja2Templates(directory=TEMPLATE_DIRS)
 templates.env.globals["t"] = t
 templates.env.globals["format_minor"] = fmt_rupees  # input values only (plain 1842.50)
 templates.env.globals["rupees"] = rupees

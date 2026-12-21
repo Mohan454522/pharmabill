@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.bank.service import list_bank_accounts
@@ -307,3 +307,20 @@ def reports_export_csv(filters: ReportFilters = Depends(), db: Session = Depends
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="pharmabill-{params["report"]}.csv"'},
     )
+
+
+# Old bookmarks: /reports?report=... was one page before the lists moved to their own menus.
+_OLD_REPORT_PAGES = {"bank": "/bank", "payments": "/payments", "credit_notes": "/payments", "bills": "/gst", "dues": "/dues"}
+
+
+@router.get("/reports")
+def old_reports_link(request: Request) -> Response:
+    params = dict(request.query_params)
+    target = _OLD_REPORT_PAGES.get(params.get("report", ""), "/")
+    if target == "/bank":  # the passbook names its account box account_id
+        params = {"account_id": params.get("bank_account_id", ""),
+                  **{k: params.get(k, "") for k in ("period", "preset", "date_from", "date_to")}}
+    elif target == "/":
+        params = {}
+    query = urlencode({k: v for k, v in params.items() if v})
+    return RedirectResponse(url=f"{target}?{query}" if query else target, status_code=303)

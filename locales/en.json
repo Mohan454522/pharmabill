@@ -633,7 +633,7 @@
     "bad_pin": "The PIN must be exactly 4 digits.",
     "pin_mismatch": "The two PINs are different. Type them again.",
     "save": "Save settings",
-    "zero_credit_note": "{count} supplier(s) have 0 credit days, so their bills are never shown as overdue.",
+    "zero_credit_note": "{count} supplier(s) have 0 credit days: their bills fall due on the bill date. Changing it affects new bills only.",
     "zero_credit_btn": "Give them {days} days",
     "credit_applied": "{count} supplier(s) now have the default credit days. You can still change each one on the Suppliers page.",
     "pin_for_staff_money": "Ask the PIN for payments, bank entries and credit notes by staff",

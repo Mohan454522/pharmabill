@@ -133,3 +133,8 @@ def test_no_private_names_across_features_and_no_routes_imported() -> None:
             if ".routes" in imported and not (mod == "app.main" or mod.startswith(imported.rsplit(".", 1)[0])):
                 bad.append(f"{mod}:{line} imports screens from {imported}")
     assert not bad, "\n".join(map(str, bad))
+
+
+def test_template_names_are_unique_across_features() -> None:
+    names = [p.name for p in APP.glob("*/templates/*.html")]
+    assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
