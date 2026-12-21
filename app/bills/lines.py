@@ -67,7 +67,7 @@ def save_bill_lines(
             del existing[ln.id]
             changed += 1
             continue
-        exp_iso, exp_raw = parse_expiry(row.expiry) if (row.expiry or "").strip() else (None, None)
+        exp_iso, exp_raw = parse_expiry(row.expiry)
         if (row.expiry or "").strip() and exp_iso is None:
             raise InputError(f"Expiry '{row.expiry}' on line '{desc}' must look like MM/YY.")
         values = {

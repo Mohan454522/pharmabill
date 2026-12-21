@@ -310,8 +310,8 @@ def get_supplier_balance_summary(db: Session, supplier_id: str) -> SupplierBalan
 
 def list_supplier_balance_summaries(db: Session) -> list[SupplierBalanceSummary]:
     """List all active suppliers with balance metrics (billed, paid, credit notes, pending)."""
-    active = select(Supplier.id).where(Supplier.active.is_(True)).order_by(Supplier.name.asc())
-    return [get_supplier_balance_summary(db, sup_id) for sup_id in db.scalars(active).all()]
+    active = select(Supplier).where(Supplier.active.is_(True)).order_by(Supplier.name.asc())
+    return [get_supplier_balance_summary(db, sup.id) for sup in db.scalars(active).all()]  # rows stay in the session: no re-query
 
 
 def list_open_items_for_supplier(

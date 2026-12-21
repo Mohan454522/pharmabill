@@ -43,7 +43,7 @@ from app.web.deps import (
     extract_device_label,
     get_current_staff,
     guard_staff,
-    local_next,
+    safe_next,
     store_and_read_proof_file,
     templates,
     with_banner,
@@ -410,7 +410,7 @@ def edit_payment_allocations_form(
         raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
 
     ctx = _build_payment_form_context(
-        request, db, staff, sup, error=error, edit_payment=pay, next_url=local_next(next, "")
+        request, db, staff, sup, error=error, edit_payment=pay, next_url=safe_next(next, "")
     )
     return templates.TemplateResponse(request=request, name="payment_form.html", context=ctx)
 
@@ -462,7 +462,7 @@ async def update_payment_allocations_submit(
         )
 
     return RedirectResponse(
-        url=with_banner(local_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments"), "split_saved"),
+        url=with_banner(safe_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments"), "split_saved"),
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
@@ -482,7 +482,7 @@ async def void_payment_submit(
         raise HTTPException(status_code=404, detail=t("errors.payment_not_found"))
     form = await request.form()
     expected_ver_raw = str(form.get("expected_version") or "").strip()
-    back = local_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments")
+    back = safe_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments")
     try:
         void_payment(
             db,
@@ -610,7 +610,7 @@ def void_credit_note_route(
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    back = local_next(next, f"/suppliers?supplier_id={supplier_id}&tab=credit_notes")
+    back = safe_next(next, f"/suppliers?supplier_id={supplier_id}&tab=credit_notes")
     try:
         void_credit_note(
             db,

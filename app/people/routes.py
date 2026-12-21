@@ -15,7 +15,6 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import utc_now_iso
-from app.people.access import PIN_COOKIE_NAME
 from app.people.models import Staff
 from app.people.service import (
     PIN_UNLOCK_MINUTES,
@@ -34,6 +33,7 @@ from app.people.service import (
     valid_pin_format,
 )
 from app.suppliers.models import Supplier
+from app.web.access import PIN_COOKIE_NAME
 from app.web.deps import (
     STAFF_COOKIE_NAME,
     build_base_context,

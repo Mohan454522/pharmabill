@@ -35,7 +35,7 @@ from app.suppliers.service import (
 )
 from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
 from app.web.deps import (
-    BANNERS,
+    banner_message,
     build_base_context,
     extract_device_label,
     get_current_staff,
@@ -89,7 +89,7 @@ def suppliers_page(
     if guard:
         return guard
 
-    banner_text = t(BANNERS[banner]) if banner in BANNERS else None
+    banner_text = banner_message(banner)
     if moved_minor > 0:
         banner_text = t("suppliers.moved_opening_banner", amount=rupees(moved_minor))
 

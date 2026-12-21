@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+from functools import cache
+from graphlib import TopologicalSorter
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent / "app"
@@ -29,6 +31,7 @@ def _module(path: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
+@cache
 def _imports() -> dict[str, list[tuple[str, list[str], int]]]:
     """module -> [(imported module, names, line)], counting imports inside functions too."""
     out: dict[str, list[tuple[str, list[str], int]]] = {}
@@ -49,7 +52,7 @@ def _feature(mod: str) -> str:
 
 
 def _is_screen(mod: str) -> bool:
-    return mod in {"app.main", "app.web.home", "app.people.access"} or ".routes" in mod
+    return mod == "app.main" or ".routes" in mod
 
 
 def _target(imported: str, name: str, modules: set[str]) -> str:
@@ -88,40 +91,16 @@ def test_features_depend_one_way() -> None:
 
 def test_allowed_graph_has_no_cycle() -> None:
     graph = {src: {d for d in dsts if (src, d) not in MODELS_ONLY} for src, dsts in ALLOWED.items()}
-    seen: dict[str, int] = {}
-
-    def visit(node: str, path: list[str]) -> None:
-        assert seen.get(node) != 1, f"cycle: {' -> '.join(path + [node])}"
-        if seen.get(node) == 2:
-            return
-        seen[node] = 1
-        for nxt in graph[node]:
-            visit(nxt, path + [node])
-        seen[node] = 2
-
-    for feature in graph:
-        visit(feature, [])
+    TopologicalSorter(graph).prepare()  # CycleError names the cycle
 
 
 def test_no_import_cycle_between_modules() -> None:
     imports = _imports()
     modules = set(imports)
-    graph = {m: {_target(i, n, modules) for i, names, _ in imps for n in (names or [""])} & modules
+    graph = {m: {t for i, names, _ in imps for n in (names or [""]) if (t := _target(i, n, modules)) in modules
+                 and t != m and not m.startswith(t + ".")}  # a package importing its own module is not a cycle
              for m, imps in imports.items()}
-    state: dict[str, int] = {}
-
-    def visit(node: str, path: list[str]) -> None:
-        assert state.get(node) != 1, f"import cycle: {' -> '.join(path + [node])}"
-        if state.get(node) == 2:
-            return
-        state[node] = 1
-        for nxt in sorted(graph[node]):
-            if nxt != node and not node.startswith(nxt + "."):  # a package importing its own module
-                visit(nxt, path + [node])
-        state[node] = 2
-
-    for mod in sorted(graph):
-        visit(mod, [])
+    TopologicalSorter(graph).prepare()
 
 
 def test_no_private_names_across_features_and_no_routes_imported() -> None:

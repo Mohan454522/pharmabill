@@ -20,11 +20,11 @@ from app.core.config import get_lan_ip, get_settings
 from app.core.db import configure_database, db_session
 from app.ocr.worker import get_ocr_worker, reparse_stored_lines
 from app.payments.routes import router as payments_router
-from app.people.access import pin_middleware
 from app.people.routes import router as people_router
 from app.people.service import ensure_default_settings
 from app.reports.routes import router as reports_router
 from app.suppliers.routes import router as suppliers_router
+from app.web.access import pin_middleware
 from app.web.deps import STATIC_DIR
 from app.web.home import router as home_router
 

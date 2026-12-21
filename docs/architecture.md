@@ -6,7 +6,7 @@ by job when big), its screens (`routes.py`) and their templates (`templates/*.ht
 ```
 app/
   core/       shared kernel: config, db + write lock, ids/dates, money, keys, audit, errors, periods, pdf, i18n, storage, backup, ctl
-  people/     staff, roles, shop settings, PIN; first-run setup, Settings, who-is-using-this-device, PIN screen (access.py)
+  people/     staff, roles, shop settings, PIN; first-run setup, Settings, who-is-using-this-device, PIN screen
   capture/    stored pages (photos, PDFs): save, same-photo check, previews, rotate, reorder
   bank/       bank accounts and passbook entries
   payments/   what settles bills: payments, credit notes, allocations, balances (settlement.py), rebalancing
@@ -14,7 +14,7 @@ app/
   bills/      bills, lines, drafts queue, register, medicines; bill screens (routes/ by screen group)
   ocr/        reading bills and bank proofs, the OCR worker, putting readings on drafts, eval/learn tools
   reports/    read-only reports and PDF/CSV export; Payments, GST and Dues list pages
-  web/        the shell: Home, deps (templates, current staff, shared helpers), base.html, _ui.html, static
+  web/        the shell: Home, PIN middleware (access.py), deps (templates, current staff, shared helpers), base.html, _ui.html, static
   main.py     app factory: migrations at start-up, routers, PIN middleware
 ```
 

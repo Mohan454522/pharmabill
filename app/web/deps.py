@@ -153,9 +153,9 @@ BANNERS = {
 }
 
 
-def local_next(raw: object, default: str) -> str:
-    """Where a void / split save goes back to: a page of this app named by the form, else `default`."""
-    return safe_next(str(raw)) if raw else default
+def banner_message(key: str | None) -> str | None:
+    """The toast for ?banner=key, or None for an unknown key."""
+    return t(BANNERS[key]) if key in BANNERS else None
 
 
 def with_banner(url: str, key: str, value: str = "") -> str:
@@ -166,10 +166,11 @@ def with_banner(url: str, key: str, value: str = "") -> str:
     return urlunsplit(("", "", parts.path, urlencode(query), ""))
 
 
-def safe_next(raw: str | None) -> str:
-    """Only go back to a page of this app (never to another site)."""
+def safe_next(raw: object, default: str = "/") -> str:
+    """Only go back to a page of this app (never to another site); nothing given -> `default`."""
     if not raw:
-        return "/"
+        return default
+    raw = str(raw)
     parsed = urlparse(raw)
     if parsed.netloc and not raw.startswith(("http://", "https://")):
         return "/"  # "//other.site/x" means another site

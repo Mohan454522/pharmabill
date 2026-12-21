@@ -32,7 +32,7 @@ from app.reports.service import (
     build_period_summary_report,
 )
 from app.suppliers.service import list_suppliers
-from app.web.deps import BANNERS, build_base_context, get_current_staff, guard_staff, templates
+from app.web.deps import banner_message, build_base_context, get_current_staff, guard_staff, templates
 
 router = APIRouter()
 
@@ -247,7 +247,7 @@ def _report_page(request: Request, db: Session, staff, filters: ReportFilters) -
             "bank_accounts": list_bank_accounts(db),
             "error": error or request.query_params.get("error"),
             # After a void / split save from this list (payments/routes.py sends ?banner=key back here).
-            "banner": t(BANNERS[key]) if (key := request.query_params.get("banner", "")) in BANNERS else None,
+            "banner": banner_message(request.query_params.get("banner")),
         }
     )
     return templates.TemplateResponse(request=request, name=template, context=ctx)
