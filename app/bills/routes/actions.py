@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.bills.drafts import next_draft
 from app.bills.lines import LineInput, save_bill_lines
 from app.bills.routes.review import _build_review_context
 from app.bills.service import (
@@ -15,7 +16,6 @@ from app.bills.service import (
     confirm_bill,
     edit_confirmed_bill,
     get_bill,
-    next_draft,
     reopen_bill_as_draft,
     save_draft_bill,
     void_bill,

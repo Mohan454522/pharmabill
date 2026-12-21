@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app.bills.service import count_drafts
+from app.bills.drafts import count_drafts
 from app.capture.models import Document
 from app.capture.service import get_storage, store_uploaded_file
 from app.core.config import get_lan_ip, get_settings

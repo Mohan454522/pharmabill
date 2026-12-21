@@ -21,7 +21,7 @@ def list_bill_lines(db: Session, bill_id: str) -> list[BillLine]:
     return list(db.scalars(stmt).all())
 
 
-def _line_dict(ln: BillLine) -> dict[str, Any]:
+def line_dict(ln: BillLine) -> dict[str, Any]:
     """Every saved field of a line, so history can show it and a revision can put it back."""
     return {c.key: getattr(ln, c.key) for c in BillLine.__table__.columns if c.key != "bill_id"}
 
@@ -54,7 +54,7 @@ def save_bill_lines(
     Lines never block Confirm.
     """
     existing = {ln.id: ln for ln in list_bill_lines(db, bill_id)}
-    before = {lid: _line_dict(ln) for lid, ln in existing.items()}
+    before = {lid: line_dict(ln) for lid, ln in existing.items()}
     changed = 0
     next_no = max((ln.line_no for ln in existing.values()), default=0) + 1
     for row in rows:
@@ -98,7 +98,7 @@ def save_bill_lines(
             changed += 1
     if changed:
         db.flush()
-        after = {lid: _line_dict(ln) for lid, ln in existing.items()}
+        after = {lid: line_dict(ln) for lid, ln in existing.items()}
         touched = [lid for lid in {**before, **after} if before.get(lid) != after.get(lid)]
         record_audit(
             db,

@@ -10,7 +10,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-from app.bills.service import count_drafts, get_bill
+from app.bills.drafts import count_drafts
+from app.bills.service import get_bill
 from app.core.db import db_session
 from app.main import create_app
 from app.ocr.worker import process_next_ocr_job

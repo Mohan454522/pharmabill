@@ -8,17 +8,11 @@ import re
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
+from app.bills.drafts import count_drafts
 from app.bills.lines import list_bill_lines
 from app.bills.models import Bill
 from app.bills.routes.drafts import _ocr_label
-from app.bills.service import (
-    BillUpdateInput,
-    confirm_bill,
-    count_drafts,
-    create_draft_bill,
-    get_bill,
-    save_draft_bill,
-)
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, get_bill, save_draft_bill
 from app.core.db import db_session
 from app.core.ids import today_iso
 from app.main import create_app
@@ -451,7 +445,8 @@ def test_old_page_on_phone_cannot_wipe_a_confirmed_bill(isolated_env) -> None:
 
 def test_next_bill_skips_rephotos_and_never_read_drafts(isolated_env) -> None:
     from app.capture.models import Document
-    from app.bills.service import confirm_bill, next_draft
+    from app.bills.service import confirm_bill
+    from app.bills.drafts import next_draft
     from app.bills.service import BillUpdateInput
 
     with db_session() as db:

@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
+from app.bills.drafts import find_already_entered
 from app.bills.medicines import SEARCH_MODES, medicine_list, search_lines
 from app.bills.register import render_bill_register_pdf_bytes, search_bill_register
-from app.bills.service import find_already_entered
 from app.core.db import get_db
 from app.core.errors import InputError
 from app.core.ids import local_date_of

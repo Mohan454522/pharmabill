@@ -10,15 +10,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.bills.drafts import find_already_entered, next_draft
 from app.bills.lines import LineInput, list_bill_lines
 from app.bills.routes.add import _map_upload_error
 from app.bills.service import (
     check_business_key_duplicate,
     compute_total_mismatch,
-    find_already_entered,
     get_bill,
     list_bill_revisions,
-    next_draft,
 )
 from app.capture.image_ops import UnsupportedFileError
 from app.capture.service import (

@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.bills.service import discard_draft, find_already_entered, list_drafts, next_draft
+from app.bills.drafts import find_already_entered, list_drafts, next_draft
+from app.bills.service import discard_draft
 from app.capture.service import has_hash_duplicates_for_bill, list_active_documents
 from app.core.db import get_db
 from app.core.errors import InputError
