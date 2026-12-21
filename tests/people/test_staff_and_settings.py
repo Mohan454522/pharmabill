@@ -1,0 +1,91 @@
+"""Staff, shop settings and first-run setup."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.db import db_session
+from app.main import create_app
+from app.people.service import (
+    create_staff,
+    ensure_default_settings,
+    get_setting,
+    has_any_staff,
+    list_active_staff,
+)
+
+
+def test_first_run_staff_pick_and_home(isolated_env) -> None:
+    app = create_app(run_startup_migrations=False)
+    client = TestClient(app)
+
+    # Health check
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+
+    # Empty DB redirects / -> /bootstrap
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == "/bootstrap"
+
+    # Bootstrap sets shop name, creates first staff, sets cookie, redirects to /
+    r = client.post(
+        "/bootstrap",
+        data={"shop_name": "Sri Ganapathy Medicals", "staff_name": "Mohan"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers["location"] == "/"
+
+    # Start page loads cleanly with the shop name and the person menu
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Sri Ganapathy Medicals" in home.text
+    assert "Mohan" in home.text
+    # The phone QR code, technical details and release notes live in Settings (owner only).
+    settings_page = client.get("/settings").text
+    assert "/qr.png" in settings_page and "App Version" in settings_page and "Server Started" in settings_page
+    assert f"What changed in v{isolated_env.app_version}" in settings_page and "release-list" in settings_page
+
+    pick = client.get("/staff/pick")
+    assert pick.status_code == 200
+
+    qr = client.get("/qr.png")
+    assert qr.status_code == 200
+    assert qr.headers["content-type"] == "image/png"
+    assert qr.content.startswith(b"\x89PNG")
+
+    # Fresh device (no cookie) redirects / -> /staff/pick
+    fresh_client = TestClient(app)
+    r_fresh = fresh_client.get("/", follow_redirects=False)
+    assert r_fresh.status_code == 303
+    assert r_fresh.headers["location"] == "/staff/pick"
+
+    # A device with no name picked cannot add staff; the owner adds them in Settings.
+    r_add = fresh_client.post("/staff/add", data={"staff_name": "Ramesh"}, follow_redirects=False)
+    assert r_add.headers["location"] == "/staff/pick"
+    r_add = client.post("/staff/add", data={"staff_name": "Ramesh"}, follow_redirects=False)
+    assert r_add.headers["location"] == "/settings?staff_added=1"
+    pick = fresh_client.get("/staff/pick").text
+    ramesh_id = pick.split('value="')[-1].split('"')[0]
+    fresh_client.post("/staff/select", data={"staff_id": ramesh_id})
+    home2 = fresh_client.get("/")
+    assert home2.status_code == 200
+    assert "Ramesh" in home2.text
+
+
+def test_staff_and_settings_lifecycle(isolated_env) -> None:
+    with db_session() as db:
+        ensure_default_settings(db)
+        assert get_setting(db, "currency") == "INR"
+        assert not has_any_staff(db)
+
+        mohan = create_staff(db, name="  Mohan  ", device_label="Windows@127.0.0.1")
+        assert mohan.name == "Mohan"
+        assert has_any_staff(db)
+        assert [s.name for s in list_active_staff(db)] == ["Mohan"]
+
+        with pytest.raises(ValueError):
+            create_staff(db, name="mohan")
