@@ -20,6 +20,7 @@ from app.ledger.ledger_service import (
     BillSettlement,
     BillValidationError,
     check_record_version,
+    default_due_date,
     get_bill_settlement_map,
     list_supplier_balance_summaries,
     rebalance_allocations_after_bill_change,
@@ -27,9 +28,6 @@ from app.ledger.ledger_service import (
 )
 from app.ledger.ledger_service import (
     VersionConflictError as VersionConflictError,
-)
-from app.ledger.ledger_service import (
-    format_minor_rupees as format_minor_rupees,
 )
 from app.ledger.ledger_service import (
     parse_rupees_to_minor as parse_rupees_to_minor,
@@ -140,6 +138,11 @@ def list_bill_lines(db: Session, bill_id: str) -> list[BillLine]:
     return list(db.scalars(stmt).all())
 
 
+def _line_dict(ln: BillLine) -> dict[str, Any]:
+    """Every saved field of a line, so history can show it and a revision can put it back."""
+    return {c.key: getattr(ln, c.key) for c in BillLine.__table__.columns if c.key != "bill_id"}
+
+
 @dataclass
 class LineInput:
     """One row of the editable medicine-lines table on the review screen."""
@@ -164,9 +167,11 @@ def save_bill_lines(
     """Save staff corrections to a bill's medicine lines. An empty name removes the line.
 
     Corrected lines are marked is_user_edited so a later OCR run never overwrites them.
-    Returns how many lines changed. Lines never block Confirm.
+    The audit row keeps each changed line before and after. Returns how many lines changed.
+    Lines never block Confirm.
     """
     existing = {ln.id: ln for ln in list_bill_lines(db, bill_id)}
+    before = {lid: _line_dict(ln) for lid, ln in existing.items()}
     changed = 0
     next_no = max((ln.line_no for ln in existing.values()), default=0) + 1
     for row in rows:
@@ -176,6 +181,7 @@ def save_bill_lines(
             continue
         if ln is not None and not desc:
             db.delete(ln)
+            del existing[ln.id]
             changed += 1
             continue
         exp_iso, exp_raw = parse_expiry(row.expiry) if (row.expiry or "").strip() else (None, None)
@@ -191,7 +197,9 @@ def save_bill_lines(
             "qty": _parse_qty(row.qty, desc),
         }
         if ln is None:
-            db.add(BillLine(id=new_id(), bill_id=bill_id, line_no=next_no, raw_text="", is_user_edited=True, **values))
+            ln = BillLine(id=new_id(), bill_id=bill_id, line_no=next_no, raw_text="", is_user_edited=True, **values)
+            db.add(ln)
+            existing[ln.id] = ln
             next_no += 1
             changed += 1
             continue
@@ -207,6 +215,8 @@ def save_bill_lines(
             changed += 1
     if changed:
         db.flush()
+        after = {lid: _line_dict(ln) for lid, ln in existing.items()}
+        touched = [lid for lid in {**before, **after} if before.get(lid) != after.get(lid)]
         record_audit(
             db,
             action="bill.lines_edit",
@@ -214,7 +224,8 @@ def save_bill_lines(
             entity_id=bill_id,
             staff_id=staff_id,
             device_label=device_label,
-            after={"changed_lines": changed},
+            before={"lines": [before[lid] for lid in touched if lid in before]},
+            after={"changed_lines": changed, "lines": [after[lid] for lid in touched if lid in after]},
         )
     return changed
 
@@ -295,7 +306,17 @@ def search_bill_register(
     sort_by: str = "date_desc",
     date_field: str = "entered",
 ) -> dict[str, Any]:
-    """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings."""
+    """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings.
+
+    Which day a bill belongs to (date_field):
+    - "entered" (default): the day it was received in the shop (received_date, else the day it was
+      added). The Register and the period Summary both use this, so their counts agree.
+    - "bill": the supplier's invoice date. Only the GST register uses it, as GST returns need.
+    - "confirmed": the day it was confirmed.
+    Totals and groups count confirmed bills only (drafts are listed, counted apart), in the ledger
+    words (see ledger_service): paid_minor, credit_notes_minor, settled_minor (= paid + credit
+    notes), pending_minor, plus taxable_minor and tax_minor for the GST register.
+    """
     stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)
 
     computed_filters = {"unpaid", "part_paid", "paid", "overdue"}
@@ -399,7 +420,11 @@ def search_bill_register(
         "count": len(counted),
         "drafts": sum(1 for e in entries if e["bill"].status == "draft"),
         "billed_minor": sum(int(e["bill"].total_minor or 0) for e in counted),
-        "paid_minor": sum(e["settlement"].settled_minor for e in counted),
+        "taxable_minor": sum(int(e["bill"].taxable_minor or 0) for e in counted),
+        "tax_minor": sum(int(e["bill"].tax_total_minor or 0) for e in counted),
+        "paid_minor": sum(e["settlement"].paid_minor for e in counted),
+        "credit_notes_minor": sum(e["settlement"].credited_minor for e in counted),
+        "settled_minor": sum(e["settlement"].settled_minor for e in counted),
         "pending_minor": sum(e["settlement"].pending_minor for e in counted),
     }
 
@@ -429,13 +454,18 @@ def search_bill_register(
                 label = s.name if s else "Supplier not set"
             grp = buckets.setdefault(
                 key,
-                {"key": key, "label": label, "count": 0, "billed_minor": 0, "paid_minor": 0, "pending_minor": 0},
+                {
+                    "key": key, "label": label, "count": 0, "billed_minor": 0, "paid_minor": 0,
+                    "credit_notes_minor": 0, "settled_minor": 0, "pending_minor": 0,
+                },
             )
             if b.status != "confirmed":
                 continue
             grp["count"] += 1
             grp["billed_minor"] += int(b.total_minor or 0)
-            grp["paid_minor"] += st.settled_minor
+            grp["paid_minor"] += st.paid_minor
+            grp["credit_notes_minor"] += st.credited_minor
+            grp["settled_minor"] += st.settled_minor
             grp["pending_minor"] += st.pending_minor
 
         groups = list(buckets.values())
@@ -720,6 +750,13 @@ def _apply_form_fields_to_bill(bill: Bill, form_data: BillUpdateInput) -> None:
     bill.updated_at = utc_now_iso()
 
 
+def _store_due_date(db: Session, bill: Bill) -> None:
+    """On Confirm and Edit: a bill with no typed due date gets one from the supplier's credit days now."""
+    if not bill.due_date:
+        supplier = db.get(Supplier, bill.supplier_id)
+        bill.due_date = default_due_date(bill.bill_date, supplier.credit_days if supplier else 0)
+
+
 def _check_bill_version(db: Session, bill: Bill, expected_version: int | None) -> None:
     """Enforce optimistic-lock version check before mutating a bill (PRD 4.2 #3)."""
     check_record_version(
@@ -747,9 +784,10 @@ def _validate_confirm_fields(db: Session, form_data: BillUpdateInput) -> None:
         raise BillValidationError("Total amount must be non-negative.")
 
 
-def _bill_snapshot(bill: Bill) -> dict[str, Any]:
-    """Serialize immutable pre-change bill header state for BillRevision and AuditLog."""
+def _bill_snapshot(db: Session, bill: Bill) -> dict[str, Any]:
+    """Serialize the bill's header and medicine lines for BillRevision and AuditLog (enough to restore it)."""
     return {
+        "lines": [_line_dict(ln) for ln in list_bill_lines(db, bill.id)],
         "supplier_id": bill.supplier_id,
         "bill_no": bill.bill_no,
         "bill_no_normalised": bill.bill_no_normalised,
@@ -909,6 +947,7 @@ def confirm_bill(
             raise DuplicateBillError(dup.id)
 
     _apply_form_fields_to_bill(bill, form_data)
+    _store_due_date(db, bill)
     bill.status = "confirmed"
     bill.is_duplicate_override = bool(is_duplicate_override)
     bill.duplicate_override_reason = clean_override_reason if is_duplicate_override else None
@@ -961,8 +1000,12 @@ def edit_confirmed_bill(
     duplicate_override_reason: str | None = None,
     staff_id: str | None = None,
     device_label: str = "unknown",
+    lines: list[LineInput] | None = None,
 ) -> Bill:
-    """FR-REV-06 [1B]: Edit a confirmed bill with optimistic version lock & BillRevision."""
+    """FR-REV-06 [1B]: Edit a confirmed bill with optimistic version lock & BillRevision.
+
+    The revision is taken before the medicine lines change, so it holds the old lines too.
+    """
     acquire_write_lock(db)
     bill = get_bill(db, bill_id)
     if bill is None:
@@ -995,7 +1038,7 @@ def edit_confirmed_bill(
         if dup is not None:
             raise DuplicateBillError(dup.id)
 
-    before_snap = _bill_snapshot(bill)
+    before_snap = _bill_snapshot(db, bill)
     _record_bill_revision(
         db,
         bill,
@@ -1003,8 +1046,11 @@ def edit_confirmed_bill(
         changed_by=staff_id,
         reason=clean_reason,
     )
+    if lines is not None:
+        save_bill_lines(db, bill_id=bill.id, rows=lines, staff_id=staff_id, device_label=device_label)
 
     _apply_form_fields_to_bill(bill, form_data)
+    _store_due_date(db, bill)
     bill.is_duplicate_override = effective_override
     if is_duplicate_override:
         bill.duplicate_override_reason = clean_override_reason
@@ -1033,7 +1079,7 @@ def edit_confirmed_bill(
         staff_id=staff_id,
         device_label=device_label,
         before=before_snap,
-        after=_bill_snapshot(bill),
+        after=_bill_snapshot(db, bill),
         reason=clean_reason,
     )
     return bill
@@ -1100,7 +1146,7 @@ def void_bill(
         return bill
     _check_bill_version(db, bill, expected_version)
 
-    before_snap = _bill_snapshot(bill)
+    before_snap = _bill_snapshot(db, bill)
     _record_bill_revision(
         db,
         bill,
@@ -1132,7 +1178,7 @@ def void_bill(
         staff_id=staff_id,
         device_label=device_label,
         before=before_snap,
-        after=_bill_snapshot(bill),
+        after=_bill_snapshot(db, bill),
         reason=clean_reason,
     )
     return bill
@@ -1156,7 +1202,7 @@ def reopen_bill_as_draft(
         raise BillValidationError("Only confirmed bills can be reopened as draft.")
     _check_bill_version(db, bill, expected_version)
 
-    before = _bill_snapshot(bill)
+    before = _bill_snapshot(db, bill)
     _record_bill_revision(
         db,
         bill,

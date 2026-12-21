@@ -10,27 +10,32 @@ import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 _DOT_MATRIX_RE = re.compile(r"-?\d+-\d{2}")
+_CURRENCY_RE = re.compile(r"₹|inr|rs\.?", re.IGNORECASE)
+_PLAIN_NUMBER_RE = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)")
 
 
-def to_paise(raw: object, *, allow_negative: bool = True, max_rupees: int | None = None) -> int | None:
-    """Parse rupee text such as "12,500.50", "₹ 500" or "5266-00" to integer paise.
+def to_paise(
+    raw: object, *, allow_negative: bool = True, max_rupees: int | None = None, strict: bool = False
+) -> int | None:
+    """Parse rupee text such as "12,500.50", "₹ 500", "Rs.500/-", "INR 500" or "5266-00" to integer paise.
 
-    Returns None for empty or unreadable input. Rejects NaN/Infinity. Rounds half-up
-    (₹10.125 -> 1013 paise), which is how Indian bills round.
+    Returns None for empty or unreadable input; exponents ("1e3"), NaN and Infinity are refused.
+    OCR reads (default) round a third decimal half-up (₹10.125 -> 1013 paise), as Indian bills do.
+    strict=True is for amounts typed by staff: more than 2 decimals is refused, never rounded.
     """
     if raw is None:
         return None
-    text = str(raw).replace(",", "").replace("₹", "").replace("Rs.", "").replace("Rs", "").strip()
+    text = _CURRENCY_RE.sub("", str(raw).replace(",", "")).strip().removesuffix("/-").strip()
     if _DOT_MATRIX_RE.fullmatch(text):  # dot-matrix printers print 5266-00 for 5266.00
         head, tail = text.rsplit("-", 1)
         text = f"{head}.{tail}"
-    if not text or text in {"-", "."}:
+    if not _PLAIN_NUMBER_RE.fullmatch(text):
         return None
     try:
         dec = Decimal(text)
     except InvalidOperation:
         return None
-    if not dec.is_finite():
+    if strict and -int(dec.as_tuple().exponent) > 2:
         return None
     if dec < 0 and not allow_negative:
         return None

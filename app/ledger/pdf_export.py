@@ -155,7 +155,7 @@ def render_bill_register_pdf_bytes(
         ("Bill No", 500, "left"),
         ("Status", 675, "left"),
         ("Total", 865, "right"),
-        ("Paid/CN", 1020, "right"),
+        ("Settled", 1020, "right"),
         ("Pending", 1180, "right"),
     ]
     rows: list[list[str]] = []
@@ -177,7 +177,7 @@ def render_bill_register_pdf_bytes(
 
     totals = reg_data["totals"]
     footer = [
-        f"Bills: {totals['count']}   |   Total Billed: {fmt_rs_pdf(totals['billed_minor'])}   |   Total Settled: {fmt_rs_pdf(totals['paid_minor'])}   |   Total Pending: {fmt_rs_pdf(totals['pending_minor'])}"
+        f"Bills: {totals['count']}   |   Total Billed: {fmt_rs_pdf(totals['billed_minor'])}   |   Total Settled: {fmt_rs_pdf(totals['settled_minor'])}   |   Total Pending: {fmt_rs_pdf(totals['pending_minor'])}"
     ]
     return _render_a4_table_pdf(
         title=f"{shop_name or 'PharmaBill'} - Bill Register Report",

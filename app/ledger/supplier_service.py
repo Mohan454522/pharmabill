@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
+from app.core.db import acquire_write_lock
 from app.core.ids import new_id, utc_now_iso
 from app.ledger.models import Supplier
 
@@ -260,7 +261,7 @@ def update_supplier(
     email: str | None = None,
     address: str | None = None,
     licence_no: str | None = None,
-    credit_days: int = 0,
+    credit_days: int | None = None,
     opening_balance_minor: int | None = None,
     opening_balance_date: str | None = None,
     aliases: list[str] | None = None,
@@ -269,7 +270,15 @@ def update_supplier(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Supplier:
-    """Update a supplier record (keeps optional Slice 2 fields untouched if omitted by inline 1A edit)."""
+    """Update a supplier record. None (a blank box) keeps the old value of credit days, opening
+    balance and the other optional fields.
+
+    A lower opening balance moves the excess of payments/credit notes put on it to on-account
+    credit in the same transaction; the amount moved is left on `_rebalanced_on_account_minor`.
+    """
+    from app.ledger.ledger_service import rebalance_supplier_opening_allocations  # ledger_service imports this module
+
+    acquire_write_lock(db)
     supplier = db.get(Supplier, supplier_id)
     if supplier is None or not supplier.active:
         raise ValueError("Supplier not found.")
@@ -284,7 +293,7 @@ def update_supplier(
         email=email if email is not None else supplier.email,
         address=address if address is not None else supplier.address,
         licence_no=licence_no if licence_no is not None else supplier.licence_no,
-        credit_days=credit_days,
+        credit_days=supplier.credit_days if credit_days is None else credit_days,
         opening_balance_minor=eff_opening,
         opening_balance_date=opening_balance_date if opening_balance_date is not None else supplier.opening_balance_date,
         notes=notes if notes is not None else supplier.notes,
@@ -341,6 +350,10 @@ def update_supplier(
             "version": supplier.version,
         },
     )
+    moved = rebalance_supplier_opening_allocations(
+        db, supplier_id=supplier.id, staff_id=staff_id, device_label=device_label
+    )
+    setattr(supplier, "_rebalanced_on_account_minor", moved)
     return supplier
 
 

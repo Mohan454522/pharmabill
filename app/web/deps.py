@@ -16,7 +16,7 @@ from app.core.i18n import t
 from app.core.ids import fmt_date, fmt_datetime
 from app.core.money import fmt_rupees
 from app.core.release_notes import get_release_notes
-from app.ledger.bill_service import count_drafts, format_minor_rupees
+from app.ledger.bill_service import count_drafts
 from app.ledger.models import Staff
 from app.ledger.settings_service import get_setting, get_shop_name
 from app.ledger.staff_service import get_staff_by_id, has_any_staff
@@ -56,7 +56,7 @@ def rupees(minor: int | None) -> str:
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.globals["t"] = t
-templates.env.globals["format_minor"] = format_minor_rupees  # input values only (plain 1842.50)
+templates.env.globals["format_minor"] = fmt_rupees  # input values only (plain 1842.50)
 templates.env.globals["rupees"] = rupees
 templates.env.filters["dmy"] = lambda d, short=False: fmt_date(d, short=short)
 templates.env.filters["dmy_time"] = fmt_datetime

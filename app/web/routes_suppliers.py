@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.capture.image_ops import UnsupportedFileError
+from app.core.money import fmt_rupees
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
@@ -34,7 +35,6 @@ from app.ledger.ledger_service import (
     apply_on_account_credit,
     build_supplier_statement,
     create_credit_note,
-    format_minor_rupees,
     get_bill_settlement_map,
     get_payment,
     get_payment_modes,
@@ -46,7 +46,6 @@ from app.ledger.ledger_service import (
     list_supplier_payments,
     parse_rupees_to_minor,
     propose_oldest_first_allocations,
-    rebalance_supplier_opening_allocations,
     record_payment,
     render_statement_pdf_bytes,
     update_payment_allocations,
@@ -94,11 +93,11 @@ def _parse_manual_allocations_from_form(form_data) -> list[dict[str, object]]:
 
 
 
-def _parse_days(raw: str, *, blank: int | None = 0) -> int | None:
-    """Credit days from a form box: junk means 0, never a 422 error page; blank gives `blank`."""
+def _parse_days(raw: str) -> int | None:
+    """Credit days from a form box: junk means 0, never a 422 error page; blank gives None (keep/default)."""
     raw = (raw or "").strip()
     if not raw:
-        return blank
+        return None
     return max(0, int(raw)) if raw.isdigit() else 0
 
 
@@ -258,7 +257,7 @@ def create_supplier_route(
             email=email,
             address=address,
             licence_no=licence_no,
-            credit_days=_parse_days(credit_days, blank=None),
+            credit_days=_parse_days(credit_days),
             opening_balance_minor=ob_minor,
             opening_balance_date=opening_balance_date or today_iso(),
             aliases=parse_aliases_csv(aliases) if aliases else None,
@@ -310,7 +309,7 @@ def edit_supplier_route(
             address=address,
             licence_no=licence_no,
             credit_days=_parse_days(credit_days),
-            opening_balance_minor=0 if ob_minor is None else ob_minor,
+            opening_balance_minor=ob_minor,
             opening_balance_date=opening_balance_date or "",
             aliases=parse_aliases_csv(aliases) if aliases is not None else None,
             notes=notes,
@@ -318,12 +317,7 @@ def edit_supplier_route(
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
-        moved = rebalance_supplier_opening_allocations(
-            db,
-            supplier_id=sup.id,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
+        moved = int(getattr(sup, "_rebalanced_on_account_minor", 0))
         db.commit()
     except (ValueError, BillValidationError) as exc:
         db.rollback()
@@ -423,7 +417,7 @@ def _build_payment_form_context(
     preselect_allocs = {b.id: st.pending_minor for b, st in open_bills if bill_id and b.id == bill_id}
     eff_amt = default_amount
     if not eff_amt and preselect_allocs:
-        eff_amt = format_minor_rupees(next(iter(preselect_allocs.values())))
+        eff_amt = fmt_rupees(next(iter(preselect_allocs.values())))
 
     bank_accounts = list_bank_accounts(db)
     def_bank = get_default_bank_account(db)
@@ -595,7 +589,7 @@ async def new_payment_from_proof_route(
         bill_id=bill_id or None,
         banner=banner_msg,
         default_date=parsed.tx_date or today_iso(),
-        default_amount=format_minor_rupees(parsed.amount_minor) if parsed.amount_minor else "",
+        default_amount=fmt_rupees(parsed.amount_minor) if parsed.amount_minor else "",
         default_mode=parsed.suggested_mode or "UPI",
         default_reference=parsed.reference or "",
         default_bank_id=matched_bank.id if matched_bank else "",

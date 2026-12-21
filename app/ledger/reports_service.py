@@ -10,20 +10,22 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.ids import local_date_of, today_iso
+from app.core.ids import today_iso
 from app.core.money import fmt_rupees
 from app.ledger.bank_service import (
     get_bank_account,
     get_bank_passbook,
+    is_before_opening,
     list_bank_account_summaries,
     list_bank_accounts,
 )
 from app.ledger.bill_service import search_bill_register
 from app.ledger.ledger_service import (
-    format_minor_rupees,
     get_bill_settlement_map,
     get_supplier_balance_summary,
+    is_bank_payment,
     list_payment_allocations,
+    net_paid_minor,
     validate_iso_date,
 )
 from app.ledger.models import (
@@ -141,7 +143,11 @@ def build_period_summary_report(
     supplier_id: str | None = None,
     query: str = "",
 ) -> dict[str, Any]:
-    """Build consolidated Period Business Overview across Bills, Payments, Credit Notes, Bank & Supplier Dues."""
+    """Build consolidated Period Business Overview across Bills, Payments, Credit Notes, Bank & Supplier Dues.
+
+    Money words as in ledger_service: paid_minor (net of adjustments), credit_notes_minor, settled_minor
+    (= both); paid_cash_minor is the amount paid out, split cash/bank by is_bank_payment.
+    """
     clean_q = (query or "").strip().lower()
     suppliers = [s for s in list_suppliers(db) if not supplier_id or s.id == supplier_id]
     if clean_q:
@@ -149,11 +155,12 @@ def build_period_summary_report(
     sup_by_id = {s.id: s for s in suppliers}
     allowed_ids = set(sup_by_id.keys())
 
+    # The Register's own search picks the bills, so both go by the same received-date rule.
+    reg = search_bill_register(
+        db, status_filter="confirmed", supplier_id=supplier_id, date_from=date_from or None, date_to=date_to or None
+    )
     bills = [
-        b
-        for b in db.scalars(select(Bill).where(Bill.status == "confirmed")).all()
-        if (b.supplier_id in allowed_ids if (supplier_id or clean_q) else True)
-        and _in_date_range(b.received_date or local_date_of(b.created_at), date_from, date_to)  # day received, like the Register
+        e["bill"] for e in reg["entries"] if (e["bill"].supplier_id in allowed_ids if (supplier_id or clean_q) else True)
     ]
     payments = [
         p
@@ -184,12 +191,11 @@ def build_period_summary_report(
         row["count"] += 1
         row["paid_minor"] += int(p.amount_minor)
         row["adj_minor"] += int(p.adjustment_minor or 0)
-        row["settled_minor"] += int(p.amount_minor) - int(p.adjustment_minor or 0)
-        # Same rule as record_payment: money left the bank only if a bank account was charged.
-        if p.bank_account_id is None:
-            cash_mode_minor += int(p.amount_minor)
-        else:
+        row["settled_minor"] += net_paid_minor(p)
+        if is_bank_payment(p):
             bank_mode_minor += int(p.amount_minor)
+        else:
+            cash_mode_minor += int(p.amount_minor)
 
     sup_rows: list[dict[str, Any]] = []
     for sup in suppliers:
@@ -201,6 +207,8 @@ def build_period_summary_report(
             continue
         p_cash = sum(int(p.amount_minor) for p in spays)
         p_adj = sum(int(p.adjustment_minor or 0) for p in spays)
+        p_paid = sum(net_paid_minor(p) for p in spays)
+        c_total = sum(int(c.amount_minor) for c in scns)
         sup_rows.append(
             {
                 "supplier": sup,
@@ -211,8 +219,9 @@ def build_period_summary_report(
                 "payments_count": len(spays),
                 "paid_cash_minor": p_cash,
                 "adjustments_minor": p_adj,
-                "settled_payments_minor": p_cash - p_adj,
-                "credit_notes_minor": sum(int(c.amount_minor) for c in scns),
+                "paid_minor": p_paid,
+                "credit_notes_minor": c_total,
+                "settled_minor": p_paid + c_total,
                 "current_pending_minor": bal.pending_minor,
                 "current_on_account_minor": bal.on_account_minor,
             }
@@ -229,9 +238,10 @@ def build_period_summary_report(
         "cash_mode_minor": cash_mode_minor,
         "bank_mode_minor": bank_mode_minor,
         "adjustments_minor": sum(int(p.adjustment_minor or 0) for p in payments),
-        "settled_payments_minor": sum(int(p.amount_minor) - int(p.adjustment_minor or 0) for p in payments),
+        "paid_minor": sum(net_paid_minor(p) for p in payments),
         "credit_notes_count": len(cns),
         "credit_notes_minor": sum(int(c.amount_minor) for c in cns),
+        "settled_minor": sum(net_paid_minor(p) for p in payments) + sum(int(c.amount_minor) for c in cns),
         "bank_deposits_minor": sum(tx.signed_amount_minor for tx in bank_txs if tx.kind == "deposit"),
         "bank_withdrawals_minor": sum(-tx.signed_amount_minor for tx in bank_txs if tx.kind in {"withdrawal", "supplier_payment"}),
         "bank_adjustments_minor": sum(tx.signed_amount_minor for tx in bank_txs if tx.kind in {"adjustment", "supplier_refund"}),
@@ -262,7 +272,11 @@ def build_payments_report(
     group_by: str = "none",
     sort_by: str = "date_desc",
 ) -> dict[str, Any]:
-    """Build Payments Made report across all/filtered suppliers, modes, banks, with groupings & totals."""
+    """Build Payments Made report across all/filtered suppliers, modes, banks, with groupings & totals.
+
+    Keys kept for the current screen: paid_cash_minor / groups' paid_minor = amount paid out;
+    settled_minor / effective_settled_minor = "Paid" in the ledger sense (net of adjustment).
+    """
     sup_map = {s.id: s for s in list_suppliers(db)}
     bank_map = {b.id: b.name for b in list_bank_accounts(db)}
     bill_no_map = {b.id: (b.bill_no or b.id[:8]) for b in db.scalars(select(Bill)).all()}
@@ -287,7 +301,7 @@ def build_payments_report(
         if clean_mode and pay.mode.lower() != clean_mode:
             continue
         if clean_bank:
-            if clean_bank == "cash_only" and pay.bank_account_id is not None:
+            if clean_bank == "cash_only" and is_bank_payment(pay):
                 continue
             if clean_bank != "cash_only" and pay.bank_account_id != clean_bank:
                 continue
@@ -302,13 +316,13 @@ def build_payments_report(
         bill_nos: list[str] = []
         for a in allocs:
             if a.target == "opening":
-                alloc_labels.append(f"Opening: ₹{format_minor_rupees(a.amount_minor)}")
+                alloc_labels.append(f"Opening: ₹{fmt_rupees(a.amount_minor)}")
             elif a.target == "on_account":
-                alloc_labels.append(f"On-Acct: ₹{format_minor_rupees(a.amount_minor)}")
+                alloc_labels.append(f"On-Acct: ₹{fmt_rupees(a.amount_minor)}")
             else:
                 bno = bill_no_map.get(a.bill_id or "", "Bill")
                 bill_nos.append(bno)
-                alloc_labels.append(f"{bno}: ₹{format_minor_rupees(a.amount_minor)}")
+                alloc_labels.append(f"{bno}: ₹{fmt_rupees(a.amount_minor)}")
 
         if clean_q:
             hay = " ".join(
@@ -329,9 +343,9 @@ def build_payments_report(
             {
                 "payment": pay,
                 "supplier": sup,
-                "bank_name": bank_map.get(pay.bank_account_id or "", "Cash Drawer" if pay.mode.lower() == "cash" else "-"),
+                "bank_name": bank_map.get(pay.bank_account_id or "", "-" if is_bank_payment(pay) else "Cash Drawer"),
                 "adjustment_minor": adj,
-                "effective_settled_minor": int(pay.amount_minor) - adj,
+                "effective_settled_minor": net_paid_minor(pay),
                 "alloc_labels": alloc_labels,
                 "bill_summary": ", ".join(bill_nos) if bill_nos else (", ".join(alloc_labels) or "On Account"),
             }
@@ -385,8 +399,8 @@ def build_payments_report(
     totals = {
         "count": len(rows),
         "paid_cash_minor": sum(int(r["payment"].amount_minor) for r in rows),
-        "cash_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if r["payment"].mode.lower() == "cash"),
-        "bank_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if r["payment"].mode.lower() != "cash"),
+        "cash_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if not is_bank_payment(r["payment"])),
+        "bank_mode_minor": sum(int(r["payment"].amount_minor) for r in rows if is_bank_payment(r["payment"])),
         "adjustments_minor": sum(r["adjustment_minor"] for r in rows),
         "settled_minor": sum(r["effective_settled_minor"] for r in rows),
     }
@@ -423,7 +437,6 @@ def build_dues_aging_report(
 
     all_confirmed = list(db.scalars(select(Bill).where(Bill.status == "confirmed")).all())
     smap = get_bill_settlement_map(db, bill_ids=[b.id for b in all_confirmed], as_of_date=ref_str)
-    sup_by_id = {s.id: s for s in suppliers}
 
     sup_rows: list[dict[str, Any]] = []
     open_bill_rows: list[dict[str, Any]] = []
@@ -520,7 +533,6 @@ def build_dues_aging_report(
         "net_pending_minor": sum(r["net_pending_minor"] for r in sup_rows),
     }
 
-    _ = sup_by_id
     return {
         "report_type": "dues",
         "as_of_date": ref_str,
@@ -546,7 +558,11 @@ def build_bills_report(
     group_by: str = "none",
     sort_by: str = "date_desc",
 ) -> dict[str, Any]:
-    """Build Purchase Bills & CA GST Input Tax report reusing search_bill_register."""
+    """Build Purchase Bills & CA GST Input Tax report reusing search_bill_register.
+
+    Goes by invoice date (date_field="bill"), as GST returns need; the Register and Summary go by
+    received date. All totals (billed, taxable, tax, paid...) count the same confirmed bills.
+    """
     reg = search_bill_register(
         db,
         query=query,
@@ -563,12 +579,6 @@ def build_bills_report(
     )
     reg["report_type"] = "bills"
     reg["rows"] = reg["entries"]
-    reg["totals"]["taxable_minor"] = sum(
-        int(e["bill"].taxable_minor or 0) for e in reg["entries"] if e["bill"].status != "void"
-    )
-    reg["totals"]["tax_minor"] = sum(
-        int(e["bill"].tax_total_minor or 0) for e in reg["entries"] if e["bill"].status != "void"
-    )
     return reg
 
 
@@ -608,12 +618,12 @@ def build_credit_notes_report(
         sup = sup_map.get(cn.supplier_id)
         allocs = allocs_by_cn.get(cn.id, [])
         alloc_labels = [
-            f"Opening: ₹{format_minor_rupees(a.amount_minor)}"
+            f"Opening: ₹{fmt_rupees(a.amount_minor)}"
             if a.target == "opening"
             else (
-                f"On-Acct: ₹{format_minor_rupees(a.amount_minor)}"
+                f"On-Acct: ₹{fmt_rupees(a.amount_minor)}"
                 if a.target == "on_account"
-                else f"{bill_no_map.get(a.bill_id or '', 'Bill')}: ₹{format_minor_rupees(a.amount_minor)}"
+                else f"{bill_no_map.get(a.bill_id or '', 'Bill')}: ₹{fmt_rupees(a.amount_minor)}"
             )
             for a in allocs
         ]
@@ -693,12 +703,17 @@ def build_bank_report(
                     "bank_name": acc_obj.name if acc_obj else "",
                     "supplier_name": sup_name,
                     "running_minor": item["running_minor"],
+                    "before_opening": item["before_opening"],
                 }
             )
     else:
-        summaries = list_bank_account_summaries(db)
-        closing_bal = sum(s.current_balance_minor for s in summaries)
-        period_open = sum(s.opening_balance_minor for s in summaries)
+        # Same opening/closing rule as the single-bank passbook, summed over the accounts.
+        books = [
+            get_bank_passbook(db, bank_account_id=a.id, date_from=date_from or None, date_to=date_to or None)
+            for a in accounts
+        ]
+        period_open = sum(pb["period_opening_minor"] for pb in books)
+        closing_bal = sum(pb["closing_minor"] for pb in books)
         all_txs = list(
             db.scalars(
                 select(BankTransaction)
@@ -722,6 +737,7 @@ def build_bank_report(
                     "bank_name": b_name,
                     "supplier_name": sup_name,
                     "running_minor": None,
+                    "before_opening": b_obj is not None and is_before_opening(b_obj, tx),
                 }
             )
 
@@ -730,7 +746,8 @@ def build_bank_report(
     elif sort_by == "amount_desc":
         rows.sort(key=lambda r: abs(r["tx"].signed_amount_minor), reverse=True)
 
-    confirmed = [r["tx"] for r in rows if r["tx"].status == "confirmed"]
+    # Entries inside an opening balance are listed but not counted, so opening + in - out = closing.
+    confirmed = [r["tx"] for r in rows if r["tx"].status == "confirmed" and not r["before_opening"]]
     totals = {
         "count": len(rows),
         "period_opening_minor": period_open,
@@ -760,7 +777,7 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 ("Bills", 435, "right"),
                 ("Billed", 615, "right"),
                 ("Paid", 785, "right"),
-                ("Adj/CN", 965, "right"),
+                ("Credit Notes", 965, "right"),
                 ("Dues Left", 1185, "right"),
             ],
             "pdf_rows": [
@@ -768,15 +785,15 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     r["supplier"].name[:30],
                     str(r["bills_count"]),
                     fmt_rs_pdf(r["billed_minor"]),
-                    fmt_rs_pdf(r["paid_cash_minor"]),
-                    fmt_rs_pdf(r["credit_notes_minor"] - r["adjustments_minor"]),
+                    fmt_rs_pdf(r["paid_minor"]),
+                    fmt_rs_pdf(r["credit_notes_minor"]),
                     fmt_rs_pdf(r["current_pending_minor"]),
                 ]
                 for r in data["rows"]
             ],
             "pdf_footer": [
                 f"Bills: {totals['bills_count']} ({fmt_rs_pdf(totals['billed_minor'])})  |  Taxable: {fmt_rs_pdf(totals['taxable_minor'])}  |  GST: {fmt_rs_pdf(totals['tax_minor'])}",
-                f"Payments Paid: {fmt_rs_pdf(totals['paid_cash_minor'])} (Cash {fmt_rs_pdf(totals['cash_mode_minor'])} / Bank {fmt_rs_pdf(totals['bank_mode_minor'])})  |  Dues Left: {fmt_rs_pdf(totals['current_pending_minor'])}",
+                f"Paid: {fmt_rs_pdf(totals['paid_minor'])}  |  Credit Notes: {fmt_rs_pdf(totals['credit_notes_minor'])}  |  Paid Out {fmt_rs_pdf(totals['paid_cash_minor'])} (Cash {fmt_rs_pdf(totals['cash_mode_minor'])} / Bank {fmt_rs_pdf(totals['bank_mode_minor'])})  |  Dues Left: {fmt_rs_pdf(totals['current_pending_minor'])}",
             ],
             "csv_headers": [
                 "Supplier",
@@ -786,10 +803,11 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 "Tax",
                 "Billed Total",
                 "Payments Count",
-                "Cash/Bank Paid",
+                "Paid Out (Cash/Bank)",
                 "Payment Adjustment",
-                "Net Settled via Payments",
+                "Paid (net of adjustment)",
                 "Credit Notes",
+                "Settled (Paid + Credit Notes)",
                 "Current Dues Left",
                 "On-Account Credit",
             ],
@@ -804,8 +822,9 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     str(r["payments_count"]),
                     fmt_rupees(r["paid_cash_minor"]),
                     fmt_rupees(r["adjustments_minor"]),
-                    fmt_rupees(r["settled_payments_minor"]),
+                    fmt_rupees(r["paid_minor"]),
                     fmt_rupees(r["credit_notes_minor"]),
+                    fmt_rupees(r["settled_minor"]),
                     fmt_rupees(r["current_pending_minor"]),
                     fmt_rupees(r["current_on_account_minor"]),
                 ]
@@ -946,7 +965,7 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 ("Bill No", 475, "left"),
                 ("Status", 645, "left"),
                 ("Total", 865, "right"),
-                ("Paid/CN", 1020, "right"),
+                ("Settled", 1020, "right"),
                 ("Pending", 1185, "right"),
             ],
             "pdf_rows": [
@@ -976,7 +995,8 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                 "GST Tax Total",
                 "Round Off",
                 "Invoice Total",
-                "Paid / Credited",
+                "Paid",
+                "Credit Notes",
                 "Pending Dues",
             ],
             "csv_rows": [
@@ -992,7 +1012,8 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
                     fmt_rupees(e["bill"].tax_total_minor),
                     fmt_rupees(e["bill"].round_off_minor),
                     fmt_rupees(e["bill"].total_minor),
-                    fmt_rupees(e["settlement"].settled_minor) if e["bill"].status == "confirmed" else "0.00",
+                    fmt_rupees(e["settlement"].paid_minor) if e["bill"].status == "confirmed" else "0.00",
+                    fmt_rupees(e["settlement"].credited_minor) if e["bill"].status == "confirmed" else "0.00",
                     fmt_rupees(e["settlement"].pending_minor) if e["bill"].status == "confirmed" else "0.00",
                 ]
                 for e in data["entries"]

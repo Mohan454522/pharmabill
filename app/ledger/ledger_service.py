@@ -1,4 +1,13 @@
-"""Slice 2 Supplier Ledger: balances, computed bill status, payments, credit notes, D22 rebalance, and statements."""
+"""Slice 2 Supplier Ledger: balances, computed bill status, payments, credit notes, D22 rebalance, and statements.
+
+Words used for money in every service, report and screen (data keys use the same names):
+- "Paid" (paid_minor): money paid to the supplier in cash or from the bank, net of the payment's
+  adjustment (net_paid_minor). Credit notes are never part of it.
+- "Credit notes" (credit_notes_minor; credited_minor on one bill): credit notes and expiry returns.
+- "Settled" (settled_minor): Paid + Credit notes, the part of a bill or balance no longer owed.
+- "Paid out" (paid_cash_minor): the amount handed over before the adjustment; only the cash vs
+  bank split (is_bank_payment) uses it, because that is what left the drawer or the bank.
+"""
 
 from __future__ import annotations
 
@@ -52,18 +61,13 @@ class VersionConflictError(ValueError):
 
 
 def parse_rupees_to_minor(raw: str | None) -> int | None:
-    """Convert decimal rupees input string to integer paise."""
+    """Convert rupees typed by staff to integer paise (strict: at most 2 decimals, no rounding)."""
     if raw is None or not str(raw).strip():
         return None
-    minor = to_paise(raw)
+    minor = to_paise(raw, strict=True)
     if minor is None:
         raise BillValidationError(f"Invalid amount: {raw}")
     return minor
-
-
-def format_minor_rupees(minor: int | None) -> str:
-    """Format integer paise as fixed 2-decimal rupee string (empty if None)."""
-    return fmt_rupees(minor)
 
 
 def validate_iso_date(val: str | None, field_label: str) -> str:
@@ -107,6 +111,8 @@ def check_record_version(
 
 @dataclass(frozen=True)
 class BillSettlement:
+    """One bill's money: paid_minor (payments + advance), credited_minor (credit notes), settled = both."""
+
     bill_id: str
     paid_minor: int
     credited_minor: int
@@ -142,15 +148,38 @@ def get_payment_modes(db: Session) -> list[str]:
     return ["Cash", "UPI", "Bank transfer", "Cheque", "Card"]
 
 
+def net_paid_minor(payment: Payment) -> int:
+    """What a payment counts as "Paid": the amount handed over minus its adjustment."""
+    return int(payment.amount_minor) - int(payment.adjustment_minor or 0)
+
+
+def is_bank_payment(payment: Payment) -> bool:
+    """Cash vs bank, the one rule: "bank" when a shop bank account was charged, otherwise cash.
+
+    The mode alone does not decide it: a UPI paid from a phone not linked to a shop account is cash.
+    """
+    return payment.bank_account_id is not None
+
+
+def default_due_date(bill_date: str | None, credit_days: int) -> str | None:
+    """Due date when none was typed: bill date + the supplier's credit days (0 = due on the bill date).
+
+    Confirm and Edit store it on the bill, so changing a supplier's credit days later never
+    moves the due date of bills already entered.
+    """
+    if not bill_date:
+        return None
+    try:
+        return (date.fromisoformat(bill_date) + timedelta(days=max(0, int(credit_days or 0)))).isoformat()
+    except ValueError:
+        return None
+
+
 def _effective_due_date(bill: Bill, supplier: Supplier | None) -> str | None:
-    if bill.due_date:
+    """The stored due date; a draft (not stored yet) shows what Confirm would store."""
+    if bill.due_date or supplier is None:
         return bill.due_date
-    if bill.bill_date and supplier and supplier.credit_days > 0:
-        try:
-            return (date.fromisoformat(bill.bill_date) + timedelta(days=supplier.credit_days)).isoformat()
-        except ValueError:
-            return None
-    return None
+    return default_due_date(bill.bill_date, supplier.credit_days)
 
 
 def get_bill_settlement_map(
@@ -159,7 +188,6 @@ def get_bill_settlement_map(
     supplier_id: str | None = None,
     bill_ids: list[str] | None = None,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
     as_of_date: str | None = None,
 ) -> dict[str, BillSettlement]:
     """Compute per-bill paid/credited/pending amounts & FR-LED-04 computed status efficiently."""
@@ -194,8 +222,6 @@ def get_bill_settlement_map(
             CreditNoteAllocation.bill_id.in_(target_ids),
         )
     )
-    if exclude_credit_note_id:
-        cn_stmt = cn_stmt.where(CreditNoteAllocation.credit_note_id != exclude_credit_note_id)
     cn_map = {str(bid): int(amt) for bid, amt in db.execute(cn_stmt.group_by(CreditNoteAllocation.bill_id)).all() if bid}
 
     adv_stmt = select(AdvanceAllocation.bill_id, func.coalesce(func.sum(AdvanceAllocation.amount_minor), 0)).where(
@@ -248,7 +274,6 @@ def _opening_settled_minor(
     supplier_id: str,
     *,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> int:
     p_stmt = (
         select(func.coalesce(func.sum(PaymentAllocation.amount_minor), 0))
@@ -268,8 +293,6 @@ def _opening_settled_minor(
             CreditNoteAllocation.target == "opening",
         )
     )
-    if exclude_credit_note_id:
-        c_stmt = c_stmt.where(CreditNoteAllocation.credit_note_id != exclude_credit_note_id)
     c_open = int(db.scalar(c_stmt) or 0)
     return p_open + c_open
 
@@ -381,7 +404,6 @@ def list_open_items_for_supplier(
     *,
     supplier_id: str,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> tuple[int, list[tuple[Bill, BillSettlement]]]:
     """Return opening_pending_minor and confirmed bills sorted oldest-first with unpaid balances."""
     supplier = db.get(Supplier, supplier_id)
@@ -393,7 +415,6 @@ def list_open_items_for_supplier(
         db,
         supplier_id,
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     opening_pending = max(0, opening_pos - opening_settled)
 
@@ -413,7 +434,6 @@ def list_open_items_for_supplier(
         supplier_id=supplier_id,
         bill_ids=[b.id for b in bills],
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     open_bills = [(b, smap[b.id]) for b in bills if smap[b.id].pending_minor > 0]
     return opening_pending, open_bills
@@ -425,7 +445,6 @@ def propose_oldest_first_allocations(
     supplier_id: str,
     amount_minor: int,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Propose oldest-first allocation plan (opening balance counts oldest, remainder -> on_account)."""
     if amount_minor <= 0:
@@ -435,7 +454,6 @@ def propose_oldest_first_allocations(
         db,
         supplier_id=supplier_id,
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     remaining = amount_minor
     plan: list[dict[str, Any]] = []
@@ -465,7 +483,6 @@ def _normalize_allocations(
     total_amount_minor: int,
     raw_allocations: list[dict[str, Any]] | None,
     exclude_payment_id: str | None = None,
-    exclude_credit_note_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Validate and merge requested allocations, moving any unallocated remainder to on_account."""
     if total_amount_minor <= 0:
@@ -477,14 +494,12 @@ def _normalize_allocations(
             supplier_id=supplier_id,
             amount_minor=total_amount_minor,
             exclude_payment_id=exclude_payment_id,
-            exclude_credit_note_id=exclude_credit_note_id,
-        )
+            )
 
     opening_pending, open_bills = list_open_items_for_supplier(
         db,
         supplier_id=supplier_id,
         exclude_payment_id=exclude_payment_id,
-        exclude_credit_note_id=exclude_credit_note_id,
     )
     all_confirmed = set(
         db.scalars(select(Bill.id).where(Bill.supplier_id == supplier_id, Bill.status == "confirmed")).all()
@@ -715,10 +730,7 @@ def update_payment_allocations(
         expected_version=expected_version,
     )
 
-    before_allocs = [
-        {"target": a.target, "bill_id": a.bill_id, "amount_minor": a.amount_minor}
-        for a in list_payment_allocations(db, payment.id)
-    ]
+    before_allocs = _alloc_dicts(list_payment_allocations(db, payment.id))
     new_plan = _normalize_allocations(
         db,
         supplier_id=payment.supplier_id,
@@ -786,10 +798,7 @@ def void_payment(
         updated_at=payment.updated_at,
         expected_version=expected_version,
     )
-    before_allocs = [
-        {"target": a.target, "bill_id": a.bill_id, "amount_minor": a.amount_minor}
-        for a in list_payment_allocations(db, payment.id)
-    ]
+    before_allocs = _alloc_dicts(list_payment_allocations(db, payment.id))
     db.query(PaymentAllocation).filter(PaymentAllocation.payment_id == payment.id).delete()
     now = utc_now_iso()
     for tx in db.scalars(
@@ -965,6 +974,77 @@ def void_credit_note(
     return cn
 
 
+def _alloc_dicts(rows: Any) -> list[dict[str, Any]]:
+    return [{"target": a.target, "bill_id": a.bill_id, "amount_minor": int(a.amount_minor)} for a in rows]
+
+
+def _allocation_lists(
+    db: Session,
+    *,
+    payment_ids: Any = (),
+    credit_note_ids: Any = (),
+    advance_supplier_ids: Any = (),
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """Current allocation list of each payment, credit note and supplier advance, keyed (entity, id)."""
+    out: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for pid in sorted(set(payment_ids)):
+        out[("payment", pid)] = _alloc_dicts(
+            db.scalars(
+                select(PaymentAllocation)
+                .where(PaymentAllocation.payment_id == pid)
+                .order_by(PaymentAllocation.target, PaymentAllocation.bill_id)
+            )
+        )
+    for cid in sorted(set(credit_note_ids)):
+        out[("credit_note", cid)] = _alloc_dicts(
+            db.scalars(
+                select(CreditNoteAllocation)
+                .where(CreditNoteAllocation.credit_note_id == cid)
+                .order_by(CreditNoteAllocation.target, CreditNoteAllocation.bill_id)
+            )
+        )
+    for sid in sorted(set(advance_supplier_ids)):
+        out[("supplier", sid)] = [
+            {"target": "bill", "bill_id": a.bill_id, "amount_minor": int(a.amount_minor)}
+            for a in db.scalars(
+                select(AdvanceAllocation).where(AdvanceAllocation.supplier_id == sid).order_by(AdvanceAllocation.bill_id)
+            )
+        ]
+    return out
+
+
+def _audit_allocation_changes(
+    db: Session,
+    before: dict[tuple[str, str], list[dict[str, Any]]],
+    *,
+    action: str,
+    staff_id: str | None,
+    device_label: str,
+    reason: str | None = None,
+) -> None:
+    """One audit row per payment, credit note or supplier advance whose allocations moved, with both lists."""
+    db.flush()
+    ids: dict[str, list[str]] = {"payment": [], "credit_note": [], "supplier": []}
+    for entity, eid in before:
+        ids[entity].append(eid)
+    after = _allocation_lists(
+        db, payment_ids=ids["payment"], credit_note_ids=ids["credit_note"], advance_supplier_ids=ids["supplier"]
+    )
+    for (entity, eid), rows in before.items():
+        if after[(entity, eid)] != rows:
+            record_audit(
+                db,
+                action=action,
+                entity=entity,
+                entity_id=eid,
+                staff_id=staff_id,
+                device_label=device_label,
+                before={"allocations": rows},
+                after={"allocations": after[(entity, eid)]},
+                reason=reason,
+            )
+
+
 def _merge_on_account_row(db: Session, model_cls: type[PaymentAllocation] | type[CreditNoteAllocation], parent_col: str, parent_id: str, extra_minor: int) -> None:
     if extra_minor <= 0:
         return
@@ -1028,6 +1108,12 @@ def rebalance_allocations_after_bill_change(
         ).all()
     )
 
+    before_allocs = _allocation_lists(
+        db,
+        payment_ids=[pay.id for _, pay in pay_rows],
+        credit_note_ids=[cn.id for _, cn in cn_rows],
+        advance_supplier_ids=[aa.supplier_id for aa in adv_rows],
+    )
     moved_minor = 0
 
     def _move_whole_row(alloc_obj: Any, model_cls: Any, parent_col: str, parent_id: str) -> int:
@@ -1107,7 +1193,14 @@ def rebalance_allocations_after_bill_change(
                 excess = 0
 
     if moved_minor > 0:
-        db.flush()
+        _audit_allocation_changes(
+            db,
+            before_allocs,
+            action="allocations.rebalance_on_account",
+            staff_id=staff_id,
+            device_label=device_label,
+            reason=reason or "D22 rebalance after bill void or edit",
+        )
         record_audit(
             db,
             action="allocations.rebalance_on_account",
@@ -1157,6 +1250,12 @@ def rebalance_supplier_opening_allocations(
     excess = max(0, settled - allowed_open)
     if excess <= 0:
         return 0
+    before_allocs = _allocation_lists(
+        db,
+        payment_ids=[pay.id for _, pay in pay_rows],
+        credit_note_ids=[cn.id for _, cn in cn_rows],
+        advance_supplier_ids=[supplier_id],
+    )
 
     moved = 0
     for alloc_obj, model_cls, parent_col, parent_id in (
@@ -1201,7 +1300,9 @@ def rebalance_supplier_opening_allocations(
             adv_excess = 0
 
     if moved > 0:
-        db.flush()
+        _audit_allocation_changes(
+            db, before_allocs, action="allocations.rebalance_opening", staff_id=staff_id, device_label=device_label
+        )
         record_audit(
             db,
             action="allocations.rebalance_opening",
@@ -1276,6 +1377,20 @@ def apply_on_account_credit(
 
     budget = min(int(amount_minor), summary.on_account_minor) if amount_minor is not None else summary.on_account_minor
     applied_minor = 0
+    before_allocs = _allocation_lists(
+        db,
+        payment_ids=db.scalars(
+            select(PaymentAllocation.payment_id)
+            .join(Payment, PaymentAllocation.payment_id == Payment.id)
+            .where(Payment.supplier_id == supplier_id, PaymentAllocation.target == "on_account")
+        ).all(),
+        credit_note_ids=db.scalars(
+            select(CreditNoteAllocation.credit_note_id)
+            .join(CreditNote, CreditNoteAllocation.credit_note_id == CreditNote.id)
+            .where(CreditNote.supplier_id == supplier_id, CreditNoteAllocation.target == "on_account")
+        ).all(),
+        advance_supplier_ids=[supplier_id],
+    )
 
     opening_adv = max(0, -int(summary.opening_balance_minor or 0))
     adv_used = int(
@@ -1373,7 +1488,9 @@ def apply_on_account_credit(
                 on_row.amount_minor = row_avail
 
     if applied_minor > 0:
-        db.flush()
+        _audit_allocation_changes(
+            db, before_allocs, action="credit.apply_on_account", staff_id=staff_id, device_label=device_label
+        )
         record_audit(
             db,
             action="credit.apply_on_account",
@@ -1435,12 +1552,12 @@ def build_supplier_statement(
         )
     for p in payments:
         adj = int(p.adjustment_minor or 0)
-        settled = int(p.amount_minor) - adj
+        settled = net_paid_minor(p)
         detail_parts = []
         if adj != 0:
             sign_label = "Adj -" if adj < 0 else "Adj +"
             detail_parts.append(
-                f"Paid Rs {format_minor_rupees(p.amount_minor)} ({sign_label}Rs {format_minor_rupees(abs(adj))})"
+                f"Paid Rs {fmt_rupees(p.amount_minor)} ({sign_label}Rs {fmt_rupees(abs(adj))})"
             )
         if p.notes:
             detail_parts.append(p.notes)

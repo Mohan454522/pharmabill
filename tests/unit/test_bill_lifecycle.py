@@ -9,6 +9,7 @@ import pytest
 from app.core.audit import AuditLog
 from app.core.db import db_session
 from app.core.ids import today_iso
+from app.core.money import fmt_rupees
 from app.ledger.bill_service import (
     BillValidationError,
     DuplicateBillError,
@@ -17,7 +18,6 @@ from app.ledger.bill_service import (
     confirm_bill,
     create_draft_bill,
     edit_confirmed_bill,
-    format_minor_rupees,
     list_bill_revisions,
     parse_rupees_to_minor,
     reopen_bill_as_draft,
@@ -36,9 +36,9 @@ def test_money_conversion_precision() -> None:
     assert parse_rupees_to_minor("1,234.50") == 123450
     assert parse_rupees_to_minor("-0.32") == -32
     assert parse_rupees_to_minor("") is None
-    assert format_minor_rupees(98000) == "980.00"
-    assert format_minor_rupees(-32) == "-0.32"
-    assert format_minor_rupees(None) == ""
+    assert fmt_rupees(98000) == "980.00"
+    assert fmt_rupees(-32) == "-0.32"
+    assert fmt_rupees(None) == ""
 
 
 def test_confirm_duplicate_reopen_and_register_search(isolated_env) -> None:

@@ -36,6 +36,7 @@ from app.capture.service import (
     soft_delete_document,
     store_uploaded_file,
 )
+from app.core.money import fmt_rupees
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
@@ -54,7 +55,6 @@ from app.ledger.bill_service import (
     discard_draft,
     edit_confirmed_bill,
     find_already_entered,
-    format_minor_rupees,
     get_bill,
     list_bill_lines,
     list_bill_revisions,
@@ -248,12 +248,12 @@ def _build_review_context(
         "received_date": bill.received_date or "",
         "due_date": bill.due_date or "",
         "paper_file_no": bill.paper_file_no or "",
-        "subtotal_rupees": format_minor_rupees(bill.subtotal_minor),
-        "discount_rupees": format_minor_rupees(bill.discount_minor),
-        "taxable_rupees": format_minor_rupees(bill.taxable_minor),
-        "tax_total_rupees": format_minor_rupees(bill.tax_total_minor),
-        "round_off_rupees": format_minor_rupees(bill.round_off_minor),
-        "total_rupees": format_minor_rupees(bill.total_minor),
+        "subtotal_rupees": fmt_rupees(bill.subtotal_minor),
+        "discount_rupees": fmt_rupees(bill.discount_minor),
+        "taxable_rupees": fmt_rupees(bill.taxable_minor),
+        "tax_total_rupees": fmt_rupees(bill.tax_total_minor),
+        "round_off_rupees": fmt_rupees(bill.round_off_minor),
+        "total_rupees": fmt_rupees(bill.total_minor),
     }
     if form_override:
         default_form.update(form_override)
@@ -1201,12 +1201,12 @@ def bill_ocr_data_json(
                 "supplier_id": bill.supplier_id or "",
                 "bill_no": bill.bill_no or "",
                 "bill_date": bill.bill_date or "",
-                "subtotal_rupees": format_minor_rupees(bill.subtotal_minor),
-                "discount_rupees": format_minor_rupees(bill.discount_minor),
-                "taxable_rupees": format_minor_rupees(bill.taxable_minor),
-                "tax_total_rupees": format_minor_rupees(bill.tax_total_minor),
-                "round_off_rupees": format_minor_rupees(bill.round_off_minor),
-                "total_rupees": format_minor_rupees(bill.total_minor),
+                "subtotal_rupees": fmt_rupees(bill.subtotal_minor),
+                "discount_rupees": fmt_rupees(bill.discount_minor),
+                "taxable_rupees": fmt_rupees(bill.taxable_minor),
+                "tax_total_rupees": fmt_rupees(bill.tax_total_minor),
+                "round_off_rupees": fmt_rupees(bill.round_off_minor),
+                "total_rupees": fmt_rupees(bill.total_minor),
                 "ocr_raw_text": bill.ocr_raw_text or "",
             },
             "line_count": len(lines),
