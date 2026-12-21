@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.core.db import db_session
-from app.bills.service import create_draft_bill
 from app.bills.lines import list_bill_lines
+from app.bills.service import create_draft_bill
+from app.core.db import db_session
+from app.main import create_app
 from app.payments.models import Payment
 from app.suppliers.service import create_supplier
-from app.main import create_app
 
 
 def test_lines_batch_search_void_payment_and_register(isolated_env) -> None:

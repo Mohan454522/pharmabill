@@ -5,19 +5,21 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 from typing import Any
-from fastapi import (
-    APIRouter,
-    Depends,
-    File,
-    Form,
-    HTTPException,
-    Query,
-    Request,
-    UploadFile,
-    status,
-)
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+
+from app.bills.lines import LineInput, list_bill_lines
+from app.bills.routes.add import _map_upload_error
+from app.bills.service import (
+    check_business_key_duplicate,
+    compute_total_mismatch,
+    find_already_entered,
+    get_bill,
+    list_bill_revisions,
+    next_draft,
+)
 from app.capture.image_ops import UnsupportedFileError
 from app.capture.service import (
     get_active_document,
@@ -30,24 +32,15 @@ from app.capture.service import (
     soft_delete_document,
     store_uploaded_file,
 )
-from app.core.money import fmt_rupees
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import new_id
-from app.bills.lines import LineInput, list_bill_lines
+from app.core.money import fmt_rupees
 from app.ocr.drafts import apply_saved_ocr_draft_fields
-from app.bills.service import (
-    check_business_key_duplicate,
-    compute_total_mismatch,
-    find_already_entered,
-    get_bill,
-    list_bill_revisions,
-    next_draft,
-)
+from app.ocr.worker import enqueue_bill_ocr, get_bill_ocr_status, get_ocr_worker
 from app.payments.settlement import get_bill_settlement_map
 from app.people.service import get_staff_by_id
 from app.suppliers.service import create_supplier, list_suppliers, update_supplier
-from app.ocr.worker import enqueue_bill_ocr, get_bill_ocr_status, get_ocr_worker
 from app.web.deps import (
     build_base_context,
     extract_device_label,
@@ -56,7 +49,6 @@ from app.web.deps import (
     rupees,
     templates,
 )
-from app.bills.routes.add import _map_upload_error
 
 
 router = APIRouter()

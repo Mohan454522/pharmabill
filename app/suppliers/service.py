@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
 import json
 import re
+from datetime import date
 from difflib import SequenceMatcher
 
 from sqlalchemy import func, select
@@ -13,6 +13,9 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
 from app.core.ids import new_id, utc_now_iso
+from app.core.keys import validate_gstin_checksum
+from app.payments.rebalance import rebalance_supplier_opening_allocations
+from app.people.service import get_setting
 from app.suppliers.models import Supplier
 
 _SPACE_RE = re.compile(r"\s+")
@@ -37,8 +40,6 @@ def list_suppliers(db: Session) -> list[Supplier]:
 
 def _gstin_is_valid(gstin: str) -> bool:
     """15 characters with a correct check letter (so an OCR misread does not block a match)."""
-    from app.ocr.parser import validate_gstin_checksum
-
     return len(gstin) == 15 and validate_gstin_checksum(gstin)
 
 
@@ -196,8 +197,6 @@ def create_supplier(
     so new suppliers' bills can become overdue.
     """
     if credit_days is None:
-        from app.people.service import get_setting
-
         credit_days = int(get_setting(db, "default_credit_days", 21) or 0)
     cleaned = _clean_supplier_fields(
         name=name,
@@ -276,8 +275,6 @@ def update_supplier(
     A lower opening balance moves the excess of payments/credit notes put on it to on-account
     credit in the same transaction; the amount moved is left on `_rebalanced_on_account_minor`.
     """
-    from app.payments.rebalance import rebalance_supplier_opening_allocations
-
     acquire_write_lock(db)
     supplier = db.get(Supplier, supplier_id)
     if supplier is None or not supplier.active:

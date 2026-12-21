@@ -5,12 +5,14 @@ from __future__ import annotations
 import re
 import time
 from urllib.parse import quote
+
 from fastapi import Request, status
 from fastapi.responses import RedirectResponse
-from app.core.money import to_paise
+
 from app.core.db import get_session_factory
+from app.core.money import to_paise
 from app.people.service import get_setting, get_staff_by_id, pin_is_set, unlock_token_ok
-from app.web.deps import build_base_context, safe_next, STAFF_COOKIE_NAME, templates
+from app.web.deps import STAFF_COOKIE_NAME, build_base_context, safe_next, templates
 
 
 PIN_COOKIE_NAME = "pharmabill_pin_ok"

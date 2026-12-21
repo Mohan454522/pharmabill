@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import csv
 import io
-from typing import Any
-from app.core.money import fmt_rupees
-from app.bills.models import Bill
-from app.payments.models import Payment
-from app.suppliers.models import Supplier
-from app.core.pdf import fmt_rs_pdf, render_table_pdf
 import io
+from typing import Any
+
+from app.bills.models import Bill
+from app.core.money import fmt_rupees
+from app.core.pdf import fmt_rs_pdf, render_table_pdf
+from app.payments.models import Payment
 from app.reports.service import VALID_REPORT_TYPES
+from app.suppliers.models import Supplier
 
 
 def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str, Any]:

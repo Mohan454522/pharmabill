@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import json
 from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from app.core.audit import record_audit
-from app.core.ids import utc_now_iso
-from app.core.errors import InputError
-from app.bills.models import Bill, BillLine
-from app.ocr.parser import ParsedBill
+
 from app.bills.lines import replace_ocr_lines
+from app.bills.models import Bill, BillLine
 from app.bills.service import get_bill, normalise_bill_no
+from app.core.audit import record_audit
+from app.core.errors import InputError
+from app.core.ids import utc_now_iso
+from app.ocr.parser import ParsedBill
 
 
 def _build_ocr_draft_payload(

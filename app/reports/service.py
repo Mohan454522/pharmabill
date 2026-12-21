@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.ids import today_iso
-from app.core.money import fmt_rupees
+
+from app.bank.models import BankTransaction
 from app.bank.service import (
     get_bank_account,
     get_bank_passbook,
@@ -15,17 +16,18 @@ from app.bank.service import (
     list_bank_account_summaries,
     list_bank_accounts,
 )
+from app.bills.models import Bill
 from app.bills.register import search_bill_register
+from app.core.ids import today_iso
+from app.core.money import fmt_rupees
+from app.payments.models import CreditNote, CreditNoteAllocation, Payment
+from app.payments.service import list_payment_allocations
 from app.payments.settlement import (
     get_bill_settlement_map,
     get_supplier_balance_summary,
     is_bank_payment,
     net_paid_minor,
 )
-from app.payments.service import list_payment_allocations
-from app.bank.models import BankTransaction
-from app.bills.models import Bill
-from app.payments.models import CreditNote, CreditNoteAllocation, Payment
 from app.suppliers.models import Supplier
 from app.suppliers.service import format_aliases_csv, list_suppliers
 

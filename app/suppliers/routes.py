@@ -3,28 +3,29 @@
 from __future__ import annotations
 
 from urllib.parse import quote_plus
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
+from app.bank.service import list_bank_accounts
+from app.bills.models import Bill
 from app.core.db import get_db
+from app.core.errors import InputError
 from app.core.i18n import t
 from app.core.ids import today_iso
-from app.bank.service import list_bank_accounts
-from app.core.errors import InputError
+from app.core.money import parse_rupees_to_minor
+from app.core.periods import resolve_period_choice
+from app.payments.credit_notes import list_supplier_credit_notes
 from app.payments.service import apply_on_account_credit, list_supplier_payments
-from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
 from app.payments.settlement import (
     get_bill_settlement_map,
     get_supplier_balance_summary,
     list_supplier_balance_summaries,
 )
-from app.payments.credit_notes import list_supplier_credit_notes
-from app.core.money import parse_rupees_to_minor
-from app.bills.models import Bill
 from app.people.service import get_shop_name
 from app.reports.service import build_dues_aging_report
-from app.core.periods import resolve_period_choice
 from app.suppliers.service import (
     create_supplier,
     format_aliases_csv,
@@ -32,6 +33,7 @@ from app.suppliers.service import (
     parse_aliases_csv,
     update_supplier,
 )
+from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
 from app.web.deps import (
     BANNERS,
     build_base_context,

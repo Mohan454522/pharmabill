@@ -9,21 +9,21 @@ from __future__ import annotations
 
 import argparse
 import json
+import json
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 
 import yaml
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.bills.models import Bill
 from app.core.config import get_settings
 from app.core.db import db_session
 from app.core.money import fmt_rupees
 from app.ocr.eval import EVAL_FIELDS, _field_matches
-import json
-from sqlalchemy import select
-from app.bills.models import Bill
 from app.suppliers.models import Supplier
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")

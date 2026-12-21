@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import socket
+from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 
+from app.core.config import get_settings
 from app.core.ctl import (
     ServerRecord,
     get_pid_file,
@@ -20,7 +21,6 @@ from app.core.ctl import (
     stop_server,
     write_pid_record,
 )
-from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso, utc_now_iso

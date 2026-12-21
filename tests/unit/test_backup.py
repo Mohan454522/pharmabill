@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from app.core import backup
 from app.core.config import get_settings
 from app.core.db import db_session
-from app.suppliers.service import create_supplier
 from app.main import create_app
+from app.suppliers.service import create_supplier
 
 
 def test_backup_copies_database_keeps_14_and_fills_second_place(isolated_env, tmp_path, monkeypatch) -> None:

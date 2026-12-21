@@ -3,27 +3,29 @@
 from __future__ import annotations
 
 import io
-import os
 import logging
+import os
 from datetime import datetime, timedelta
+
 import qrcode
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
+from app.bank.service import list_bank_account_summaries
+from app.bills.models import Bill
 from app.core.backup import backup_now, last_backup_at
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import local_day_utc_bounds, shop_tz, today_iso
-from app.bank.service import list_bank_account_summaries
-from app.reports.service import build_dues_aging_report, build_period_summary_report
 from app.core.periods import resolve_period_dates
-from app.people.service import has_any_staff, pin_is_set
-from app.web.deps import build_base_context, get_current_staff, lan_base_url, templates
-from pydantic import BaseModel
-from sqlalchemy import func, select
 from app.payments.settlement import list_supplier_balance_summaries
-from app.bills.models import Bill
+from app.people.service import has_any_staff, pin_is_set
+from app.reports.service import build_dues_aging_report, build_period_summary_report
+from app.web.deps import build_base_context, get_current_staff, lan_base_url, templates
 
 
 router = APIRouter()

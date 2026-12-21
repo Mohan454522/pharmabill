@@ -7,26 +7,26 @@ import threading
 
 import pytest
 
-from app.core.db import acquire_write_lock, db_session, get_session_factory
-from app.core.ids import fmt_date, fmt_datetime, local_day_utc_bounds, today_iso
-from app.core.keys import bill_no_key
-from app.core.money import fmt_rupees, to_paise
+from app.bank.models import BankTransaction
 from app.bank.service import create_bank_account, get_bank_account_summary, void_bank_transaction
 from app.bills.lines import LineInput, list_bill_lines, save_bill_lines
-from app.ocr.drafts import apply_ocr_result_to_draft
-from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, reopen_bill_as_draft
-from app.web.home import get_dashboard_summary
-from app.bills.register import search_bill_register
-from app.core.errors import InputError
-from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
-from app.payments.service import record_payment, void_payment
 from app.bills.medicines import search_lines
-from app.bank.models import BankTransaction
 from app.bills.models import BillRevision
-from app.suppliers.service import create_supplier
+from app.bills.register import search_bill_register
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, reopen_bill_as_draft
+from app.core.db import acquire_write_lock, db_session, get_session_factory
+from app.core.errors import InputError
+from app.core.ids import fmt_date, fmt_datetime, local_day_utc_bounds, parse_expiry, today_iso
+from app.core.keys import bill_no_key
+from app.core.money import fmt_rupees, to_paise
+from app.ocr.drafts import apply_ocr_result_to_draft
 from app.ocr.engine import PageOcrResult, TextSpan
-from app.ocr.lines import extract_lines, parse_expiry
+from app.ocr.lines import extract_lines
 from app.ocr.parser import ParsedBill, _group_spans_into_rows
+from app.payments.service import record_payment, void_payment
+from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
+from app.suppliers.service import create_supplier
+from app.web.home import get_dashboard_summary
 
 
 def test_money_helper_parses_commas_symbols_and_rejects_nan() -> None:

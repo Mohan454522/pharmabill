@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from app.core.keys import validate_gstin_checksum
 from app.ocr.engine import DocumentOcrResult, PageOcrResult, TextSpan
-from app.ocr.parser import parse_bill, validate_gstin_checksum
+from app.ocr.parser import parse_bill
 
 
 def test_gstin_checksum_validation() -> None:

@@ -8,18 +8,12 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 
 from app.core.ids import MONTH_NUMBERS
+from app.core.keys import GSTIN_RE, gstin_check_char, validate_gstin_checksum
 from app.core.money import to_paise
 from app.ocr.engine import DocumentOcrResult, PageOcrResult, TextSpan
 from app.ocr.lines import ParsedLine, extract_lines
-from app.ocr.rules_loader import (
-    SupplierRule,
-    compile_rule_label_pattern,
-    find_matching_rule,
-    load_rules,
-)
+from app.ocr.rules_loader import SupplierRule, compile_rule_label_pattern, find_matching_rule, load_rules
 
-_GSTIN_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-_GSTIN_STRICT_RE = re.compile(r"\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b")
 _GSTIN_LOOSE_RE = re.compile(r"\b([0-9OILSBZ]{2}[A-Z0-9]{10}[1-9A-Z][Z2][0-9A-Z])\b")
 _GSTIN_TRUNC14_RE = re.compile(r"\b([0-9OILSBZ]{2}[A-Z0-9]{10}[1-9A-Z][Z2])\b")
 
@@ -91,26 +85,6 @@ class ParsedBill:
     parser_trace: list[str] = field(default_factory=list)
 
 
-def _compute_gstin_check_char(prefix14: str) -> str:
-    """Compute the 15th Mod-36 GSTIN check character from its first 14 characters."""
-    total = 0
-    for idx, ch in enumerate(prefix14):
-        val = _GSTIN_CHARSET.index(ch)
-        factor = 1 if idx % 2 == 0 else 2
-        prod = val * factor
-        total += (prod // 36) + (prod % 36)
-    expected = (36 - (total % 36)) % 36
-    return _GSTIN_CHARSET[expected]
-
-
-def validate_gstin_checksum(gstin: str) -> bool:
-    """Validate 15-character Indian GSTIN format and Mod-36 checksum."""
-    g = gstin.strip().upper()
-    if not _GSTIN_STRICT_RE.fullmatch(g):
-        return False
-    return _compute_gstin_check_char(g[:14]) == g[14]
-
-
 def _normalise_gstin_prefix_chars(raw_prefix: str) -> str:
     digit_map = {"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "Z": "2", "S": "5", "B": "8"}
     alpha_map = {"0": "O", "1": "I", "2": "Z", "5": "S", "8": "B"}
@@ -142,7 +116,7 @@ def _complete_truncated_gstin(raw14: str) -> str | None:
     prefix14 = _normalise_gstin_prefix_chars(s)
     if not re.fullmatch(r"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z", prefix14):
         return None
-    cand = prefix14 + _compute_gstin_check_char(prefix14)
+    cand = prefix14 + gstin_check_char(prefix14)
     return cand if validate_gstin_checksum(cand) else None
 
 
@@ -198,7 +172,7 @@ def _extract_gstin(page1: PageOcrResult) -> tuple[str | None, bool, int, str]:
 
     for sp in page1.spans:
         upper = sp.text.upper()
-        for m in _GSTIN_STRICT_RE.finditer(upper):
+        for m in GSTIN_RE.finditer(upper):
             val = m.group(1)
             valid = validate_gstin_checksum(val)
             score = 50.0 if valid else 15.0
@@ -209,7 +183,7 @@ def _extract_gstin(page1: PageOcrResult) -> tuple[str | None, bool, int, str]:
                     score -= 35.0
             candidates.append((score, val, valid, f"strict:{val}(valid={valid},y={sp.cy:.2f})"))
 
-        if not _GSTIN_STRICT_RE.search(upper):
+        if not GSTIN_RE.search(upper):
             repaired_hit = False
             for m in _GSTIN_LOOSE_RE.finditer(upper):
                 repaired = _repair_gstin_ocr(m.group(1))
@@ -535,7 +509,7 @@ def _validate_bill_no(candidate: str) -> str | None:
         return None
     if not re.search(r"\d", first_tok):
         return None
-    if _GSTIN_STRICT_RE.fullmatch(first_tok.upper()):
+    if GSTIN_RE.fullmatch(first_tok.upper()):
         return None
     if _parse_date_string(first_tok) is not None and ("/" in first_tok or "-" in first_tok):
         return None

@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.money import fmt_rupees
+
 from app.bills.models import Bill
-from app.payments.models import CreditNote, Payment
-from app.suppliers.models import Supplier
 from app.core.errors import InputError
 from app.core.ids import validate_iso_date
+from app.core.money import fmt_rupees
 from app.core.pdf import fmt_rs_pdf, render_table_pdf
+from app.payments.models import CreditNote, Payment
 from app.payments.settlement import net_paid_minor
+from app.suppliers.models import Supplier
 
 
 def build_supplier_statement(

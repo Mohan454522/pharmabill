@@ -7,6 +7,7 @@ import io
 import pytest
 from PIL import Image
 
+from app.bills.service import create_draft_bill, discard_draft
 from app.capture.image_ops import UnsupportedFileError, detect_mime_from_bytes
 from app.capture.service import (
     find_duplicate_by_sha256,
@@ -18,7 +19,6 @@ from app.capture.service import (
     store_uploaded_file,
 )
 from app.core.db import db_session
-from app.bills.service import create_draft_bill, discard_draft
 
 
 def _sample_png_bytes() -> bytes:

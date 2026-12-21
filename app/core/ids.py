@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone, UTC
+import calendar
+import re
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from ulid import ULID
 
@@ -14,6 +16,12 @@ MONTH_NUMBERS = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
     "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
 }
+
+EXPIRY_RE = re.compile(
+    r"\b(0?[1-9]|1[0-2])\s*[/\-.]\s*(\d{4}|\d{2})\b"
+    r"|\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[A-Z]*\s*[-/' ]?\s*(\d{4}|\d{2})\b",
+    re.IGNORECASE,
+)
 
 
 def new_id() -> str:
@@ -98,3 +106,22 @@ def validate_iso_date(val: str | None, field_label: str) -> str:
         return date.fromisoformat(val.strip()).isoformat()
     except ValueError as exc:
         raise InputError(f"{field_label} must be YYYY-MM-DD.") from exc
+
+
+def parse_expiry(token: str | None) -> tuple[str | None, str | None]:
+    """'5/28', '05/2028', 'MAY-28' -> ('2028-05-31', raw). Expiry is stored as the month's last day."""
+    if not token:
+        return None, None
+    m = EXPIRY_RE.search(token.upper())
+    if not m:
+        return None, None
+    if m.group(1):
+        month, year_txt = int(m.group(1)), m.group(2)
+    else:
+        month, year_txt = MONTH_NUMBERS[m.group(3)[:3].lower()], m.group(4)
+    year = int(year_txt)
+    if year < 100:
+        year += 2000
+    if not 2015 <= year <= 2045:
+        return None, None
+    return date(year, month, calendar.monthrange(year, month)[1]).isoformat(), m.group(0).strip()

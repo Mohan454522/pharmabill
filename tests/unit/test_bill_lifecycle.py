@@ -2,30 +2,29 @@
 
 from __future__ import annotations
 
-from app.reports.service import build_period_summary_report
-from app.core.periods import resolve_period_dates
-
 import pytest
 
-from app.core.audit import AuditLog
-from app.core.db import db_session
-from app.core.ids import today_iso
-from app.core.money import fmt_rupees, parse_rupees_to_minor
-from app.core.errors import InputError, VersionConflictError
+from app.bills.register import search_bill_register
 from app.bills.service import (
     BillUpdateInput,
+    DuplicateBillError,
     compute_total_mismatch,
     confirm_bill,
     create_draft_bill,
-    DuplicateBillError,
     edit_confirmed_bill,
     list_bill_revisions,
     reopen_bill_as_draft,
     save_draft_bill,
     void_bill,
 )
-from app.bills.register import search_bill_register
+from app.core.audit import AuditLog
+from app.core.db import db_session
+from app.core.errors import InputError, VersionConflictError
+from app.core.ids import today_iso
+from app.core.money import fmt_rupees, parse_rupees_to_minor
+from app.core.periods import resolve_period_dates
 from app.people.service import create_staff, ensure_default_settings
+from app.reports.service import build_period_summary_report
 from app.suppliers.service import create_supplier
 
 

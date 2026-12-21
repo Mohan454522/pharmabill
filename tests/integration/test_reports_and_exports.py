@@ -6,15 +6,15 @@ from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
-from app.core.db import db_session
-from app.core.ids import today_iso
 from app.bank.service import create_bank_account, record_bank_transaction
 from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.core.db import db_session
+from app.core.ids import today_iso
+from app.core.periods import resolve_period_dates
+from app.main import create_app
 from app.payments.credit_notes import create_credit_note
 from app.payments.service import record_payment
-from app.core.periods import resolve_period_dates
 from app.suppliers.service import create_supplier
-from app.main import create_app
 
 
 def _bootstrap(client: TestClient) -> None:

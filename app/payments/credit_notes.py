@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
+from app.core.errors import InputError
 from app.core.ids import new_id, utc_now_iso, validate_iso_date
 from app.payments.models import CreditNote, CreditNoteAllocation
-from app.suppliers.models import Supplier
-from app.core.errors import InputError
 from app.payments.service import _normalize_allocations
+from app.suppliers.models import Supplier
 
 
 def create_credit_note(

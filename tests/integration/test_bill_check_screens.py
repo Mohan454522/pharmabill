@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from app.core.db import db_session
-from app.bills.models import Bill
-from app.bills.routes.drafts import _ocr_label
 from tests.integration.test_audit_week_fixes import _client, _confirm_data, _draft
 from tests.integration.test_roles import _staff_device
+
+from app.bills.models import Bill
+from app.bills.routes.drafts import _ocr_label
+from app.core.db import db_session
 
 
 def test_reading_chip_and_drafts_poll_use_shop_formats(isolated_env) -> None:

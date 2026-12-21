@@ -14,8 +14,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
+from app.bills.models import Bill
+from app.core.errors import InputError
 from app.core.ids import today_iso
 from app.payments.models import (
     AdvanceAllocation,
@@ -24,10 +28,7 @@ from app.payments.models import (
     Payment,
     PaymentAllocation,
 )
-from app.bills.models import Bill
 from app.suppliers.models import Supplier
-from app.suppliers.service import list_suppliers
-from app.core.errors import InputError
 
 
 @dataclass(frozen=True)
@@ -309,7 +310,8 @@ def get_supplier_balance_summary(db: Session, supplier_id: str) -> SupplierBalan
 
 def list_supplier_balance_summaries(db: Session) -> list[SupplierBalanceSummary]:
     """List all active suppliers with balance metrics (billed, paid, credit notes, pending)."""
-    return [get_supplier_balance_summary(db, sup.id) for sup in list_suppliers(db)]
+    active = select(Supplier.id).where(Supplier.active.is_(True)).order_by(Supplier.name.asc())
+    return [get_supplier_balance_summary(db, sup_id) for sup_id in db.scalars(active).all()]
 
 
 def list_open_items_for_supplier(

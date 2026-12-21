@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app.bills.lines import list_bill_lines
+from app.bills.service import BillUpdateInput, create_draft_bill, get_bill, save_draft_bill
 from app.capture.service import list_active_documents, soft_delete_document, store_uploaded_file
 from app.core.db import db_session
 from app.ocr.drafts import apply_saved_ocr_draft_fields
-from app.bills.service import BillUpdateInput, create_draft_bill, get_bill, save_draft_bill
-from app.bills.lines import list_bill_lines
-from app.people.service import create_staff, ensure_default_settings
 from app.ocr.models import OcrJob
 from app.ocr.worker import (
     enqueue_bill_ocr,
@@ -18,6 +17,7 @@ from app.ocr.worker import (
     process_next_ocr_job,
     requeue_interrupted_jobs,
 )
+from app.people.service import create_staff, ensure_default_settings
 
 
 def test_worker_processes_pdf_saves_ocr_draft_json_and_respects_touched_fields(isolated_env) -> None:

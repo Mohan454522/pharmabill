@@ -4,13 +4,21 @@ from __future__ import annotations
 
 import shutil
 import time
+
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
+from app.core.audit import record_audit
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
+from app.core.ids import utc_now_iso
+from app.people.access import PIN_COOKIE_NAME
+from app.people.models import Staff
 from app.people.service import (
+    PIN_UNLOCK_MINUTES,
     check_pin,
     create_staff,
     ensure_default_settings,
@@ -21,27 +29,21 @@ from app.people.service import (
     list_active_staff,
     make_unlock_token,
     pin_is_set,
-    PIN_UNLOCK_MINUTES,
     set_pin,
     set_setting,
     valid_pin_format,
 )
+from app.suppliers.models import Supplier
 from app.web.deps import (
+    STAFF_COOKIE_NAME,
     build_base_context,
     extract_device_label,
     get_current_staff,
     guard_staff,
     lan_base_url,
     safe_next,
-    STAFF_COOKIE_NAME,
     templates,
 )
-from sqlalchemy import func, select
-from app.core.audit import record_audit
-from app.core.ids import utc_now_iso
-from app.people.models import Staff
-from app.suppliers.models import Supplier
-from app.people.access import PIN_COOKIE_NAME
 
 
 router = APIRouter()
@@ -111,10 +113,6 @@ def unlock_submit(
 
 
 def _zero_credit_suppliers(db: Session) -> int:
-    from sqlalchemy import func, select
-
-    from app.suppliers.models import Supplier
-
     stmt = select(func.count()).select_from(Supplier).where(Supplier.active.is_(True), Supplier.credit_days == 0)
     return int(db.scalar(stmt) or 0)
 
@@ -220,11 +218,6 @@ def apply_default_credit_days(request: Request, db: Session = Depends(get_db), s
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    from sqlalchemy import select
-
-    from app.core.audit import record_audit
-    from app.core.ids import utc_now_iso
-    from app.suppliers.models import Supplier
 
     days = int(get_setting(db, "default_credit_days", 21) or 0)
     changed = 0

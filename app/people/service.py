@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import AuditLog, record_audit
+from app.core.errors import VersionConflictError
 from app.core.ids import new_id, utc_now_iso
 from app.people.models import Setting, Staff
-from sqlalchemy import func, select
-from app.core.errors import VersionConflictError
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "shop_name": "",

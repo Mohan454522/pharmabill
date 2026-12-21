@@ -13,24 +13,24 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
-from app.core.db import get_db
-from app.core.i18n import t
 from app.bank.service import list_bank_accounts
+from app.core.db import get_db
 from app.core.errors import InputError
-from app.payments.service import get_payment_modes
+from app.core.i18n import t
 from app.core.money import parse_rupees_to_minor
+from app.core.periods import VALID_PRESETS, resolve_period_choice
+from app.payments.service import get_payment_modes
+from app.people.service import get_shop_name
 from app.reports.export import render_report_csv_bytes, render_report_pdf_bytes
-from app.core.periods import resolve_period_choice, VALID_PRESETS
 from app.reports.service import (
+    VALID_REPORT_TYPES,
     build_bank_report,
     build_bills_report,
     build_credit_notes_report,
     build_dues_aging_report,
     build_payments_report,
     build_period_summary_report,
-    VALID_REPORT_TYPES,
 )
-from app.people.service import get_shop_name
 from app.suppliers.service import list_suppliers
 from app.web.deps import BANNERS, build_base_context, get_current_staff, guard_staff, templates
 

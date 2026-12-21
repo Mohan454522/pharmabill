@@ -3,28 +3,27 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 from fastapi import Depends, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from app.bills.service import count_drafts
+from app.capture.models import Document
+from app.capture.service import get_storage, store_uploaded_file
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import fmt_date, fmt_datetime
 from app.core.money import fmt_rupees
+from app.core.periods import resolve_period_choice
 from app.core.release_notes import get_release_notes
-from app.bills.service import count_drafts
+from app.ocr.bank_ocr import ParsedBankProof, extract_bank_proof
 from app.people.models import Staff
 from app.people.service import get_setting, get_shop_name, get_staff_by_id, has_any_staff
-from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
-from app.core.periods import resolve_period_choice
 
-if TYPE_CHECKING:
-    from app.capture.models import Document
-    from app.ocr.bank_ocr import ParsedBankProof
 
 STAFF_COOKIE_NAME = "pharmabill_staff_id"
 WEB_DIR = Path(__file__).resolve().parent
@@ -129,16 +128,11 @@ def resolve_date_preset(
     period: str, preset: str, date_from: str, date_to: str, *, default: str = ""
 ) -> tuple[str, str, str]:
     """Shared date filter rule for every page; see reports_service.resolve_period_choice."""
-    from app.core.periods import resolve_period_choice
-
     return resolve_period_choice(period, preset, date_from, date_to, default=default)
 
 
 async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document", "ParsedBankProof"]:
     """Save an uploaded GPay / Cheque / Deposit Slip photo and extract OCR metadata."""
-    from app.capture.service import get_storage, store_uploaded_file
-    from app.ocr.bank_ocr import extract_bank_proof
-
     content = await file.read()
     if not content:
         raise ValueError("Uploaded proof image is empty.")
@@ -160,8 +154,6 @@ async def store_optional_proof_upload(
     existing_doc_id: str | None = None,
 ) -> str | None:
     """Persist an optional uploaded proof file from multipart form data, returning Document ID."""
-    from app.capture.service import store_uploaded_file
-
     upload = form.get(field_name)
     if upload is not None and hasattr(upload, "filename") and getattr(upload, "filename", ""):
         content = await upload.read()

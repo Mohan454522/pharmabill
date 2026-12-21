@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
+
 from PIL import Image, ImageDraw, ImageFont
+
 from app.core.money import fmt_rupees
 
 

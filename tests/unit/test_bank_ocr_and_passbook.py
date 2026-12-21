@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from app.core.db import db_session
-from app.core.ids import today_iso
 from app.bank.service import (
     create_bank_account,
     get_bank_account_summary,
@@ -15,12 +13,14 @@ from app.bank.service import (
     record_bank_transaction,
     void_bank_transaction,
 )
-from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, void_bill
 from app.bills.register import render_bill_register_pdf_bytes, search_bill_register
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, void_bill
+from app.core.db import db_session
+from app.core.ids import today_iso
+from app.ocr.bank_ocr import extract_bank_proof, parse_bank_proof_text
 from app.payments.service import apply_on_account_credit, record_payment
 from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
 from app.suppliers.service import add_supplier_alias, create_supplier, match_supplier
-from app.ocr.bank_ocr import extract_bank_proof, parse_bank_proof_text
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample"
 GPAY_IMG = SAMPLE_DIR / "Screenshot_2026-12-04-12-33-22-971_com.google.android.apps.nbu.paisa.user.jpg"

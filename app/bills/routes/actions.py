@@ -5,13 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
-from app.core.db import get_db
-from app.core.i18n import t
+
+from app.bills.lines import LineInput, save_bill_lines
+from app.bills.routes.review import _build_review_context
 from app.bills.service import (
     AlreadyConfirmedError,
     BillUpdateInput,
-    confirm_bill,
     DuplicateBillError,
+    confirm_bill,
     edit_confirmed_bill,
     get_bill,
     next_draft,
@@ -19,11 +20,11 @@ from app.bills.service import (
     save_draft_bill,
     void_bill,
 )
+from app.core.db import get_db
 from app.core.errors import InputError, VersionConflictError
-from app.bills.lines import LineInput, save_bill_lines
+from app.core.i18n import t
 from app.core.money import parse_rupees_to_minor
 from app.web.deps import extract_device_label, get_current_staff, guard_staff, templates
-from app.bills.routes.review import _build_review_context
 
 
 router = APIRouter()

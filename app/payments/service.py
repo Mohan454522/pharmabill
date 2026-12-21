@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from app.bank.models import BankTransaction
+from app.bank.service import get_bank_account, get_default_bank_account, record_bank_transaction
+from app.bills.models import Bill
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
+from app.core.errors import InputError
 from app.core.ids import new_id, utc_now_iso, validate_iso_date
-from app.bank.service import get_bank_account, get_default_bank_account, record_bank_transaction
 from app.payments.models import (
     AdvanceAllocation,
     CreditNote,
@@ -18,11 +23,6 @@ from app.payments.models import (
     Payment,
     PaymentAllocation,
 )
-from app.bank.models import BankTransaction
-from app.bills.models import Bill
-from app.suppliers.models import Supplier
-from app.people.service import check_record_version, get_setting
-from app.core.errors import InputError
 from app.payments.rebalance import (
     _alloc_dicts,
     _allocation_lists,
@@ -34,6 +34,8 @@ from app.payments.settlement import (
     list_open_items_for_supplier,
     propose_oldest_first_allocations,
 )
+from app.people.service import check_record_version, get_setting
+from app.suppliers.models import Supplier
 
 
 def get_payment_modes(db: Session) -> list[str]:

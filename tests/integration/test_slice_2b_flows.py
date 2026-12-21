@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
+from app.bank.service import get_bank_account_summary, list_bank_accounts
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
 from app.capture.models import Document
 from app.core.db import db_session
 from app.core.ids import today_iso
-from app.bank.service import get_bank_account_summary, list_bank_accounts
-from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
-from app.payments.settlement import get_supplier_balance_summary
-from app.payments.models import Payment
-from app.suppliers.service import format_aliases_csv, list_suppliers
 from app.main import create_app
+from app.payments.models import Payment
+from app.payments.settlement import get_supplier_balance_summary
+from app.suppliers.service import format_aliases_csv, list_suppliers
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample"
 GPAY_IMG = SAMPLE_DIR / "Screenshot_2026-12-04-12-33-22-971_com.google.android.apps.nbu.paisa.user.jpg"

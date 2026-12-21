@@ -5,8 +5,6 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from app.core.db import db_session
-from app.core.ids import new_id
 from app.bills.service import (
     BillUpdateInput,
     confirm_bill,
@@ -15,13 +13,15 @@ from app.bills.service import (
     reopen_bill_as_draft,
     void_bill,
 )
+from app.core.db import db_session
 from app.core.errors import VersionConflictError
-from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
+from app.core.ids import new_id
 from app.payments.credit_notes import create_credit_note, void_credit_note
-from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
-from app.payments.service import record_payment, update_payment_allocations
 from app.payments.models import Payment, PaymentAllocation
+from app.payments.service import record_payment, update_payment_allocations
+from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
 from app.suppliers.service import create_supplier, update_supplier
+from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
 
 
 def _assert_supplier_invariant(db, supplier_id: str) -> None:

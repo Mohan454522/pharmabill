@@ -1,9 +1,11 @@
-"""Matching keys shared by capture, OCR and the ledger, so they always agree."""
+"""Matching keys and checks shared by OCR, bills and suppliers, so they always agree."""
 
 from __future__ import annotations
 
 import re
 
+_GSTIN_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+GSTIN_RE = re.compile(r"\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b")
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9]")
 
 
@@ -25,3 +27,23 @@ _FORM_WORDS = {"TAB", "TABS", "TABLET", "TABLETS", "CAP", "CAPS", "CAPSULE", "CA
 def medicine_key(name: str | None) -> str:
     """One key per medicine: "Dolo-650 Tab", "DOLO650" and "DOLO 650 TABLET" all give "DOLO 650"."""
     return " ".join(w for w in _WORD_RE.findall((name or "").upper()) if w not in _FORM_WORDS)
+
+
+def gstin_check_char(prefix14: str) -> str:
+    """Compute the 15th Mod-36 GSTIN check character from its first 14 characters."""
+    total = 0
+    for idx, ch in enumerate(prefix14):
+        val = _GSTIN_CHARSET.index(ch)
+        factor = 1 if idx % 2 == 0 else 2
+        prod = val * factor
+        total += (prod // 36) + (prod % 36)
+    expected = (36 - (total % 36)) % 36
+    return _GSTIN_CHARSET[expected]
+
+
+def validate_gstin_checksum(gstin: str) -> bool:
+    """Validate 15-character Indian GSTIN format and Mod-36 checksum."""
+    g = gstin.strip().upper()
+    if not GSTIN_RE.fullmatch(g):
+        return False
+    return gstin_check_char(g[:14]) == g[14]

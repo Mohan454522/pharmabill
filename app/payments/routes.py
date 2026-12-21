@@ -3,26 +3,19 @@
 from __future__ import annotations
 
 from urllib.parse import quote_plus
-from fastapi import (
-    APIRouter,
-    Depends,
-    File,
-    Form,
-    HTTPException,
-    Query,
-    Request,
-    UploadFile,
-    status,
-)
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+
+from app.bank.service import get_default_bank_account, list_bank_accounts, match_bank_account_hint
+from app.bills.models import Bill
 from app.capture.image_ops import UnsupportedFileError
-from app.core.money import fmt_rupees, parse_rupees_to_minor
 from app.core.db import get_db
+from app.core.errors import InputError, VersionConflictError
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
-from app.bank.service import get_default_bank_account, list_bank_accounts, match_bank_account_hint
-from app.core.errors import InputError, VersionConflictError
+from app.core.money import fmt_rupees, parse_rupees_to_minor
 from app.payments.credit_notes import create_credit_note, void_credit_note
 from app.payments.service import (
     get_payment,
@@ -38,7 +31,6 @@ from app.payments.settlement import (
     list_supplier_balance_summaries,
     propose_oldest_first_allocations,
 )
-from app.bills.models import Bill
 from app.suppliers.service import (
     add_supplier_alias,
     format_aliases_csv,

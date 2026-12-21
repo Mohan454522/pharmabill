@@ -6,11 +6,11 @@ import re
 
 from fastapi.testclient import TestClient
 
-from app.core.db import db_session
 from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.core.db import db_session
+from app.main import create_app
 from app.payments.models import CreditNote, Payment
 from app.suppliers.service import list_suppliers
-from app.main import create_app
 
 
 def _bootstrap(client: TestClient) -> None:

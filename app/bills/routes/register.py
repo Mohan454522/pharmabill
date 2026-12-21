@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
-from app.core.db import get_db
-from app.core.ids import local_date_of
-from app.core.errors import InputError
-from app.bills.service import find_already_entered
-from app.core.money import parse_rupees_to_minor
+
+from app.bills.medicines import SEARCH_MODES, medicine_list, search_lines
 from app.bills.register import render_bill_register_pdf_bytes, search_bill_register
-from app.bills.medicines import medicine_list, search_lines, SEARCH_MODES
+from app.bills.service import find_already_entered
+from app.core.db import get_db
+from app.core.errors import InputError
+from app.core.ids import local_date_of
+from app.core.money import parse_rupees_to_minor
 from app.people.service import get_shop_name
 from app.suppliers.service import list_suppliers
 from app.web.deps import build_base_context, get_current_staff, guard_staff, resolve_date_preset, templates

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from app.core.db import db_session
 from app.bank.service import create_bank_account, record_bank_transaction
 from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.core.db import db_session
 from app.reports.service import build_bank_report
 
 
@@ -232,15 +232,13 @@ def test_line_edits_on_a_confirmed_bill_keep_before_and_after_and_a_restorable_r
 
 
 def test_rereading_stored_lines_touches_drafts_only(isolated_env, monkeypatch) -> None:
-    from app.bills import lines as bill_lines
-    from app.ocr import lines as ocr_lines
     from app.ocr import worker
     from app.suppliers.service import create_supplier
 
     rewritten: list[str] = []
     monkeypatch.setattr(worker, "_collect_bill_pages", lambda db, bill_id: (["page"], []))
-    monkeypatch.setattr(ocr_lines, "extract_lines", lambda pages, grouper: [])
-    monkeypatch.setattr(bill_lines, "replace_ocr_lines", lambda db, bill_id, lines: rewritten.append(bill_id))
+    monkeypatch.setattr(worker, "extract_lines", lambda pages, grouper: [])
+    monkeypatch.setattr(worker, "replace_ocr_lines", lambda db, bill_id, lines: rewritten.append(bill_id))
     with db_session() as db:
         sup = create_supplier(db, name="Reread Co", gstin=None)
         done = _confirmed_bill(db, sup.id, "R-1", 1000)

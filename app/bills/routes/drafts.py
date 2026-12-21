@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from typing import Any
+
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+
+from app.bills.service import discard_draft, find_already_entered, list_drafts, next_draft
 from app.capture.service import has_hash_duplicates_for_bill, list_active_documents
 from app.core.db import get_db
-from app.core.i18n import t
 from app.core.errors import InputError
-from app.bills.service import discard_draft, find_already_entered, list_drafts, next_draft
+from app.core.i18n import t
 from app.ocr.worker import get_bill_ocr_status
 from app.web.deps import (
     build_base_context,

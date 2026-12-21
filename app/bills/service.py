@@ -5,22 +5,26 @@ from __future__ import annotations
 import json
 from datetime import date
 from typing import Any
+
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from app.bills.lines import _line_dict, list_bill_lines, save_bill_lines
+from app.bills.models import Bill, BillRevision
+from app.capture.models import Document
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
+from app.core.errors import InputError
 from app.core.ids import new_id, today_iso, utc_now_iso, validate_iso_date
 from app.core.keys import bill_no_key
-from app.core.errors import InputError
-from app.people.service import check_record_version, get_setting
-from app.payments.settlement import default_due_date
+from app.ocr.models import OcrJob
 from app.payments.rebalance import rebalance_allocations_after_bill_change
-from app.bills.models import Bill, BillRevision
+from app.payments.settlement import default_due_date
 from app.people.models import Staff
+from app.people.service import check_record_version, get_setting
 from app.suppliers.models import Supplier
-from pydantic import BaseModel, Field
-from app.bills.lines import _line_dict, list_bill_lines, save_bill_lines
 
 
 class AlreadyConfirmedError(ValueError):
@@ -29,7 +33,6 @@ class AlreadyConfirmedError(ValueError):
 
 class DuplicateBillError(ValueError):
     """Raised when confirming a bill whose (supplier, bill_no_normalised, bill_date) already exists."""
-
     def __init__(self, existing_bill_id: str) -> None:
         self.existing_bill_id = existing_bill_id
         super().__init__("A confirmed bill with the same supplier, bill number, and bill date already exists.")
@@ -98,8 +101,6 @@ def is_junk_draft(db: Session, bill: Bill) -> bool:
         return True
     if bill.ocr_confidence is not None or bill.bill_no or bill.total_minor is not None:
         return False
-    from app.capture.models import Document
-    from app.ocr.models import OcrJob
 
     # Has a photo, but reading was never even queued (old drafts from before the reading queue).
     # A bill typed by hand has no photo and is never junk.

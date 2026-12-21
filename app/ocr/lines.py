@@ -13,12 +13,10 @@ line is never overwritten by a later OCR run.
 
 from __future__ import annotations
 
-import calendar
 import re
 from dataclasses import dataclass, field
-from datetime import date
 
-from app.core.ids import MONTH_NUMBERS
+from app.core.ids import EXPIRY_RE, parse_expiry
 from app.core.money import to_paise
 from app.ocr.engine import PageOcrResult, TextSpan
 
@@ -47,11 +45,6 @@ _STOP_RE = re.compile(
     r"\b(sub\s*total|totals?\b|class\b|net\s*payable|bill\s*amount|rupees\b|taxable\s*(amt|value)|"
     r"total\s*gst|rounded\s*off|round\s*off|total\s*items|tot\.?\s*qty|goods\s*value|grand\s*total|"
     r"e\.?\s*&\s*o\.?\s*e|terms\s*&|continued|c\s*/\s*f|carried\s*forward|thousand|hundred|\bonly\b)",
-    re.IGNORECASE,
-)
-_EXPIRY_RE = re.compile(
-    r"\b(0?[1-9]|1[0-2])\s*[/\-.]\s*(\d{4}|\d{2})\b"
-    r"|\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[A-Z]*\s*[-/' ]?\s*(\d{4}|\d{2})\b",
     re.IGNORECASE,
 )
 _NUMBER_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
@@ -85,25 +78,6 @@ class _Column:
     kind: str
     x: float
     label: str
-
-
-def parse_expiry(token: str | None) -> tuple[str | None, str | None]:
-    """'5/28', '05/2028', 'MAY-28' -> ('2028-05-31', raw). Expiry is stored as the month's last day."""
-    if not token:
-        return None, None
-    m = _EXPIRY_RE.search(token.upper())
-    if not m:
-        return None, None
-    if m.group(1):
-        month, year_txt = int(m.group(1)), m.group(2)
-    else:
-        month, year_txt = MONTH_NUMBERS[m.group(3)[:3].lower()], m.group(4)
-    year = int(year_txt)
-    if year < 100:
-        year += 2000
-    if not 2015 <= year <= 2045:
-        return None, None
-    return date(year, month, calendar.monthrange(year, month)[1]).isoformat(), m.group(0).strip()
 
 
 def _row_text(row: list[TextSpan]) -> str:
@@ -228,7 +202,7 @@ def _clean_batch(texts: list[str] | None) -> str | None:
     for t in texts or []:
         for tok in t.replace(":", " ").split():
             tok = tok.strip(".,;")
-            if _BATCH_TOKEN_RE.match(tok) and not _EXPIRY_RE.fullmatch(tok):
+            if _BATCH_TOKEN_RE.match(tok) and not EXPIRY_RE.fullmatch(tok):
                 return tok.upper()
     return None
 
@@ -248,7 +222,7 @@ def _clean_desc(texts: list[str] | None) -> str | None:
 def _pattern_fallback(line: ParsedLine, tokens: list[str], *, dots_ok: bool = True) -> None:
     """Fill what the columns missed from the row's token order: BATCH  MM/YY  MRP."""
     exp_idx = next(
-        (i for i, t in enumerate(tokens) if _EXPIRY_RE.fullmatch(t.strip()) and (dots_ok or "." not in t)),
+        (i for i, t in enumerate(tokens) if EXPIRY_RE.fullmatch(t.strip()) and (dots_ok or "." not in t)),
         None,
     )
     if exp_idx is None:

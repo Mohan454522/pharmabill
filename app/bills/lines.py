@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.audit import record_audit
-from app.core.ids import new_id
-from app.core.errors import InputError
-from app.core.money import parse_rupees_to_minor
+
 from app.bills.models import BillLine
-from app.ocr.lines import parse_expiry
+from app.core.audit import record_audit
+from app.core.errors import InputError
+from app.core.ids import new_id, parse_expiry
+from app.core.money import parse_rupees_to_minor
 
 
 def list_bill_lines(db: Session, bill_id: str) -> list[BillLine]:

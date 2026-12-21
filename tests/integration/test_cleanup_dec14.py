@@ -7,23 +7,23 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.db import db_session
-from app.core.ids import local_day_utc_bounds, today_iso
+from app.bills.lines import list_bill_lines
 from app.bills.service import (
     BillUpdateInput,
+    DuplicateBillError,
     confirm_bill,
     create_draft_bill,
-    DuplicateBillError,
     edit_confirmed_bill,
     get_bill,
     save_draft_bill,
 )
-from app.ocr.drafts import apply_ocr_result_to_draft
-from app.bills.lines import list_bill_lines
-from app.suppliers.service import create_supplier
+from app.core.db import db_session
+from app.core.ids import local_day_utc_bounds, today_iso
 from app.main import create_app
+from app.ocr.drafts import apply_ocr_result_to_draft
 from app.ocr.lines import ParsedLine
 from app.ocr.parser import ParsedBill
+from app.suppliers.service import create_supplier
 
 
 def _client() -> TestClient:

@@ -6,15 +6,17 @@ import hashlib
 import logging
 from typing import Any
 from urllib.parse import urlencode
+
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+
+from app.bills.service import create_draft_bill
 from app.capture.image_ops import UnsupportedFileError, detect_mime_from_bytes
 from app.capture.service import find_duplicate_by_sha256, store_uploaded_file
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
-from app.bills.service import create_draft_bill
 from app.ocr.worker import enqueue_bill_ocr, get_ocr_worker
 from app.web.deps import build_base_context, extract_device_label, get_current_staff, guard_staff, templates
 

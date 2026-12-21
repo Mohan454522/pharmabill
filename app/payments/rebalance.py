@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.bills.models import Bill
 from app.core.audit import record_audit
 from app.core.ids import new_id
 from app.payments.models import (
@@ -14,7 +17,6 @@ from app.payments.models import (
     Payment,
     PaymentAllocation,
 )
-from app.bills.models import Bill
 from app.suppliers.models import Supplier
 
 

@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+
+from app.bills.models import Bill
+from app.bills.service import normalise_bill_no
 from app.core.config import get_settings
 from app.core.ids import local_date_of, local_day_utc_bounds, validate_iso_date
-from app.payments.settlement import BillSettlement, get_bill_settlement_map
-from app.bills.models import Bill
-from app.suppliers.models import Supplier
-from app.bills.service import normalise_bill_no
 from app.core.pdf import fmt_rs_pdf, render_table_pdf
+from app.payments.settlement import BillSettlement, get_bill_settlement_map
+from app.suppliers.models import Supplier
 
 
 def search_bill_register(

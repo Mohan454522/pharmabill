@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
+
 from app.capture.service import get_active_document, get_storage
 from app.core.db import get_db
 from app.web.deps import get_current_staff

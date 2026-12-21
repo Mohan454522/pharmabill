@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.core.db import db_session
 from app.bills.service import create_draft_bill
-from app.suppliers.service import create_supplier
+from app.core.db import db_session
 from app.main import create_app
+from app.suppliers.service import create_supplier
 
 
 def _confirm(client, sup_id: str, bill_no: str) -> str:

@@ -10,26 +10,23 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.bills.lines import replace_ocr_lines
+from app.bills.models import Bill, BillLine
+from app.bills.service import get_bill
 from app.capture.service import get_active_document, get_storage, list_active_documents
 from app.core.config import get_settings
 from app.core.db import db_session
 from app.core.ids import new_id, utc_now_iso
 from app.core.storage import FileStorage
 from app.ocr.drafts import apply_ocr_result_to_draft, mark_ocr_failed_on_draft
-from app.bills.service import get_bill
-from app.people.service import get_setting, get_shop_name
-from app.suppliers.service import match_supplier
-from app.ocr.engine import (
-    DocumentOcrResult,
-    PageOcrResult,
-    TextSpan,
-    extract_file,
-    warmup_ocr_engine,
-)
+from app.ocr.engine import DocumentOcrResult, PageOcrResult, TextSpan, extract_file, warmup_ocr_engine
+from app.ocr.lines import extract_lines
 from app.ocr.models import OcrJob
 from app.ocr.pages import PageFeatures, classify_page
-from app.ocr.parser import parse_bill
+from app.ocr.parser import _group_spans_into_rows, parse_bill
 from app.ocr.rules_loader import load_rules
+from app.people.service import get_setting, get_shop_name, set_setting
+from app.suppliers.service import match_supplier
 
 logger = logging.getLogger("pharmabill.ocr.worker")
 
@@ -294,12 +291,6 @@ def reparse_stored_lines(db: Session) -> int:
     only through Edit (with history). Skips any draft where staff corrected a line.
     Returns the number of bills updated.
     """
-    from app.bills.lines import replace_ocr_lines
-    from app.bills.models import Bill, BillLine
-    from app.people.service import set_setting
-    from app.ocr.lines import extract_lines
-    from app.ocr.parser import _group_spans_into_rows
-
     if int(get_setting(db, "lines_parser_version", 0) or 0) >= LINES_PARSER_VERSION:
         return 0
     edited = set(db.scalars(select(BillLine.bill_id).where(BillLine.is_user_edited.is_(True))).all())
@@ -459,7 +450,6 @@ def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
 
 class OcrWorkerManager:
     """Single-thread background OCR runner protecting RAM on the shop PC."""
-
     def __init__(self) -> None:
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()

@@ -6,15 +6,15 @@ import re
 from types import SimpleNamespace
 
 import pytest
-
-from app.core.db import db_session
-from app.bank.service import create_bank_account, list_bank_accounts
-from app.suppliers.models import Supplier
-from app.people.service import get_setting
-from app.ocr.bank_ocr import parse_bank_proof_text
-from app.bank.routes import _slip_kind
 from tests.integration.test_audit_week_fixes import _client, _draft
 from tests.integration.test_roles import _set_pin, _staff_device
+
+from app.bank.routes import _slip_kind
+from app.bank.service import create_bank_account, list_bank_accounts
+from app.core.db import db_session
+from app.ocr.bank_ocr import parse_bank_proof_text
+from app.people.service import get_setting
+from app.suppliers.models import Supplier
 
 
 def _account() -> str:

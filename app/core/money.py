@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
 from app.core.errors import InputError
 
 _DOT_MATRIX_RE = re.compile(r"-?\d+-\d{2}")
