@@ -97,6 +97,12 @@ def warmup_ocr_engine() -> None:
     _get_rapidocr_instance()
 
 
+def read_single_line(image_bgr: np.ndarray) -> str:
+    """Recognise a tight crop as one text line, skipping detection (finds no boxes in handwriting framed by printed boxes)."""
+    result = _get_rapidocr_instance()(image_bgr, use_det=False, use_cls=False, use_rec=True)
+    return " ".join(str(t) for t in (getattr(result, "txts", None) or ()))
+
+
 class RapidOcrEngine:
     """Primary local offline OCR engine backed by RapidOCR (ONNX Runtime)."""
 

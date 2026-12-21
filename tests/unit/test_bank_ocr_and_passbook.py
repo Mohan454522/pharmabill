@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -28,8 +29,8 @@ from app.ledger.supplier_service import add_supplier_alias, create_supplier, mat
 from app.ocr.bank_ocr import extract_bank_proof, parse_bank_proof_text
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample"
-GPAY_IMG = SAMPLE_DIR / "Screenshot_2026-12-04-12-33-22-971_com.google.android.apps.nbu.paisa.user.jpg"
-CHEQUE_IMG = SAMPLE_DIR / "IMG_20261204_123159.jpg"
+GPAY_IMG = SAMPLE_DIR / "gpay.jpg"
+CHEQUE_IMG = SAMPLE_DIR / "cheque.jpg"
 SLIP_IMG = SAMPLE_DIR / "IMG_20261204_123127.jpg"
 
 
@@ -86,6 +87,9 @@ def test_real_sample_bank_and_gpay_proof_ocr() -> None:
     assert cheque.proof_kind == "cheque"
     assert cheque.suggested_mode == "Cheque"
     assert cheque.reference == "000864"
+    assert cheque.amount_minor == 241000  # handwritten "2410/-" in the rupee box
+    if date.today() < date(2027, 5, 1):  # the box's last digit reads as 8; the year is fixed relative to today
+        assert cheque.tx_date == "2026-11-29"
     assert cheque.bank_name_hint == "Bank of Baroda"
     assert cheque.account_number_hint and len(cheque.account_number_hint) == 14
 
