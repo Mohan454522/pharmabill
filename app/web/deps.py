@@ -18,7 +18,6 @@ from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import fmt_date, fmt_datetime
 from app.core.money import fmt_rupees
-from app.core.periods import resolve_period_choice
 from app.core.release_notes import get_release_notes
 from app.ocr.bank_ocr import ParsedBankProof, extract_bank_proof
 from app.people.models import Staff
@@ -125,13 +124,6 @@ def guard_staff(db: Session, staff: Staff | None) -> RedirectResponse | None:
     return None
 
 
-def resolve_date_preset(
-    period: str, preset: str, date_from: str, date_to: str, *, default: str = ""
-) -> tuple[str, str, str]:
-    """Shared date filter rule for every page; see reports_service.resolve_period_choice."""
-    return resolve_period_choice(period, preset, date_from, date_to, default=default)
-
-
 async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document", "ParsedBankProof"]:
     """Save an uploaded GPay / Cheque / Deposit Slip photo and extract OCR metadata."""
     content = await file.read()
@@ -146,27 +138,6 @@ async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Doc
     orig_path = get_storage().resolve_path(doc.storage_path)
     parsed = extract_bank_proof(orig_path)
     return doc, parsed
-
-
-async def store_optional_proof_upload(
-    db: Session,
-    form,
-    field_name: str,
-    existing_doc_id: str | None = None,
-) -> str | None:
-    """Persist an optional uploaded proof file from multipart form data, returning Document ID."""
-    upload = form.get(field_name)
-    if upload is not None and hasattr(upload, "filename") and getattr(upload, "filename", ""):
-        content = await upload.read()
-        if content:
-            doc, _ = store_uploaded_file(
-                db,
-                filename=upload.filename or "proof.jpg",
-                content=content,
-                bill_id=None,
-            )
-            return doc.id
-    return existing_doc_id
 
 
 # ?banner=key after a redirect -> the toast text (also read by the Payments list, routes_reports.py).

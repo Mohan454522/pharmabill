@@ -96,40 +96,6 @@ class PageFeatures:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> PageFeatures:
-        pm = raw.get("page_marker")
-        sr = raw.get("serial_range")
-        return cls(
-            page_no=int(raw.get("page_no", 1)),
-            page_role=str(raw.get("page_role", "single_page_bill")),
-            page_marker=PageMarker(current=int(pm["current"]), total=int(pm["total"])) if pm else None,
-            serial_range=SerialRange(first=int(sr["first"]), last=int(sr["last"])) if sr else None,
-            page_subtotal=raw.get("page_subtotal"),
-            carried_forward_minor=raw.get("carried_forward_minor"),
-            brought_forward_minor=raw.get("brought_forward_minor"),
-            has_contd=bool(raw.get("has_contd", False)),
-            has_tax_summary=bool(raw.get("has_tax_summary", False)),
-            has_grand_total=bool(raw.get("has_grand_total", False)),
-            is_final_page=bool(raw.get("is_final_page", False)),
-            copy_label=raw.get("copy_label"),
-            doc_type=str(raw.get("doc_type", "purchase_bill")),
-            has_header=bool(raw.get("has_header", False)),
-            is_annexure=bool(raw.get("is_annexure", False)),
-            supplier_name=raw.get("supplier_name"),
-            supplier_gstin=raw.get("supplier_gstin"),
-            bill_no=raw.get("bill_no"),
-            bill_date=raw.get("bill_date"),
-            taxable_minor=raw.get("taxable_minor"),
-            tax_total_minor=raw.get("tax_total_minor"),
-            round_off_minor=raw.get("round_off_minor"),
-            total_minor=raw.get("total_minor"),
-            bill_no_confidence=int(raw.get("bill_no_confidence", 0) or 0),
-            math_check_ok=bool(raw.get("math_check_ok", False)),
-            ocr_confidence=float(raw.get("ocr_confidence", 0.0) or 0.0),
-            text_fingerprint=str(raw.get("text_fingerprint", "")),
-        )
-
 
 def _extract_page_marker(page: PageOcrResult) -> PageMarker | None:
     spans = page.spans or []

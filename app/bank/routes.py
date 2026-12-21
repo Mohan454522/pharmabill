@@ -26,6 +26,7 @@ from app.core.errors import InputError
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
 from app.core.money import fmt_rupees, parse_rupees_to_minor
+from app.core.periods import resolve_period_choice
 from app.payments.models import Payment
 from app.suppliers.models import Supplier
 from app.web.deps import (
@@ -33,7 +34,6 @@ from app.web.deps import (
     extract_device_label,
     get_current_staff,
     guard_staff,
-    resolve_date_preset,
     store_and_read_proof_file,
     templates,
 )
@@ -55,7 +55,7 @@ def _build_bank_page_context(
     error: str | None = None,
     slip_prefill: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    eff_from, eff_to, active_preset = resolve_date_preset(period, preset, date_from, date_to)
+    eff_from, eff_to, active_preset = resolve_period_choice(period, preset, date_from, date_to)
     summaries = list_bank_account_summaries(db)
     selected = None
     if summaries:

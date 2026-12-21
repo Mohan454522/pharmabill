@@ -16,9 +16,10 @@ from app.core.db import get_db
 from app.core.errors import InputError
 from app.core.ids import local_date_of
 from app.core.money import parse_rupees_to_minor
+from app.core.periods import resolve_period_choice
 from app.people.service import get_shop_name
 from app.suppliers.service import list_suppliers
-from app.web.deps import build_base_context, get_current_staff, guard_staff, resolve_date_preset, templates
+from app.web.deps import build_base_context, get_current_staff, guard_staff, templates
 
 
 router = APIRouter()
@@ -52,7 +53,7 @@ def _resolve_register_query(
 
     filter_error: str | None = None
     try:
-        eff_from, eff_to, clean_preset = resolve_date_preset(period, preset, date_from, date_to)
+        eff_from, eff_to, clean_preset = resolve_period_choice(period, preset, date_from, date_to)
         if clean_preset or eff_from or eff_to:
             month = ""  # a date button or typed dates always beat an old Month value (old links)
         min_minor = parse_rupees_to_minor(min_total)

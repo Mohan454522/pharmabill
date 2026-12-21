@@ -6,8 +6,7 @@ from datetime import date, timedelta
 
 from app.core.ids import today_iso, validate_iso_date
 
-
-VALID_PRESETS = ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")
+PERIOD_KEYS = ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")
 
 
 def resolve_period_dates(
@@ -50,8 +49,6 @@ def resolve_period_dates(
         eff_from, eff_to = eff_to, eff_from
     return eff_from, eff_to, ""
 
-
-PERIOD_KEYS = ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")
 
 
 def resolve_period_choice(

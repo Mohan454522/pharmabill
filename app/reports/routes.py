@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.core.errors import InputError
 from app.core.i18n import t
 from app.core.money import parse_rupees_to_minor
-from app.core.periods import VALID_PRESETS, resolve_period_choice
+from app.core.periods import PERIOD_KEYS, resolve_period_choice
 from app.payments.service import get_payment_modes
 from app.people.service import get_shop_name
 from app.reports.export import render_report_csv_bytes, render_report_pdf_bytes
@@ -168,7 +168,7 @@ def _run_report_query(
 
     params = {
         "report": report_type,
-        "preset": resolved_preset if resolved_preset in VALID_PRESETS else "",
+        "preset": resolved_preset if resolved_preset in PERIOD_KEYS else "",
         "date_from": eff_from,
         "date_to": eff_to,
         "supplier_id": supplier_id,

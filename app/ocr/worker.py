@@ -170,39 +170,6 @@ def _serialize_pages(
     return json.dumps(payload, ensure_ascii=False)
 
 
-def deserialize_page_features(raw_json: str | None) -> list[PageFeatures]:
-    """Read stored per-page PageFeatures objects from OcrJob.result_json (FR-OCR-13 / FR-CAP-14)."""
-    if not raw_json:
-        return []
-    data = json.loads(raw_json)
-    out: list[PageFeatures] = []
-    for item in data:
-        raw_feat = item.get("features")
-        if isinstance(raw_feat, dict):
-            out.append(PageFeatures.from_dict(raw_feat))
-    return out
-
-
-def slice_serialized_page(
-    raw_json: str | None,
-    page_index_1based: int,
-    *,
-    assigned_page_no: int = 1,
-) -> tuple[str, str]:
-    """Extract one page's text and renumbered JSON payload from a multi-page OcrJob (FR-CAP-19)."""
-    if not raw_json:
-        return "", "[]"
-    data = json.loads(raw_json)
-    if not data:
-        return "", "[]"
-    idx = max(0, min(len(data) - 1, page_index_1based - 1))
-    picked = dict(data[idx])
-    picked["page_no"] = assigned_page_no
-    if isinstance(picked.get("features"), dict):
-        picked["features"] = {**picked["features"], "page_no": assigned_page_no}
-    return str(picked.get("text", "")), json.dumps([picked], ensure_ascii=False)
-
-
 def _deserialize_pages(raw_json: str | None) -> list[PageOcrResult]:
     if not raw_json:
         return []
@@ -357,11 +324,6 @@ def _aggregate_bill_after_jobs(db: Session, bill_id: str) -> None:
         matched_supplier_id=matched_supplier.id if matched_supplier else None,
         engine_name=engine_name,
     )
-
-
-def rebuild_bill_ocr_summary(db: Session, bill_id: str) -> None:
-    """Re-run multi-page parser aggregation for bill_id from existing finished OcrJobs."""
-    _aggregate_bill_after_jobs(db, bill_id)
 
 
 def process_next_ocr_job(storage: FileStorage | None = None) -> bool:
