@@ -15,7 +15,8 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.keys import batch_no_key, medicine_key
-from app.ledger.models import Bill, BillLine, Supplier
+from app.bills.models import Bill, BillLine
+from app.suppliers.models import Supplier
 
 SEARCH_MODES = ("both", "medicine", "batch")
 _WORD_RE = re.compile(r"[A-Z0-9]+")

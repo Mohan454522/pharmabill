@@ -1,4 +1,4 @@
-"""Home, Bootstrap, Staff Picker, QR Code, and Health routes."""
+"""Home page (this month, dues, bank balance, backup), the LAN QR code and /health."""
 
 from __future__ import annotations
 
@@ -6,35 +6,29 @@ import io
 import os
 import logging
 from datetime import datetime, timedelta
-
 import qrcode
-from fastapi import APIRouter, Depends, Form, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
-
 from app.core.backup import backup_now, last_backup_at
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
-from app.core.ids import shop_tz
-from app.ledger.bank_service import list_bank_account_summaries
-from app.ledger.bill_service import get_dashboard_summary
-from app.ledger.reports_service import build_dues_aging_report, build_period_summary_report, resolve_period_dates
-from app.ledger.settings_service import ensure_default_settings, pin_is_set, set_setting
-from app.ledger.staff_service import (
-    create_staff,
-    has_any_staff,
-)
-from app.web.deps import (
-    lan_base_url,
-    STAFF_COOKIE_NAME,
-    build_base_context,
-    extract_device_label,
-    get_current_staff,
-    templates,
-)
+from app.core.ids import local_day_utc_bounds, shop_tz, today_iso
+from app.bank.service import list_bank_account_summaries
+from app.reports.service import build_dues_aging_report, build_period_summary_report
+from app.core.periods import resolve_period_dates
+from app.people.service import has_any_staff, pin_is_set
+from app.web.deps import build_base_context, get_current_staff, lan_base_url, templates
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from app.payments.settlement import list_supplier_balance_summaries
+from app.bills.models import Bill
+
 
 router = APIRouter()
+
+
 logger = logging.getLogger("pharmabill")
 
 
@@ -109,55 +103,33 @@ def backup_now_route(db: Session = Depends(get_db), staff=Depends(get_current_st
     return RedirectResponse(url="/?banner=backup_done", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/bootstrap", response_class=HTMLResponse)
-def bootstrap_form(request: Request, db: Session = Depends(get_db)) -> Response:
-    if has_any_staff(db):
-        return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    ctx = build_base_context(request, db, None)
-    ctx["error"] = None
-    return templates.TemplateResponse(request=request, name="bootstrap.html", context=ctx)
+class DashboardSummary(BaseModel):
+    drafts_waiting: int
+    confirmed_today: int
+    total_pending_minor: int = 0
 
 
-@router.post("/bootstrap", response_class=HTMLResponse)
-def bootstrap_submit(
-    request: Request,
-    shop_name: str = Form(...),
-    staff_name: str = Form(...),
-    db: Session = Depends(get_db),
-) -> Response:
-    if has_any_staff(db):
-        return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-
-    clean_shop = " ".join(shop_name.strip().split())
-    clean_staff = " ".join(staff_name.strip().split())
-    error: str | None = None
-    if not clean_shop:
-        error = t("errors.invalid_shop_name")
-    elif not clean_staff:
-        error = t("errors.invalid_staff")
-
-    if error:
-        ctx = build_base_context(request, db, None)
-        ctx.update({"error": error, "shop_name_input": shop_name, "staff_name_input": staff_name})
-        return templates.TemplateResponse(
-            request=request,
-            name="bootstrap.html",
-            context=ctx,
-            status_code=status.HTTP_400_BAD_REQUEST,
+def get_dashboard_summary(db: Session) -> DashboardSummary:
+    """Home cards: drafts waiting, confirmed today, total pending (this month's figures: period summary)."""
+    today = today_iso()
+    drafts_waiting = db.scalar(select(func.count(Bill.id)).where(Bill.status == "draft")) or 0
+    day_start, day_end = local_day_utc_bounds(today)
+    confirmed_today = (
+        db.scalar(
+            select(func.count(Bill.id)).where(
+                Bill.status == "confirmed",
+                Bill.confirmed_at >= day_start,
+                Bill.confirmed_at < day_end,
+            )
         )
-
-    ensure_default_settings(db)
-    device_label = extract_device_label(request)
-    staff = create_staff(db, name=clean_staff, role="owner", device_label=device_label)
-    set_setting(db, "shop_name", clean_shop, staff_id=staff.id, device_label=device_label)
-    db.commit()
-
-    resp = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    resp.set_cookie(
-        key=STAFF_COOKIE_NAME,
-        value=staff.id,
-        max_age=365 * 86400,
-        httponly=False,
-        samesite="lax",
+        or 0
     )
-    return resp
+    # Same numbers as the Suppliers page: one balance formula, summed over the same suppliers.
+    summaries = list_supplier_balance_summaries(db)
+    total_pending = sum(s.pending_minor for s in summaries)
+
+    return DashboardSummary(
+        drafts_waiting=drafts_waiting,
+        confirmed_today=confirmed_today,
+        total_pending_minor=total_pending,
+    )

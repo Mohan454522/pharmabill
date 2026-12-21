@@ -7,16 +7,10 @@ from pathlib import Path
 
 from app.capture.service import list_active_documents, soft_delete_document, store_uploaded_file
 from app.core.db import db_session
-from app.ledger.bill_service import (
-    apply_saved_ocr_draft_fields,
-    create_draft_bill,
-    get_bill,
-    list_bill_lines,
-    save_draft_bill,
-)
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.settings_service import ensure_default_settings
-from app.ledger.staff_service import create_staff
+from app.ocr.drafts import apply_saved_ocr_draft_fields
+from app.bills.service import BillUpdateInput, create_draft_bill, get_bill, save_draft_bill
+from app.bills.lines import list_bill_lines
+from app.people.service import create_staff, ensure_default_settings
 from app.ocr.models import OcrJob
 from app.ocr.worker import (
     enqueue_bill_ocr,

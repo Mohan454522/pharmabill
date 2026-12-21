@@ -1,115 +1,60 @@
-"""Settings (shop name, credit days, PIN) and the PIN check for money and cancel actions."""
+"""First-run setup, Settings (shop name, credit days, PIN, staff), picking who uses this device, and the PIN screen."""
 
 from __future__ import annotations
 
-import re
 import shutil
 import time
-from urllib.parse import quote, urlparse
-
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
-
 from app.core.config import get_settings
-from app.core.money import to_paise
-from app.core.db import get_db, get_session_factory
+from app.core.db import get_db
 from app.core.i18n import t
-from app.ledger.settings_service import (
-    PIN_UNLOCK_MINUTES,
+from app.people.service import (
     check_pin,
+    create_staff,
+    ensure_default_settings,
     get_setting,
     get_shop_name,
+    get_staff_by_id,
+    has_any_staff,
+    list_active_staff,
     make_unlock_token,
     pin_is_set,
+    PIN_UNLOCK_MINUTES,
     set_pin,
     set_setting,
-    unlock_token_ok,
     valid_pin_format,
 )
-from app.ledger.staff_service import create_staff, get_staff_by_id, has_any_staff, list_active_staff
 from app.web.deps import (
-    STAFF_COOKIE_NAME,
     build_base_context,
     extract_device_label,
     get_current_staff,
+    guard_staff,
     lan_base_url,
+    safe_next,
+    STAFF_COOKIE_NAME,
     templates,
 )
-from app.web.deps import guard_staff as _guard_staff
+from sqlalchemy import func, select
+from app.core.audit import record_audit
+from app.core.ids import utc_now_iso
+from app.people.models import Staff
+from app.suppliers.models import Supplier
+from app.people.access import PIN_COOKIE_NAME
+
 
 router = APIRouter()
 
-PIN_COOKIE_NAME = "pharmabill_pin_ok"
-
-# Owner only (and the PIN, once one is set): settings, staff, cancelling or changing confirmed
-# records, editing suppliers, opening balances and bank accounts.
-OWNER_PATH_RE = re.compile(
-    r"^/(settings(/|$)|staff/add$|bills/[^/]+/(void|reopen|edit|suppliers/inline-edit)$|credit-notes/[^/]+/void$"
-    r"|bank/tx/[^/]+/void$"
-    r"|bank/accounts(/|$)|payments/[^/]+/(void|allocations|edit)$|suppliers/[^/]+/(edit|apply-credit)$)"
-)
-# Everyday money entries: any staff member, with the PIN only while the owner's switch is on.
-STAFF_MONEY_PATH_RE = re.compile(
-    r"^/(payments/new(-from-proof)?$|suppliers/[^/]+/credit-notes(/|$)|bank/[^/]+/(tx|read-slip)$)"
-)
 
 # Wrong PINs: after 5 tries the PIN screen waits a minute (kept in memory; a restart clears it).
 _MAX_TRIES = 5
+
+
 _LOCK_SECONDS = 60
+
+
 _failures: dict[str, list[float]] = {}
-
-
-def _safe_next(raw: str | None) -> str:
-    """Only go back to a page of this app (never to another site)."""
-    if not raw:
-        return "/"
-    parsed = urlparse(raw)
-    if parsed.netloc and not raw.startswith(("http://", "https://")):
-        return "/"  # "//other.site/x" means another site
-    path = parsed.path or "/"
-    if not path.startswith("/") or path.startswith("//") or path.startswith("/unlock"):
-        return "/"
-    return path + (f"?{parsed.query}" if parsed.query else "")
-
-
-async def _sets_opening_balance(request: Request) -> bool:
-    """A new supplier with an opening balance: owner only (staff may still add the supplier itself)."""
-    if request.method != "POST" or request.url.path != "/suppliers":
-        return False
-    await request.body()  # read the body first: Starlette then hands the same body on to the route
-    form = await request.form()
-    return bool(to_paise(form.get("opening_balance_rupees")))
-
-
-async def pin_middleware(request: Request, call_next):
-    """Owner-only actions need the owner; owner actions and (switch on) staff money entries need the PIN."""
-    path = request.url.path
-    owner_only = bool(OWNER_PATH_RE.match(path)) or await _sets_opening_balance(request)
-    if not owner_only and not STAFF_MONEY_PATH_RE.match(path):
-        return await call_next(request)
-    db = get_session_factory()()
-    try:
-        staff = get_staff_by_id(db, request.cookies.get(STAFF_COOKIE_NAME))
-        if staff is not None and owner_only and not staff.is_owner:
-            ctx = build_base_context(request, db, staff)
-            return templates.TemplateResponse(request=request, name="owner_only.html", context=ctx, status_code=403)
-        needed = (
-            staff is not None
-            and pin_is_set(db)
-            and (owner_only or bool(get_setting(db, "pin_for_staff_money", True)))
-            and not unlock_token_ok(db, request.cookies.get(PIN_COOKIE_NAME), int(time.time()))
-        )
-    finally:
-        db.close()
-    if not needed:  # no staff picked yet: the page itself sends them to pick a name
-        return await call_next(request)
-    again = ""
-    if request.method == "GET":
-        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    else:  # a form was sent from a page: after the PIN, go back to that page and press again
-        target, again = _safe_next(request.headers.get("referer")), "&again=1"
-    return RedirectResponse(url=f"/unlock?next={quote(target, safe='')}{again}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _client_key(request: Request) -> str:
@@ -127,11 +72,11 @@ def _locked_for(request: Request) -> int:
 def unlock_page(
     request: Request, next: str = "/", again: int = 0, db: Session = Depends(get_db), staff=Depends(get_current_staff)
 ):
-    guard = _guard_staff(db, staff)
+    guard = guard_staff(db, staff)
     if guard:
         return guard
     ctx = build_base_context(request, db, staff)
-    ctx.update({"next_url": _safe_next(next), "again": bool(again), "error": None, "minutes": PIN_UNLOCK_MINUTES})
+    ctx.update({"next_url": safe_next(next), "again": bool(again), "error": None, "minutes": PIN_UNLOCK_MINUTES})
     return templates.TemplateResponse(request=request, name="unlock.html", context=ctx)
 
 
@@ -144,10 +89,10 @@ def unlock_submit(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    guard = _guard_staff(db, staff)
+    guard = guard_staff(db, staff)
     if guard:
         return guard
-    target = _safe_next(next)
+    target = safe_next(next)
     wait = _locked_for(request)
     if not wait and (not pin_is_set(db) or check_pin(db, pin.strip())):
         _failures.pop(_client_key(request), None)
@@ -168,7 +113,7 @@ def unlock_submit(
 def _zero_credit_suppliers(db: Session) -> int:
     from sqlalchemy import func, select
 
-    from app.ledger.models import Supplier
+    from app.suppliers.models import Supplier
 
     stmt = select(func.count()).select_from(Supplier).where(Supplier.active.is_(True), Supplier.credit_days == 0)
     return int(db.scalar(stmt) or 0)
@@ -205,7 +150,7 @@ def settings_page(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ):
-    guard = _guard_staff(db, staff)
+    guard = guard_staff(db, staff)
     if guard:
         return guard
     banner = t("settings.saved") if saved else None
@@ -229,7 +174,7 @@ def settings_save(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    guard = _guard_staff(db, staff)
+    guard = guard_staff(db, staff)
     if guard:
         return guard
     clean_shop = " ".join(shop_name.split())
@@ -272,14 +217,14 @@ def settings_save(
 @router.post("/settings/apply-credit-days")
 def apply_default_credit_days(request: Request, db: Session = Depends(get_db), staff=Depends(get_current_staff)) -> Response:
     """Give every supplier that has 0 credit days the shop default (each one stays editable)."""
-    guard = _guard_staff(db, staff)
+    guard = guard_staff(db, staff)
     if guard:
         return guard
     from sqlalchemy import select
 
     from app.core.audit import record_audit
     from app.core.ids import utc_now_iso
-    from app.ledger.models import Supplier
+    from app.suppliers.models import Supplier
 
     days = int(get_setting(db, "default_credit_days", 21) or 0)
     changed = 0
@@ -294,8 +239,6 @@ def apply_default_credit_days(request: Request, db: Session = Depends(get_db), s
     db.commit()
     return RedirectResponse(url=f"/settings?credit_applied={changed}", status_code=status.HTTP_303_SEE_OTHER)
 
-
-# ---- Who is using this device ---------------------------------------------------------------
 
 def _set_staff_cookie(resp: Response, staff_id: str) -> None:
     resp.set_cookie(key=STAFF_COOKIE_NAME, value=staff_id, max_age=365 * 86400, httponly=False, samesite="lax")
@@ -352,7 +295,7 @@ def add_staff_submit(
     staff=Depends(get_current_staff),
 ) -> Response:
     """Owner only (see OWNER_PATH_RE): add a staff member from Settings."""
-    guard = _guard_staff(db, staff)
+    guard = guard_staff(db, staff)
     if guard:
         return guard
     try:
@@ -363,3 +306,57 @@ def add_staff_submit(
         return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
     db.commit()
     return RedirectResponse(url="/settings?staff_added=1", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/bootstrap", response_class=HTMLResponse)
+def bootstrap_form(request: Request, db: Session = Depends(get_db)) -> Response:
+    if has_any_staff(db):
+        return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+    ctx = build_base_context(request, db, None)
+    ctx["error"] = None
+    return templates.TemplateResponse(request=request, name="bootstrap.html", context=ctx)
+
+
+@router.post("/bootstrap", response_class=HTMLResponse)
+def bootstrap_submit(
+    request: Request,
+    shop_name: str = Form(...),
+    staff_name: str = Form(...),
+    db: Session = Depends(get_db),
+) -> Response:
+    if has_any_staff(db):
+        return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+
+    clean_shop = " ".join(shop_name.strip().split())
+    clean_staff = " ".join(staff_name.strip().split())
+    error: str | None = None
+    if not clean_shop:
+        error = t("errors.invalid_shop_name")
+    elif not clean_staff:
+        error = t("errors.invalid_staff")
+
+    if error:
+        ctx = build_base_context(request, db, None)
+        ctx.update({"error": error, "shop_name_input": shop_name, "staff_name_input": staff_name})
+        return templates.TemplateResponse(
+            request=request,
+            name="bootstrap.html",
+            context=ctx,
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    ensure_default_settings(db)
+    device_label = extract_device_label(request)
+    staff = create_staff(db, name=clean_staff, role="owner", device_label=device_label)
+    set_setting(db, "shop_name", clean_shop, staff_id=staff.id, device_label=device_label)
+    db.commit()
+
+    resp = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+    resp.set_cookie(
+        key=STAFF_COOKIE_NAME,
+        value=staff.id,
+        max_age=365 * 86400,
+        httponly=False,
+        samesite="lax",
+    )
+    return resp

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
 from app.core.ids import new_id, utc_now_iso
-from app.ledger.models import Supplier
+from app.suppliers.models import Supplier
 
 _SPACE_RE = re.compile(r"\s+")
 
@@ -196,7 +196,7 @@ def create_supplier(
     so new suppliers' bills can become overdue.
     """
     if credit_days is None:
-        from app.ledger.settings_service import get_setting
+        from app.people.service import get_setting
 
         credit_days = int(get_setting(db, "default_credit_days", 21) or 0)
     cleaned = _clean_supplier_fields(
@@ -276,7 +276,7 @@ def update_supplier(
     A lower opening balance moves the excess of payments/credit notes put on it to on-account
     credit in the same transaction; the amount moved is left on `_rebalanced_on_account_minor`.
     """
-    from app.ledger.ledger_service import rebalance_supplier_opening_allocations  # ledger_service imports this module
+    from app.payments.rebalance import rebalance_supplier_opening_allocations
 
     acquire_write_lock(db)
     supplier = db.get(Supplier, supplier_id)

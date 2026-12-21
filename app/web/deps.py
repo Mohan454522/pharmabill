@@ -16,13 +16,14 @@ from app.core.i18n import t
 from app.core.ids import fmt_date, fmt_datetime
 from app.core.money import fmt_rupees
 from app.core.release_notes import get_release_notes
-from app.ledger.bill_service import count_drafts
-from app.ledger.models import Staff
-from app.ledger.settings_service import get_setting, get_shop_name
-from app.ledger.staff_service import get_staff_by_id, has_any_staff
+from app.bills.service import count_drafts
+from app.people.models import Staff
+from app.people.service import get_setting, get_shop_name, get_staff_by_id, has_any_staff
+from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
+from app.core.periods import resolve_period_choice
 
 if TYPE_CHECKING:
-    from app.ledger.models import Document
+    from app.capture.models import Document
     from app.ocr.bank_ocr import ParsedBankProof
 
 STAFF_COOKIE_NAME = "pharmabill_staff_id"
@@ -128,7 +129,7 @@ def resolve_date_preset(
     period: str, preset: str, date_from: str, date_to: str, *, default: str = ""
 ) -> tuple[str, str, str]:
     """Shared date filter rule for every page; see reports_service.resolve_period_choice."""
-    from app.ledger.reports_service import resolve_period_choice
+    from app.core.periods import resolve_period_choice
 
     return resolve_period_choice(period, preset, date_from, date_to, default=default)
 
@@ -173,3 +174,42 @@ async def store_optional_proof_upload(
             )
             return doc.id
     return existing_doc_id
+
+
+# ?banner=key after a redirect -> the toast text (also read by the Payments list, routes_reports.py).
+BANNERS = {
+    "created": "suppliers.saved_supplier_banner",
+    "updated": "suppliers.saved_supplier_banner",
+    "payment_saved": "suppliers.saved_payment_banner",
+    "split_saved": "suppliers.saved_split_banner",
+    "payment_voided": "suppliers.voided_payment_banner",
+    "cn_saved": "suppliers.saved_cn_banner",
+    "cn_voided": "suppliers.voided_cn_banner",
+    "credit_applied": "suppliers.credit_applied_banner",
+}
+
+
+def local_next(raw: object, default: str) -> str:
+    """Where a void / split save goes back to: a page of this app named by the form, else `default`."""
+    return safe_next(str(raw)) if raw else default
+
+
+def with_banner(url: str, key: str, value: str = "") -> str:
+    """Add ?banner=key (or ?error=value) to a page address, replacing an old one."""
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query) if k not in {"banner", "error"}]
+    query.append((key, value) if key == "error" else ("banner", key))
+    return urlunsplit(("", "", parts.path, urlencode(query), ""))
+
+
+def safe_next(raw: str | None) -> str:
+    """Only go back to a page of this app (never to another site)."""
+    if not raw:
+        return "/"
+    parsed = urlparse(raw)
+    if parsed.netloc and not raw.startswith(("http://", "https://")):
+        return "/"  # "//other.site/x" means another site
+    path = parsed.path or "/"
+    if not path.startswith("/") or path.startswith("//") or path.startswith("/unlock"):
+        return "/"
+    return path + (f"?{parsed.query}" if parsed.query else "")

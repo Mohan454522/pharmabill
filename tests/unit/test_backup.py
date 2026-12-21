@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.core import backup
 from app.core.config import get_settings
 from app.core.db import db_session
-from app.ledger.supplier_service import create_supplier
+from app.suppliers.service import create_supplier
 from app.main import create_app
 
 

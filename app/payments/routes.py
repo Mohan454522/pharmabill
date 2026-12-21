@@ -1,9 +1,8 @@
-"""Slice 2 Suppliers, Record Payment, Payment Allocations, Credit Notes, and Statement routes."""
+"""Pay a supplier, change a payment's split, void it; credit notes and expiry returns."""
 
 from __future__ import annotations
 
-from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
-
+from urllib.parse import quote_plus
 from fastapi import (
     APIRouter,
     Depends,
@@ -16,64 +15,48 @@ from fastapi import (
     status,
 )
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-
 from app.capture.image_ops import UnsupportedFileError
-from app.core.money import fmt_rupees
+from app.core.money import fmt_rupees, parse_rupees_to_minor
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
-from app.ledger.bank_service import (
-    get_default_bank_account,
-    list_bank_accounts,
-    match_bank_account_hint,
-)
-from app.ledger.ledger_service import (
-    BillValidationError,
-    VersionConflictError,
-    apply_on_account_credit,
-    build_supplier_statement,
-    create_credit_note,
-    get_bill_settlement_map,
+from app.bank.service import get_default_bank_account, list_bank_accounts, match_bank_account_hint
+from app.core.errors import InputError, VersionConflictError
+from app.payments.credit_notes import create_credit_note, void_credit_note
+from app.payments.service import (
     get_payment,
     get_payment_modes,
-    get_supplier_balance_summary,
-    list_open_items_for_supplier,
     list_payment_allocations,
-    list_supplier_balance_summaries,
-    list_supplier_credit_notes,
-    list_supplier_payments,
-    parse_rupees_to_minor,
-    propose_oldest_first_allocations,
     record_payment,
-    render_statement_pdf_bytes,
     update_payment_allocations,
-    void_credit_note,
     void_payment,
 )
-from app.ledger.models import Bill
-from app.ledger.settings_service import get_shop_name
-from app.ledger.reports_service import build_dues_aging_report, resolve_period_choice
-from app.ledger.supplier_service import (
+from app.payments.settlement import (
+    get_supplier_balance_summary,
+    list_open_items_for_supplier,
+    list_supplier_balance_summaries,
+    propose_oldest_first_allocations,
+)
+from app.bills.models import Bill
+from app.suppliers.service import (
     add_supplier_alias,
-    create_supplier,
     format_aliases_csv,
     get_supplier,
     match_supplier,
     parse_aliases_csv,
-    update_supplier,
 )
 from app.web.deps import (
     build_base_context,
     extract_device_label,
     get_current_staff,
     guard_staff,
-    rupees,
+    local_next,
     store_and_read_proof_file,
     templates,
+    with_banner,
 )
-from app.web.routes_settings import _safe_next
+
 
 router = APIRouter()
 
@@ -90,278 +73,6 @@ def _parse_manual_allocations_from_form(form_data) -> list[dict[str, object]]:
             if amt and amt > 0:
                 allocs.append({"target": "bill", "bill_id": bid, "amount_minor": amt})
     return allocs
-
-
-
-def _parse_days(raw: str) -> int | None:
-    """Credit days from a form box: junk means 0, never a 422 error page; blank gives None (keep/default)."""
-    raw = (raw or "").strip()
-    if not raw:
-        return None
-    return max(0, int(raw)) if raw.isdigit() else 0
-
-
-SUPPLIER_TABS = ("bills", "payments", "credit_notes")
-# ?banner=key after a redirect -> the toast text (also read by the Payments list, routes_reports.py).
-BANNERS = {
-    "created": "suppliers.saved_supplier_banner",
-    "updated": "suppliers.saved_supplier_banner",
-    "payment_saved": "suppliers.saved_payment_banner",
-    "split_saved": "suppliers.saved_split_banner",
-    "payment_voided": "suppliers.voided_payment_banner",
-    "cn_saved": "suppliers.saved_cn_banner",
-    "cn_voided": "suppliers.voided_cn_banner",
-    "credit_applied": "suppliers.credit_applied_banner",
-}
-
-
-def _local_next(raw: object, default: str) -> str:
-    """Where a void / split save goes back to: a page of this app named by the form, else `default`."""
-    return _safe_next(str(raw)) if raw else default
-
-
-def _with_banner(url: str, key: str, value: str = "") -> str:
-    """Add ?banner=key (or ?error=value) to a page address, replacing an old one."""
-    parts = urlsplit(url)
-    query = [(k, v) for k, v in parse_qsl(parts.query) if k not in {"banner", "error"}]
-    query.append((key, value) if key == "error" else ("banner", key))
-    return urlunsplit(("", "", parts.path, urlencode(query), ""))
-
-
-def _alloc_parts(allocs, bill_no_by_id: dict[str, str]) -> list[tuple[str, int]]:
-    """Where a payment or credit note went: [(label, amount_minor)] for chips like "INV-12 ₹500.00"."""
-    return [
-        (
-            t("suppliers.alloc_opening") if a.target == "opening"
-            else t("suppliers.alloc_advance") if a.target == "on_account"
-            else bill_no_by_id.get(a.bill_id or "", t("suppliers.alloc_bill")),
-            int(a.amount_minor),
-        )
-        for a in allocs
-    ]
-
-
-@router.get("/suppliers", response_class=HTMLResponse)
-def suppliers_page(
-    request: Request,
-    supplier_id: str | None = Query(default=None),
-    tab: str = Query(default="bills"),
-    sort: str = Query(default="pending"),
-    banner: str | None = None,
-    moved_minor: int = Query(default=0, ge=0),
-    error: str | None = None,
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    """No supplier chosen: the table of all suppliers. One chosen: its ledger (supplier_detail.html)."""
-    guard = guard_staff(db, staff)
-    if guard:
-        return guard
-
-    banner_text = t(BANNERS[banner]) if banner in BANNERS else None
-    if moved_minor > 0:
-        banner_text = t("suppliers.moved_opening_banner", amount=rupees(moved_minor))
-
-    ctx = build_base_context(request, db, staff)
-    ctx.update({"banner": banner_text, "error": error})
-    sup = get_supplier(db, supplier_id) if supplier_id else None
-    if sup is None:
-        summaries = list_supplier_balance_summaries(db)
-        overdue_by_id = {
-            r["supplier"].id: r["overdue_minor"] for r in build_dues_aging_report(db, status_filter="all")["rows"]
-        }
-        sort = sort if sort in {"pending", "overdue", "name"} else "pending"
-        summaries.sort(
-            key=lambda s: s.supplier.name.casefold() if sort == "name"
-            else (-overdue_by_id.get(s.supplier.id, 0), -s.pending_minor) if sort == "overdue"
-            else (-s.pending_minor, s.supplier.name.casefold())
-        )
-        ctx.update(
-            {
-                "summaries": summaries,
-                "overdue_by_id": overdue_by_id,
-                "aliases_by_supplier_id": {s.supplier.id: format_aliases_csv(s.supplier.aliases_json) for s in summaries},
-                "default_opening_date": today_iso(),
-                "sort": sort,
-            }
-        )
-        return templates.TemplateResponse(request=request, name="suppliers_list.html", context=ctx)
-
-    summary = get_supplier_balance_summary(db, sup.id)
-    bills = list(
-        db.scalars(
-            select(Bill)
-            .where(Bill.supplier_id == sup.id, Bill.status != "void")
-            .order_by(
-                func.coalesce(Bill.bill_date, func.substr(Bill.created_at, 1, 10)).desc(),
-                Bill.created_at.desc(),
-            )
-        ).all()
-    )
-    smap = get_bill_settlement_map(db, supplier_id=sup.id)
-    bill_no_by_id = {b.id: (b.bill_no or b.id[:8]) for b in bills}
-    bills_rows = [{"bill": b, "settlement": smap.get(b.id)} for b in bills]
-    # Unpaid first (stable sort keeps newest first inside each group).
-    bills_rows.sort(key=lambda r: not (r["settlement"] and r["settlement"].pending_minor > 0))
-    payments_rows = [
-        {"payment": pay, "allocs": _alloc_parts(allocs, bill_no_by_id)} for pay, allocs in list_supplier_payments(db, sup.id)
-    ]
-    credit_notes_rows = [
-        {"credit_note": cn, "allocs": _alloc_parts(allocs, bill_no_by_id)}
-        for cn, allocs in list_supplier_credit_notes(db, sup.id)
-    ]
-    ctx.update(
-        {
-            "selected": summary,
-            "selected_aliases_csv": format_aliases_csv(sup.aliases_json),
-            "has_open_items": bool(summary.opening_pending_minor > 0 or summary.unpaid_bill_count > 0),
-            "tab": tab if tab in SUPPLIER_TABS else "bills",
-            "bills_rows": bills_rows,
-            "payments_rows": payments_rows,
-            "credit_notes_rows": credit_notes_rows,
-            "bank_name_by_id": {b.id: b.name for b in list_bank_accounts(db)},
-            "default_opening_date": today_iso(),
-        }
-    )
-    return templates.TemplateResponse(request=request, name="supplier_detail.html", context=ctx)
-
-
-@router.post("/suppliers")
-def create_supplier_route(
-    request: Request,
-    name: str = Form(...),
-    gstin: str | None = Form(default=None),
-    phone: str | None = Form(default=None),
-    email: str | None = Form(default=None),
-    address: str | None = Form(default=None),
-    licence_no: str | None = Form(default=None),
-    credit_days: str = Form(default=""),
-    opening_balance_rupees: str | None = Form(default=None),
-    opening_balance_date: str | None = Form(default=None),
-    aliases: str | None = Form(default=None),
-    notes: str | None = Form(default=None),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = guard_staff(db, staff)
-    if guard:
-        return guard
-    try:
-        # Opening balances are the owner's to set (decision in docs/screens.md 3.1).
-        ob_minor = parse_rupees_to_minor(opening_balance_rupees) or 0  # staff: pin_middleware refuses a non-zero one
-        sup = create_supplier(
-            db,
-            name=name,
-            gstin=gstin,
-            phone=phone,
-            email=email,
-            address=address,
-            licence_no=licence_no,
-            credit_days=_parse_days(credit_days),
-            opening_balance_minor=ob_minor,
-            opening_balance_date=opening_balance_date or today_iso(),
-            aliases=parse_aliases_csv(aliases) if aliases else None,
-            notes=notes,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
-        db.commit()
-    except (ValueError, BillValidationError) as exc:
-        db.rollback()
-        return RedirectResponse(
-            url=f"/suppliers?error={quote_plus(str(exc))}",
-            status_code=status.HTTP_303_SEE_OTHER,
-        )
-    return RedirectResponse(url=f"/suppliers?supplier_id={sup.id}&banner=created", status_code=status.HTTP_303_SEE_OTHER)
-
-
-@router.post("/suppliers/{supplier_id}/edit")
-def edit_supplier_route(
-    supplier_id: str,
-    request: Request,
-    name: str = Form(...),
-    gstin: str | None = Form(default=None),
-    phone: str | None = Form(default=None),
-    email: str | None = Form(default=None),
-    address: str | None = Form(default=None),
-    licence_no: str | None = Form(default=None),
-    credit_days: str = Form(default=""),
-    opening_balance_rupees: str | None = Form(default=None),
-    opening_balance_date: str | None = Form(default=None),
-    aliases: str | None = Form(default=None),
-    notes: str | None = Form(default=None),
-    expected_version: int | None = Form(default=None),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = guard_staff(db, staff)
-    if guard:
-        return guard
-    try:
-        ob_minor = parse_rupees_to_minor(opening_balance_rupees)
-        sup = update_supplier(
-            db,
-            supplier_id=supplier_id,
-            name=name,
-            gstin=gstin,
-            phone=phone,
-            email=email,
-            address=address,
-            licence_no=licence_no,
-            credit_days=_parse_days(credit_days),
-            opening_balance_minor=ob_minor,
-            opening_balance_date=opening_balance_date or "",
-            aliases=parse_aliases_csv(aliases) if aliases is not None else None,
-            notes=notes,
-            expected_version=expected_version,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
-        moved = int(getattr(sup, "_rebalanced_on_account_minor", 0))
-        db.commit()
-    except (ValueError, BillValidationError) as exc:
-        db.rollback()
-        return RedirectResponse(
-            url=f"/suppliers?supplier_id={supplier_id}&error={quote_plus(str(exc))}",
-            status_code=status.HTTP_303_SEE_OTHER,
-        )
-    extra = f"&moved_minor={moved}" if moved > 0 else ""
-    return RedirectResponse(
-        url=f"/suppliers?supplier_id={sup.id}&banner=updated{extra}",
-        status_code=status.HTTP_303_SEE_OTHER,
-    )
-
-
-@router.post("/suppliers/{supplier_id}/apply-credit")
-def apply_supplier_credit_route(
-    supplier_id: str,
-    request: Request,
-    bill_id: str | None = Form(default=None),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = guard_staff(db, staff)
-    if guard:
-        return guard
-    try:
-        apply_on_account_credit(
-            db,
-            supplier_id=supplier_id,
-            bill_id=bill_id.strip() if bill_id and bill_id.strip() else None,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
-        db.commit()
-    except (ValueError, BillValidationError) as exc:
-        db.rollback()
-        return RedirectResponse(
-            url=f"/suppliers?supplier_id={supplier_id}&error={quote_plus(str(exc))}",
-            status_code=status.HTTP_303_SEE_OTHER,
-        )
-    return RedirectResponse(
-        url=f"/suppliers?supplier_id={supplier_id}&banner=credit_applied",
-        status_code=status.HTTP_303_SEE_OTHER,
-    )
 
 
 def _build_payment_form_context(
@@ -659,7 +370,7 @@ async def _handle_payment_submit(
                 device_label=extract_device_label(request),
             )
         db.commit()
-    except (ValueError, BillValidationError) as exc:
+    except (ValueError, InputError) as exc:
         db.rollback()
         return RedirectResponse(
             url=f"{error_url}{'&' if '?' in error_url else '?'}error={quote_plus(str(exc))}",
@@ -707,7 +418,7 @@ def edit_payment_allocations_form(
         raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
 
     ctx = _build_payment_form_context(
-        request, db, staff, sup, error=error, edit_payment=pay, next_url=_local_next(next, "")
+        request, db, staff, sup, error=error, edit_payment=pay, next_url=local_next(next, "")
     )
     return templates.TemplateResponse(request=request, name="payment_form.html", context=ctx)
 
@@ -750,7 +461,7 @@ async def update_payment_allocations_submit(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except (BillValidationError, VersionConflictError) as exc:
+    except (InputError, VersionConflictError) as exc:
         db.rollback()
         back = f"&next={quote_plus(str(form['next']))}" if form.get("next") else ""
         return RedirectResponse(
@@ -759,7 +470,7 @@ async def update_payment_allocations_submit(
         )
 
     return RedirectResponse(
-        url=_with_banner(_local_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments"), "split_saved"),
+        url=with_banner(local_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments"), "split_saved"),
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
@@ -779,7 +490,7 @@ async def void_payment_submit(
         raise HTTPException(status_code=404, detail=t("errors.payment_not_found"))
     form = await request.form()
     expected_ver_raw = str(form.get("expected_version") or "").strip()
-    back = _local_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments")
+    back = local_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments")
     try:
         void_payment(
             db,
@@ -790,11 +501,11 @@ async def void_payment_submit(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except (BillValidationError, VersionConflictError) as exc:
+    except (InputError, VersionConflictError) as exc:
         db.rollback()
-        return RedirectResponse(url=_with_banner(back, "error", str(exc)), status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url=with_banner(back, "error", str(exc)), status_code=status.HTTP_303_SEE_OTHER)
     return RedirectResponse(
-        url=_with_banner(back, "payment_voided"),
+        url=with_banner(back, "payment_voided"),
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
@@ -881,7 +592,7 @@ async def credit_note_submit(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except BillValidationError as exc:
+    except InputError as exc:
         db.rollback()
         return RedirectResponse(
             url=f"/suppliers/{supplier_id}/credit-notes/new?error={quote_plus(str(exc))}",
@@ -907,7 +618,7 @@ def void_credit_note_route(
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    back = _local_next(next, f"/suppliers?supplier_id={supplier_id}&tab=credit_notes")
+    back = local_next(next, f"/suppliers?supplier_id={supplier_id}&tab=credit_notes")
     try:
         void_credit_note(
             db,
@@ -917,71 +628,10 @@ def void_credit_note_route(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except BillValidationError as exc:
+    except InputError as exc:
         db.rollback()
-        return RedirectResponse(url=_with_banner(back, "error", str(exc)), status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url=with_banner(back, "error", str(exc)), status_code=status.HTTP_303_SEE_OTHER)
     return RedirectResponse(
-        url=_with_banner(back, "cn_voided"),
+        url=with_banner(back, "cn_voided"),
         status_code=status.HTTP_303_SEE_OTHER,
-    )
-
-
-@router.get("/suppliers/{supplier_id}/statement", response_class=HTMLResponse)
-def supplier_statement_page(
-    supplier_id: str,
-    request: Request,
-    period: str = Query(default=""),
-    preset: str = Query(default=""),
-    date_from: str = Query(default=""),
-    date_to: str = Query(default=""),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = guard_staff(db, staff)
-    if guard:
-        return guard
-    sup = get_supplier(db, supplier_id)
-    if sup is None:
-        raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
-
-    error: str | None = None
-    active = ""
-    try:
-        date_from, date_to, active = resolve_period_choice(period, preset, date_from, date_to, default="all")
-        statement = build_supplier_statement(
-            db, supplier_id=supplier_id, date_from=date_from or None, date_to=date_to or None
-        )
-    except (ValueError, BillValidationError) as exc:
-        error = str(exc)
-        date_from = date_to = ""
-        statement = build_supplier_statement(db, supplier_id=supplier_id)
-
-    ctx = build_base_context(request, db, staff)
-    ctx.update({"statement": statement, "preset": active, "date_from": date_from, "date_to": date_to, "error": error})
-    return templates.TemplateResponse(request=request, name="supplier_statement.html", context=ctx)
-
-
-@router.get("/suppliers/{supplier_id}/statement.pdf")
-def supplier_statement_pdf(
-    supplier_id: str,
-    date_from: str = Query(default=""),
-    date_to: str = Query(default=""),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    if not staff:
-        raise HTTPException(status_code=403, detail="Staff selection required.")
-    sup = get_supplier(db, supplier_id)
-    if sup is None:
-        raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
-
-    statement = build_supplier_statement(
-        db, supplier_id=supplier_id, date_from=date_from or None, date_to=date_to or None
-    )
-    pdf_bytes = render_statement_pdf_bytes(statement, shop_name=get_shop_name(db))
-    safe_name = "".join(ch if ch.isalnum() else "_" for ch in sup.name)[:30]
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="statement_{safe_name}.pdf"'},
     )

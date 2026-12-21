@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
-from app.ledger.bill_service import get_bill
+from app.bills.service import get_bill
 from app.main import create_app
 from app.ocr.worker import process_next_ocr_job
 

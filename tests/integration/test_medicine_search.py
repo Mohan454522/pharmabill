@@ -5,9 +5,10 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
-from app.ledger.bill_service import create_draft_bill
-from app.ledger.medicine_service import medicine_key, medicine_list, search_lines
-from app.ledger.supplier_service import create_supplier
+from app.bills.service import create_draft_bill
+from app.core.keys import medicine_key
+from app.bills.medicines import medicine_list, search_lines
+from app.suppliers.service import create_supplier
 from app.main import create_app
 
 

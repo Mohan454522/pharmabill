@@ -7,9 +7,10 @@ import re
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
-from app.ledger.bill_service import create_draft_bill, list_bill_lines
-from app.ledger.models import Bill
-from app.ledger.supplier_service import create_supplier
+from app.bills.service import create_draft_bill
+from app.bills.lines import list_bill_lines
+from app.bills.models import Bill
+from app.suppliers.service import create_supplier
 from app.main import create_app
 
 
@@ -69,7 +70,7 @@ def test_old_page_on_phone_cannot_wipe_a_confirmed_bill(isolated_env) -> None:
 
 
 def test_supplier_with_a_different_gstin_is_not_picked_by_a_similar_name(isolated_env) -> None:
-    from app.ledger.supplier_service import match_supplier
+    from app.suppliers.service import match_supplier
 
     with db_session() as db:
         create_supplier(db, name="RAJA PHARMA", gstin="33AACFR5008B1ZW")
@@ -87,7 +88,7 @@ def test_supplier_with_a_different_gstin_is_not_picked_by_a_similar_name(isolate
 
 def test_settings_page_changes_shop_name_and_pin_guards_money_actions(isolated_env) -> None:
     from app.core.audit import AuditLog
-    from app.ledger.settings_service import get_shop_name
+    from app.people.service import get_shop_name
 
     client = _client()
     sup_id, bill_id, _ = _draft()
@@ -126,7 +127,7 @@ def test_settings_page_changes_shop_name_and_pin_guards_money_actions(isolated_e
 
 
 def test_new_suppliers_get_default_credit_days_and_old_ones_can_be_given_them(isolated_env) -> None:
-    from app.ledger.models import Supplier
+    from app.suppliers.models import Supplier
 
     client = _client()
     with db_session() as db:
@@ -153,8 +154,8 @@ def test_new_suppliers_get_default_credit_days_and_old_ones_can_be_given_them(is
 
 def test_next_bill_skips_rephotos_and_never_read_drafts(isolated_env) -> None:
     from app.capture.models import Document
-    from app.ledger.bill_service import confirm_bill, next_draft
-    from app.ledger.schemas import BillUpdateInput
+    from app.bills.service import confirm_bill, next_draft
+    from app.bills.service import BillUpdateInput
 
     with db_session() as db:
         sup = create_supplier(db, name="Queue Pharma", gstin=None)
@@ -194,7 +195,7 @@ def test_register_all_totals_count_confirmed_bills_only_and_discarded_has_its_ow
 
 
 def test_confirmed_bill_cannot_be_cancelled_by_reopen_and_discard(isolated_env) -> None:
-    from app.ledger.settings_service import set_pin
+    from app.people.service import set_pin
 
     client = _client()
     sup_id, bill_id, version = _draft()

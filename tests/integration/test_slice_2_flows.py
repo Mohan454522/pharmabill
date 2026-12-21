@@ -7,10 +7,9 @@ import re
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
-from app.ledger.bill_service import confirm_bill, create_draft_bill
-from app.ledger.models import CreditNote, Payment
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import list_suppliers
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.payments.models import CreditNote, Payment
+from app.suppliers.service import list_suppliers
 from app.main import create_app
 
 

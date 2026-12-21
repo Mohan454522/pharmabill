@@ -5,8 +5,9 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
-from app.ledger.models import Bill, Staff
-from app.ledger.staff_service import create_staff
+from app.bills.models import Bill
+from app.people.models import Staff
+from app.people.service import create_staff
 from tests.integration.test_audit_week_fixes import _client, _confirm_data, _draft
 
 

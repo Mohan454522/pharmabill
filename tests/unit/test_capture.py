@@ -18,7 +18,7 @@ from app.capture.service import (
     store_uploaded_file,
 )
 from app.core.db import db_session
-from app.ledger.bill_service import create_draft_bill, discard_draft
+from app.bills.service import create_draft_bill, discard_draft
 
 
 def _sample_png_bytes() -> bytes:

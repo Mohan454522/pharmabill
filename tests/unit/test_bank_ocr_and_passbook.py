@@ -8,23 +8,18 @@ import pytest
 
 from app.core.db import db_session
 from app.core.ids import today_iso
-from app.ledger.bank_service import (
+from app.bank.service import (
     create_bank_account,
     get_bank_account_summary,
     get_bank_passbook,
     record_bank_transaction,
     void_bank_transaction,
 )
-from app.ledger.bill_service import confirm_bill, create_draft_bill, search_bill_register, void_bill
-from app.ledger.ledger_service import (
-    apply_on_account_credit,
-    get_bill_settlement_map,
-    get_supplier_balance_summary,
-    record_payment,
-)
-from app.ledger.pdf_export import render_bill_register_pdf_bytes
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import add_supplier_alias, create_supplier, match_supplier
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, void_bill
+from app.bills.register import render_bill_register_pdf_bytes, search_bill_register
+from app.payments.service import apply_on_account_credit, record_payment
+from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
+from app.suppliers.service import add_supplier_alias, create_supplier, match_supplier
 from app.ocr.bank_ocr import extract_bank_proof, parse_bank_proof_text
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample"

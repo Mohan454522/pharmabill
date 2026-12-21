@@ -2,33 +2,31 @@
 
 from __future__ import annotations
 
-from app.ledger.reports_service import build_period_summary_report, resolve_period_dates
+from app.reports.service import build_period_summary_report
+from app.core.periods import resolve_period_dates
 
 import pytest
 
 from app.core.audit import AuditLog
 from app.core.db import db_session
 from app.core.ids import today_iso
-from app.core.money import fmt_rupees
-from app.ledger.bill_service import (
-    BillValidationError,
-    DuplicateBillError,
-    VersionConflictError,
+from app.core.money import fmt_rupees, parse_rupees_to_minor
+from app.core.errors import InputError, VersionConflictError
+from app.bills.service import (
+    BillUpdateInput,
     compute_total_mismatch,
     confirm_bill,
     create_draft_bill,
+    DuplicateBillError,
     edit_confirmed_bill,
     list_bill_revisions,
-    parse_rupees_to_minor,
     reopen_bill_as_draft,
     save_draft_bill,
-    search_bill_register,
     void_bill,
 )
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.settings_service import ensure_default_settings
-from app.ledger.staff_service import create_staff
-from app.ledger.supplier_service import create_supplier
+from app.bills.register import search_bill_register
+from app.people.service import create_staff, ensure_default_settings
+from app.suppliers.service import create_supplier
 
 
 def test_money_conversion_precision() -> None:
@@ -52,7 +50,7 @@ def test_confirm_duplicate_reopen_and_register_search(isolated_env) -> None:
         save_draft_bill(db, bill_id=bill.id, form_data=BillUpdateInput(bill_no="SAA 28599"), staff_id=staff.id)
 
         # Confirm fails if required fields missing
-        with pytest.raises(BillValidationError):
+        with pytest.raises(InputError):
             confirm_bill(
                 db,
                 bill_id=bill.id,
@@ -181,7 +179,7 @@ def test_slice_1b_duplicate_override_version_conflict_edit_void_and_month_summar
 
         # Duplicate bill blocked without override, and override requires non-empty reason
         b2 = create_draft_bill(db, staff_id=anita.id)
-        with pytest.raises(BillValidationError):
+        with pytest.raises(InputError):
             confirm_bill(
                 db,
                 bill_id=b2.id,
@@ -258,7 +256,7 @@ def test_slice_1b_duplicate_override_version_conflict_edit_void_and_month_summar
         assert summary_before["billed_minor"] == 107500
 
         # Void b1 (two-step reason required) removes from active monthly total & register all
-        with pytest.raises(BillValidationError):
+        with pytest.raises(InputError):
             void_bill(db, bill_id=b1.id, reason="   ", staff_id=anita.id)
 
         void_bill(db, bill_id=b1.id, reason="Entered wrong invoice", expected_version=edited_b1.version, staff_id=anita.id)

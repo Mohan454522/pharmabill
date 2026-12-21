@@ -6,10 +6,9 @@ import json
 from pathlib import Path
 
 from app.core.db import db_session
-from app.ledger.bill_service import confirm_bill, create_draft_bill
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.staff_service import create_staff
-from app.ledger.supplier_service import create_supplier
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.people.service import create_staff
+from app.suppliers.service import create_supplier
 from app.ocr.eval import _group_csv_rows, _extract_expected_map
 from app.ocr.learn import build_correction_report, write_suggested_rules
 from app.ocr.rules_loader import find_matching_rule, load_rules

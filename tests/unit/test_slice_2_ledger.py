@@ -7,27 +7,21 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.db import db_session
 from app.core.ids import new_id
-from app.ledger.bill_service import (
+from app.bills.service import (
+    BillUpdateInput,
     confirm_bill,
     create_draft_bill,
     edit_confirmed_bill,
     reopen_bill_as_draft,
     void_bill,
 )
-from app.ledger.ledger_service import (
-    VersionConflictError,
-    build_supplier_statement,
-    create_credit_note,
-    get_bill_settlement_map,
-    get_supplier_balance_summary,
-    record_payment,
-    render_statement_pdf_bytes,
-    update_payment_allocations,
-    void_credit_note,
-)
-from app.ledger.models import Payment, PaymentAllocation
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import create_supplier, update_supplier
+from app.core.errors import VersionConflictError
+from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
+from app.payments.credit_notes import create_credit_note, void_credit_note
+from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
+from app.payments.service import record_payment, update_payment_allocations
+from app.payments.models import Payment, PaymentAllocation
+from app.suppliers.service import create_supplier, update_supplier
 
 
 def _assert_supplier_invariant(db, supplier_id: str) -> None:

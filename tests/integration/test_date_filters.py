@@ -8,10 +8,10 @@ from fastapi.testclient import TestClient
 
 from app.core.db import db_session
 from app.core.ids import today_iso
-from app.ledger.bill_service import confirm_bill, create_draft_bill
-from app.ledger.reports_service import build_bills_report, build_period_summary_report, resolve_period_choice
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import create_supplier
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.reports.service import build_bills_report, build_period_summary_report
+from app.core.periods import resolve_period_choice
+from app.suppliers.service import create_supplier
 from app.main import create_app
 
 

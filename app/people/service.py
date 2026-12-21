@@ -7,9 +7,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.audit import record_audit
-from app.core.ids import utc_now_iso
-from app.ledger.models import Setting
+from app.core.audit import AuditLog, record_audit
+from app.core.ids import new_id, utc_now_iso
+from app.people.models import Setting, Staff
+from sqlalchemy import func, select
+from app.core.errors import VersionConflictError
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "shop_name": "",
@@ -154,3 +156,93 @@ def unlock_token_ok(db: Session, token: str | None, now_ts: int) -> bool:
         return False
     good = hmac.new(secret.encode(), expires_txt.encode(), hashlib.sha256).hexdigest()
     return hmac.compare_digest(good, sig)
+
+
+def check_record_version(
+    db: Session,
+    *,
+    entity: str,
+    entity_id: str,
+    current_version: int,
+    updated_at: str,
+    expected_version: int | None,
+) -> None:
+    """Enforce optimistic-lock version check naming who modified first (PRD 4.2 #3)."""
+    if expected_version is None or expected_version == current_version:
+        return
+    latest_log = db.scalar(
+        select(AuditLog)
+        .where(AuditLog.entity == entity, AuditLog.entity_id == entity_id)
+        .order_by(AuditLog.time.desc(), AuditLog.id.desc())
+        .limit(1)
+    )
+    who = "another staff member"
+    when = updated_at
+    if latest_log is not None:
+        when = latest_log.time
+        if latest_log.staff_id:
+            st = db.get(Staff, latest_log.staff_id)
+            if st is not None:
+                who = st.name
+    raise VersionConflictError(entity_id, who, when)
+
+
+def list_active_staff(db: Session) -> list[Staff]:
+    """Return active staff members sorted alphabetically."""
+    stmt = select(Staff).where(Staff.active.is_(True)).order_by(Staff.name.asc())
+    return list(db.scalars(stmt).all())
+
+
+def has_any_staff(db: Session) -> bool:
+    """Return True if at least one staff member exists."""
+    count = db.scalar(select(func.count(Staff.id))) or 0
+    return count > 0
+
+
+def get_staff_by_id(db: Session, staff_id: str | None) -> Staff | None:
+    """Look up an active staff record by ULID."""
+    if not staff_id:
+        return None
+    staff = db.get(Staff, staff_id)
+    if staff is not None and staff.active:
+        return staff
+    return None
+
+
+def create_staff(
+    db: Session,
+    *,
+    name: str,
+    role: str = "staff",
+    actor_staff_id: str | None = None,
+    device_label: str = "unknown",
+) -> Staff:
+    """Create a new staff member (case-insensitive uniqueness check)."""
+    clean_name = " ".join(name.strip().split())
+    if not clean_name:
+        raise ValueError("Staff name cannot be empty.")
+
+    existing = db.scalar(select(Staff).where(func.lower(Staff.name) == clean_name.lower()))
+    if existing is not None:
+        raise ValueError(f"Staff member '{clean_name}' already exists.")
+
+    staff = Staff(
+        id=new_id(),
+        name=clean_name,
+        active=True,
+        role=role,
+        created_at=utc_now_iso(),
+    )
+    db.add(staff)
+    db.flush()
+
+    record_audit(
+        db,
+        action="staff.create",
+        entity="staff",
+        entity_id=staff.id,
+        staff_id=actor_staff_id or staff.id,
+        device_label=device_label,
+        after={"id": staff.id, "name": staff.name, "role": staff.role},
+    )
+    return staff

@@ -12,19 +12,21 @@ from alembic.config import Config as AlembicConfig
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app.bank.routes import router as bank_router
+from app.bills.routes import router as bills_router
+from app.capture.routes import router as documents_router
 from app.core.backup import BackupScheduler
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import configure_database, db_session
-from app.ledger.settings_service import ensure_default_settings
 from app.ocr.worker import get_ocr_worker, reparse_stored_lines
+from app.payments.routes import router as payments_router
+from app.people.access import pin_middleware
+from app.people.routes import router as people_router
+from app.people.service import ensure_default_settings
+from app.reports.routes import router as reports_router
+from app.suppliers.routes import router as suppliers_router
 from app.web.deps import STATIC_DIR
-from app.web.routes_bank import router as bank_router
-from app.web.routes_bills import router as bills_router
-from app.web.routes_home import router as home_router
-from app.web.routes_reports import router as reports_router
-from app.web.routes_settings import pin_middleware
-from app.web.routes_settings import router as settings_router
-from app.web.routes_suppliers import router as suppliers_router
+from app.web.home import router as home_router
 
 logger = logging.getLogger("pharmabill")
 
@@ -89,12 +91,9 @@ def create_app(*, run_startup_migrations: bool = True) -> FastAPI:
     )
     app.state.started_at = format_local_started_at()
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    app.include_router(home_router)
-    app.include_router(suppliers_router)
-    app.include_router(bank_router)
-    app.include_router(reports_router)
-    app.include_router(bills_router)
-    app.include_router(settings_router)
+    for router in (home_router, suppliers_router, payments_router, bank_router, reports_router,
+                   documents_router, bills_router, people_router):
+        app.include_router(router)
     app.middleware("http")(pin_middleware)
     return app
 

@@ -15,13 +15,10 @@ from app.core.config import get_settings
 from app.core.db import db_session
 from app.core.ids import new_id, utc_now_iso
 from app.core.storage import FileStorage
-from app.ledger.bill_service import (
-    apply_ocr_result_to_draft,
-    get_bill,
-    mark_ocr_failed_on_draft,
-)
-from app.ledger.settings_service import get_setting, get_shop_name
-from app.ledger.supplier_service import match_supplier
+from app.ocr.drafts import apply_ocr_result_to_draft, mark_ocr_failed_on_draft
+from app.bills.service import get_bill
+from app.people.service import get_setting, get_shop_name
+from app.suppliers.service import match_supplier
 from app.ocr.engine import (
     DocumentOcrResult,
     PageOcrResult,
@@ -297,9 +294,9 @@ def reparse_stored_lines(db: Session) -> int:
     only through Edit (with history). Skips any draft where staff corrected a line.
     Returns the number of bills updated.
     """
-    from app.ledger.bill_service import replace_ocr_lines
-    from app.ledger.models import Bill, BillLine
-    from app.ledger.settings_service import set_setting
+    from app.bills.lines import replace_ocr_lines
+    from app.bills.models import Bill, BillLine
+    from app.people.service import set_setting
     from app.ocr.lines import extract_lines
     from app.ocr.parser import _group_spans_into_rows
 

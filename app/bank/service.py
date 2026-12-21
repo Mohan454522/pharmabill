@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
 from app.core.ids import new_id, today_iso, utc_now_iso
-from app.ledger.models import BankAccount, BankTransaction
+from app.bank.models import BankAccount, BankTransaction
 
 
 @dataclass(frozen=True)

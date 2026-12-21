@@ -20,8 +20,11 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.db import db_session
 from app.core.money import fmt_rupees
-from app.ledger.bill_service import list_confirmed_bills_with_ocr_drafts
 from app.ocr.eval import EVAL_FIELDS, _field_matches
+import json
+from sqlalchemy import select
+from app.bills.models import Bill
+from app.suppliers.models import Supplier
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _LABEL_BEFORE_VAL_RE = re.compile(
@@ -401,3 +404,14 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def list_confirmed_bills_with_ocr_drafts(db: Session) -> list[tuple[Bill, Supplier | None]]:
+    """Return confirmed bills that have saved OCR draft payloads paired with their supplier."""
+    stmt = (
+        select(Bill, Supplier)
+        .outerjoin(Supplier, Bill.supplier_id == Supplier.id)
+        .where(Bill.status == "confirmed", Bill.ocr_draft_json.is_not(None))
+        .order_by(Bill.confirmed_at.desc(), Bill.id.desc())
+    )
+    return [(bill, supplier) for bill, supplier in db.execute(stmt).all()]

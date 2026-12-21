@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from app.core.errors import InputError
 
 _DOT_MATRIX_RE = re.compile(r"-?\d+-\d{2}")
 _CURRENCY_RE = re.compile(r"₹|inr|rs\.?", re.IGNORECASE)
@@ -70,3 +71,13 @@ def fmt_rupees(
     whole, paise = divmod(abs(int(minor)), 100)
     whole_txt = _indian_group(whole) if grouped else str(whole)
     return f"{sign}{prefix}{whole_txt}.{paise:02d}"
+
+
+def parse_rupees_to_minor(raw: str | None) -> int | None:
+    """Convert rupees typed by staff to integer paise (strict: at most 2 decimals, no rounding)."""
+    if raw is None or not str(raw).strip():
+        return None
+    minor = to_paise(raw, strict=True)
+    if minor is None:
+        raise InputError(f"Invalid amount: {raw}")
+    return minor

@@ -8,11 +8,17 @@ from sqlalchemy.exc import IntegrityError
 from app.core.audit import AuditLog
 from app.core.db import db_session
 from app.core.ids import new_id, utc_now_iso
-from app.ledger.bill_service import get_dashboard_summary, normalise_bill_no
-from app.ledger.models import Bill
-from app.ledger.settings_service import ensure_default_settings, get_setting
-from app.ledger.staff_service import create_staff, has_any_staff, list_active_staff
-from app.ledger.supplier_service import create_supplier, match_supplier, update_supplier
+from app.web.home import get_dashboard_summary
+from app.bills.service import normalise_bill_no
+from app.bills.models import Bill
+from app.people.service import (
+    create_staff,
+    ensure_default_settings,
+    get_setting,
+    has_any_staff,
+    list_active_staff,
+)
+from app.suppliers.service import create_supplier, match_supplier, update_supplier
 
 
 def test_staff_and_settings_lifecycle(isolated_env) -> None:

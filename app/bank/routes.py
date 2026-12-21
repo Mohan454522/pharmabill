@@ -14,8 +14,8 @@ from app.capture.image_ops import UnsupportedFileError
 from app.core.db import get_db
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
-from app.core.money import fmt_rupees
-from app.ledger.bank_service import (
+from app.core.money import fmt_rupees, parse_rupees_to_minor
+from app.bank.service import (
     create_bank_account,
     get_bank_account,
     get_bank_passbook,
@@ -24,8 +24,10 @@ from app.ledger.bank_service import (
     update_bank_account,
     void_bank_transaction,
 )
-from app.ledger.ledger_service import BillValidationError, parse_rupees_to_minor
-from app.ledger.models import BankTransaction, Payment, Supplier
+from app.core.errors import InputError
+from app.bank.models import BankTransaction
+from app.payments.models import Payment
+from app.suppliers.models import Supplier
 from app.web.deps import (
     build_base_context,
     extract_device_label,
@@ -174,7 +176,7 @@ def create_bank_account_route(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except (ValueError, BillValidationError) as exc:
+    except (ValueError, InputError) as exc:
         db.rollback()
         return RedirectResponse(url=f"/bank?error={quote_plus(str(exc))}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -221,7 +223,7 @@ def edit_bank_account_route(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except (ValueError, BillValidationError) as exc:
+    except (ValueError, InputError) as exc:
         db.rollback()
         return RedirectResponse(
             url=f"/bank?account_id={account_id}&error={quote_plus(str(exc))}",
@@ -340,7 +342,7 @@ async def record_bank_tx_route(
             device_label=extract_device_label(request),
         )
         db.commit()
-    except (ValueError, BillValidationError) as exc:
+    except (ValueError, InputError) as exc:
         db.rollback()
         return RedirectResponse(
             url=f"/bank?account_id={account_id}&error={quote_plus(str(exc))}",

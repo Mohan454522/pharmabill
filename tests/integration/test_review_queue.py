@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.core.db import db_session
-from app.ledger.bill_service import count_drafts, create_draft_bill
-from app.ledger.supplier_service import create_supplier
+from app.bills.service import count_drafts, create_draft_bill
+from app.suppliers.service import create_supplier
 from app.main import create_app
 
 

@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.db import db_session
-from app.ledger.bank_service import create_bank_account, list_bank_accounts
-from app.ledger.models import Supplier
-from app.ledger.settings_service import get_setting
+from app.bank.service import create_bank_account, list_bank_accounts
+from app.suppliers.models import Supplier
+from app.people.service import get_setting
 from app.ocr.bank_ocr import parse_bank_proof_text
-from app.web.routes_bank import _slip_kind
+from app.bank.routes import _slip_kind
 from tests.integration.test_audit_week_fixes import _client, _draft
 from tests.integration.test_roles import _set_pin, _staff_device
 
@@ -84,7 +84,7 @@ def test_reading_a_withdrawal_slip_prefills_withdrawal(isolated_env, monkeypatch
     async def fake_read(db, upload):
         return SimpleNamespace(id="01SLIPDOC00000000000000000"), parse_bank_proof_text("ATM WITHDRAWAL\nRs 5000\n")
 
-    monkeypatch.setattr("app.web.routes_bank.store_and_read_proof_file", fake_read)
+    monkeypatch.setattr("app.bank.routes.store_and_read_proof_file", fake_read)
     r = owner.post(f"/bank/{acc_id}/read-slip", files={"slip_file": ("slip.jpg", b"x", "image/jpeg")})
     assert r.status_code == 200
     assert re.search(r'value="withdrawal" checked', r.text)

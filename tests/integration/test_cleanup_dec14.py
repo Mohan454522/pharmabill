@@ -9,18 +9,18 @@ from fastapi.testclient import TestClient
 
 from app.core.db import db_session
 from app.core.ids import local_day_utc_bounds, today_iso
-from app.ledger.bill_service import (
-    DuplicateBillError,
-    apply_ocr_result_to_draft,
+from app.bills.service import (
+    BillUpdateInput,
     confirm_bill,
     create_draft_bill,
+    DuplicateBillError,
     edit_confirmed_bill,
     get_bill,
-    list_bill_lines,
     save_draft_bill,
 )
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import create_supplier
+from app.ocr.drafts import apply_ocr_result_to_draft
+from app.bills.lines import list_bill_lines
+from app.suppliers.service import create_supplier
 from app.main import create_app
 from app.ocr.lines import ParsedLine
 from app.ocr.parser import ParsedBill

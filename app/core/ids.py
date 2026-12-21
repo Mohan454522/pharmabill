@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, UTC
 
 from ulid import ULID
 
 from app.core.config import get_settings
+from app.core.errors import InputError
 
 # Month names as printed on bills ("Nov", "NOV", "Sept") -> month number. Look up with .lower()[:3].
 MONTH_NUMBERS = {
@@ -87,3 +88,13 @@ def fmt_datetime(ts: str | None, *, empty: str = "–") -> str:
     hour = local.hour % 12 or 12
     year = "" if local.year == datetime.now(shop_tz()).year else f" {local.year}"
     return f"{local.day} {local:%b}{year}, {hour}:{local:%M} {'am' if local.hour < 12 else 'pm'}"
+
+
+def validate_iso_date(val: str | None, field_label: str) -> str:
+    """Validate required YYYY-MM-DD date string."""
+    if not val:
+        raise InputError(f"{field_label} is required.")
+    try:
+        return date.fromisoformat(val.strip()).isoformat()
+    except ValueError as exc:
+        raise InputError(f"{field_label} must be YYYY-MM-DD.") from exc

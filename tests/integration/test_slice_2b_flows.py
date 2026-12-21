@@ -10,12 +10,11 @@ import pytest
 from app.capture.models import Document
 from app.core.db import db_session
 from app.core.ids import today_iso
-from app.ledger.bank_service import get_bank_account_summary, list_bank_accounts
-from app.ledger.bill_service import confirm_bill, create_draft_bill
-from app.ledger.ledger_service import get_supplier_balance_summary
-from app.ledger.models import Payment
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import format_aliases_csv, list_suppliers
+from app.bank.service import get_bank_account_summary, list_bank_accounts
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.payments.settlement import get_supplier_balance_summary
+from app.payments.models import Payment
+from app.suppliers.service import format_aliases_csv, list_suppliers
 from app.main import create_app
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample"

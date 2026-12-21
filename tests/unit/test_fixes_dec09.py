@@ -11,33 +11,19 @@ from app.core.db import acquire_write_lock, db_session, get_session_factory
 from app.core.ids import fmt_date, fmt_datetime, local_day_utc_bounds, today_iso
 from app.core.keys import bill_no_key
 from app.core.money import fmt_rupees, to_paise
-from app.ledger.bank_service import (
-    create_bank_account,
-    get_bank_account_summary,
-    void_bank_transaction,
-)
-from app.ledger.bill_service import (
-    LineInput,
-    apply_ocr_result_to_draft,
-    confirm_bill,
-    create_draft_bill,
-    get_dashboard_summary,
-    list_bill_lines,
-    reopen_bill_as_draft,
-    save_bill_lines,
-    search_bill_register,
-)
-from app.ledger.ledger_service import (
-    BillValidationError,
-    get_bill_settlement_map,
-    get_supplier_balance_summary,
-    record_payment,
-    void_payment,
-)
-from app.ledger.medicine_service import search_lines
-from app.ledger.models import BankTransaction, BillRevision
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import create_supplier
+from app.bank.service import create_bank_account, get_bank_account_summary, void_bank_transaction
+from app.bills.lines import LineInput, list_bill_lines, save_bill_lines
+from app.ocr.drafts import apply_ocr_result_to_draft
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, reopen_bill_as_draft
+from app.web.home import get_dashboard_summary
+from app.bills.register import search_bill_register
+from app.core.errors import InputError
+from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
+from app.payments.service import record_payment, void_payment
+from app.bills.medicines import search_lines
+from app.bank.models import BankTransaction
+from app.bills.models import BillRevision
+from app.suppliers.service import create_supplier
 from app.ocr.engine import PageOcrResult, TextSpan
 from app.ocr.lines import extract_lines, parse_expiry
 from app.ocr.parser import ParsedBill, _group_spans_into_rows
@@ -92,7 +78,7 @@ def test_void_payment_restores_pending_and_reverses_bank(isolated_env) -> None:
         with pytest.raises(ValueError):
             void_bank_transaction(db, tx_id=tx.id, reason="oops")
 
-        with pytest.raises(BillValidationError):
+        with pytest.raises(InputError):
             void_payment(db, payment_id=pay.id, reason="  ")
         void_payment(db, payment_id=pay.id, reason="Typed 5,000 as 50,000")
         db.commit()
@@ -115,7 +101,7 @@ def test_home_totals_match_supplier_pages_even_with_inactive_supplier(isolated_e
         b.active = False  # no screen deactivates suppliers yet; the totals must still agree
         db.commit()
         dash = get_dashboard_summary(db)
-        from app.ledger.ledger_service import list_supplier_balance_summaries
+        from app.payments.settlement import list_supplier_balance_summaries
 
         assert dash.total_pending_minor == sum(s.pending_minor for s in list_supplier_balance_summaries(db))
         assert dash.total_pending_minor == 40000  # Active Co only: 100 opening + 300 bill
@@ -151,7 +137,7 @@ def test_reopen_as_draft_keeps_a_revision(isolated_env) -> None:
 
 
 def test_bill_numbers_with_different_punctuation_are_duplicates(isolated_env) -> None:
-    from app.ledger.bill_service import DuplicateBillError
+    from app.bills.service import DuplicateBillError
 
     with db_session() as db:
         sup = create_supplier(db, name="Dup Co", gstin=None)
@@ -180,7 +166,7 @@ def test_lines_save_protect_from_ocr_and_batch_search(isolated_env) -> None:
         [ln] = list_bill_lines(db, bill.id)
 
         # Staff fix the batch, add a line, and the expiry must look like MM/YY.
-        with pytest.raises(BillValidationError):
+        with pytest.raises(InputError):
             save_bill_lines(db, bill_id=bill.id, rows=[LineInput(ln.id, "DOLO 650 TAB", "DL1235", "13/99", "", "", "")])
         db.rollback()
         changed = save_bill_lines(

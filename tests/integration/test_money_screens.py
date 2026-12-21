@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from app.core.db import db_session
 from app.core.ids import today_iso
-from app.ledger.bill_service import confirm_bill, create_draft_bill
-from app.ledger.ledger_service import create_credit_note, record_payment
-from app.ledger.models import CreditNote, Payment, Supplier
-from app.ledger.schemas import BillUpdateInput
-from app.ledger.supplier_service import create_supplier
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.payments.credit_notes import create_credit_note
+from app.payments.service import record_payment
+from app.payments.models import CreditNote, Payment
+from app.suppliers.models import Supplier
+from app.suppliers.service import create_supplier
 from tests.integration.test_audit_week_fixes import _client
 from tests.integration.test_roles import _staff_device
 

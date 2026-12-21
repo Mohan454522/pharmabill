@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from app.core.db import db_session
-from app.ledger.models import Bill
-from app.web.routes_bills import _ocr_label
+from app.bills.models import Bill
+from app.bills.routes.drafts import _ocr_label
 from tests.integration.test_audit_week_fixes import _client, _confirm_data, _draft
 from tests.integration.test_roles import _staff_device
 

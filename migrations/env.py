@@ -5,15 +5,18 @@ from __future__ import annotations
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, event, pool
 
+import app.bank.models  # noqa: F401
+import app.bills.models  # noqa: F401
 import app.capture.models  # noqa: F401
 import app.core.audit  # noqa: F401
-import app.ledger.models  # noqa: F401
 import app.ocr.models  # noqa: F401
+import app.payments.models  # noqa: F401
+import app.people.models  # noqa: F401
+import app.suppliers.models  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base, _configure_sqlite_connection
-from sqlalchemy import event
 
 config = context.config
 

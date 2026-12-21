@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from app.core.db import db_session
-from app.ledger.bank_service import create_bank_account, record_bank_transaction
-from app.ledger.bill_service import confirm_bill, create_draft_bill
-from app.ledger.reports_service import build_bank_report
-from app.ledger.schemas import BillUpdateInput
+from app.bank.service import create_bank_account, record_bank_transaction
+from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
+from app.reports.service import build_bank_report
 
 
 def _confirmed_bill(db, supplier_id: str, bill_no: str, total_minor: int, bill_date: str = "2026-11-15", **extra):
@@ -35,9 +34,9 @@ def test_all_banks_report_opening_and_closing_follow_the_date_range(isolated_env
 
 
 def test_cash_vs_bank_split_is_the_same_in_summary_and_payments_report(isolated_env) -> None:
-    from app.ledger.ledger_service import record_payment
-    from app.ledger.reports_service import build_payments_report, build_period_summary_report
-    from app.ledger.supplier_service import create_supplier
+    from app.payments.service import record_payment
+    from app.reports.service import build_payments_report, build_period_summary_report
+    from app.suppliers.service import create_supplier
 
     with db_session() as db:
         sup = create_supplier(db, name="Split Co", gstin=None)
@@ -54,15 +53,13 @@ def test_cash_vs_bank_split_is_the_same_in_summary_and_payments_report(isolated_
 
 
 def test_paid_means_money_paid_and_settled_adds_credit_notes_everywhere(isolated_env) -> None:
-    from app.ledger.bill_service import search_bill_register
-    from app.ledger.ledger_service import (
-        build_supplier_statement,
-        create_credit_note,
-        get_supplier_balance_summary,
-        record_payment,
-    )
-    from app.ledger.reports_service import build_bills_report, build_period_summary_report
-    from app.ledger.supplier_service import create_supplier
+    from app.bills.register import search_bill_register
+    from app.suppliers.statement import build_supplier_statement
+    from app.payments.credit_notes import create_credit_note
+    from app.payments.settlement import get_supplier_balance_summary
+    from app.payments.service import record_payment
+    from app.reports.service import build_bills_report, build_period_summary_report
+    from app.suppliers.service import create_supplier
 
     with db_session() as db:
         sup = create_supplier(db, name="Words Co", gstin=None)
@@ -86,9 +83,9 @@ def test_paid_means_money_paid_and_settled_adds_credit_notes_everywhere(isolated
 
 
 def test_gst_totals_count_only_confirmed_bills_and_summary_uses_register_dates(isolated_env) -> None:
-    from app.ledger.bill_service import search_bill_register
-    from app.ledger.reports_service import build_bills_report, build_period_summary_report
-    from app.ledger.supplier_service import create_supplier
+    from app.bills.register import search_bill_register
+    from app.reports.service import build_bills_report, build_period_summary_report
+    from app.suppliers.service import create_supplier
 
     with db_session() as db:
         sup = create_supplier(db, name="Gst Co", gstin=None)
@@ -110,9 +107,9 @@ def test_gst_totals_count_only_confirmed_bills_and_summary_uses_register_dates(i
 
 
 def test_due_date_is_stored_on_confirm_and_credit_day_changes_do_not_move_it(isolated_env) -> None:
-    from app.ledger.bill_service import edit_confirmed_bill, get_bill
-    from app.ledger.ledger_service import get_bill_settlement_map
-    from app.ledger.supplier_service import create_supplier
+    from app.bills.service import edit_confirmed_bill, get_bill
+    from app.payments.settlement import get_bill_settlement_map
+    from app.suppliers.service import create_supplier
 
     with db_session() as db:
         slow = create_supplier(db, name="Thirty Co", gstin=None, credit_days=30)
@@ -138,7 +135,7 @@ def test_migration_backfills_due_dates_of_confirmed_bills_only_once(isolated_env
     from alembic import command
     from alembic.config import Config
 
-    from app.ledger.supplier_service import create_supplier
+    from app.suppliers.service import create_supplier
 
     with db_session() as db:
         sup = create_supplier(db, name="Old Co", gstin=None, credit_days=21)
@@ -157,7 +154,7 @@ def test_migration_backfills_due_dates_of_confirmed_bills_only_once(isolated_env
     command.downgrade(cfg, "20261219_0008")
     command.upgrade(cfg, "head")  # running twice changes nothing more
 
-    from app.ledger.models import Bill
+    from app.bills.models import Bill
 
     with db_session() as db:
         assert db.get(Bill, old_id).due_date == "2026-10-22"
@@ -166,7 +163,7 @@ def test_migration_backfills_due_dates_of_confirmed_bills_only_once(isolated_env
 
 
 def test_bank_entries_before_the_opening_date_are_not_added_to_the_opening_balance(isolated_env) -> None:
-    from app.ledger.bank_service import get_bank_account_summary, get_bank_passbook
+    from app.bank.service import get_bank_account_summary, get_bank_passbook
 
     with db_session() as db:
         acc = create_bank_account(db, name="Shop", opening_balance_minor=100000, opening_balance_date="2026-11-10")
@@ -192,13 +189,14 @@ def test_rupee_text_with_currency_marks_and_strict_form_input() -> None:
     import pytest
 
     from app.core.money import to_paise
-    from app.ledger.ledger_service import BillValidationError, parse_rupees_to_minor
+    from app.core.errors import InputError
+    from app.core.money import parse_rupees_to_minor
 
     for text, paise in [("500/-", 50000), ("Rs.500/-", 50000), ("INR 500", 50000), ("₹ 1,250.50/-", 125050), ("rs 12.5", 1250)]:
         assert to_paise(text) == paise and parse_rupees_to_minor(text) == paise
     assert to_paise("1e3") is None and to_paise("10.125") == 1013  # OCR keeps rounding bills' 3rd decimal
     for typed in ("1e3", "10.125", "1.5.0"):
-        with pytest.raises(BillValidationError):
+        with pytest.raises(InputError):
             parse_rupees_to_minor(typed)
 
 
@@ -208,9 +206,10 @@ def test_line_edits_on_a_confirmed_bill_keep_before_and_after_and_a_restorable_r
     from sqlalchemy import select
 
     from app.core.audit import AuditLog
-    from app.ledger.bill_service import LineInput, edit_confirmed_bill, list_bill_lines
-    from app.ledger.models import BillRevision
-    from app.ledger.supplier_service import create_supplier
+    from app.bills.lines import LineInput, list_bill_lines
+    from app.bills.service import edit_confirmed_bill
+    from app.bills.models import BillRevision
+    from app.suppliers.service import create_supplier
 
     with db_session() as db:
         sup = create_supplier(db, name="Lines Co", gstin=None)
@@ -233,15 +232,15 @@ def test_line_edits_on_a_confirmed_bill_keep_before_and_after_and_a_restorable_r
 
 
 def test_rereading_stored_lines_touches_drafts_only(isolated_env, monkeypatch) -> None:
-    from app.ledger import bill_service
+    from app.bills import lines as bill_lines
     from app.ocr import lines as ocr_lines
     from app.ocr import worker
-    from app.ledger.supplier_service import create_supplier
+    from app.suppliers.service import create_supplier
 
     rewritten: list[str] = []
     monkeypatch.setattr(worker, "_collect_bill_pages", lambda db, bill_id: (["page"], []))
     monkeypatch.setattr(ocr_lines, "extract_lines", lambda pages, grouper: [])
-    monkeypatch.setattr(bill_service, "replace_ocr_lines", lambda db, bill_id, lines: rewritten.append(bill_id))
+    monkeypatch.setattr(bill_lines, "replace_ocr_lines", lambda db, bill_id, lines: rewritten.append(bill_id))
     with db_session() as db:
         sup = create_supplier(db, name="Reread Co", gstin=None)
         done = _confirmed_bill(db, sup.id, "R-1", 1000)
@@ -256,14 +255,11 @@ def test_rebalancing_audits_each_payment_and_credit_note_allocation_list(isolate
     from sqlalchemy import select
 
     from app.core.audit import AuditLog
-    from app.ledger.bill_service import edit_confirmed_bill
-    from app.ledger.ledger_service import (
-        apply_on_account_credit,
-        create_credit_note,
-        rebalance_supplier_opening_allocations,
-        record_payment,
-    )
-    from app.ledger.supplier_service import create_supplier
+    from app.bills.service import edit_confirmed_bill
+    from app.payments.service import apply_on_account_credit, record_payment
+    from app.payments.credit_notes import create_credit_note
+    from app.payments.rebalance import rebalance_supplier_opening_allocations
+    from app.suppliers.service import create_supplier
 
     def history(entity_id: str, action: str) -> list[tuple[list, list]]:
         db.flush()
@@ -309,8 +305,8 @@ def test_rebalancing_audits_each_payment_and_credit_note_allocation_list(isolate
 def test_supplier_edit_with_blank_boxes_keeps_credit_days_and_opening(isolated_env) -> None:
     from fastapi.testclient import TestClient
 
-    from app.ledger.models import Supplier
-    from app.ledger.supplier_service import create_supplier
+    from app.suppliers.models import Supplier
+    from app.suppliers.service import create_supplier
     from app.main import create_app
 
     client = TestClient(create_app(run_startup_migrations=False))
@@ -331,9 +327,11 @@ def test_supplier_edit_with_blank_boxes_keeps_credit_days_and_opening(isolated_e
 
 
 def test_supplier_edit_and_bank_void_take_the_write_lock_and_rebalance_opening(isolated_env, monkeypatch) -> None:
-    from app.ledger import bank_service, supplier_service
-    from app.ledger.ledger_service import get_supplier_balance_summary, record_payment
-    from app.ledger.supplier_service import create_supplier, update_supplier
+    from app.bank import service as bank_service
+    from app.suppliers import service as supplier_service
+    from app.payments.settlement import get_supplier_balance_summary
+    from app.payments.service import record_payment
+    from app.suppliers.service import create_supplier, update_supplier
 
     locked: list[str] = []
     monkeypatch.setattr(supplier_service, "acquire_write_lock", lambda db: locked.append("supplier"))
@@ -354,7 +352,7 @@ def test_supplier_edit_and_bank_void_take_the_write_lock_and_rebalance_opening(i
 def test_ledger_has_one_rupee_formatter_and_no_unused_exclude_parameter() -> None:
     import inspect
 
-    from app.ledger import ledger_service
+    from app.payments import settlement as ledger_service
 
     assert not hasattr(ledger_service, "format_minor_rupees")  # app.core.money.fmt_rupees is the one
     for fn in (ledger_service.get_bill_settlement_map, ledger_service.list_open_items_for_supplier,
