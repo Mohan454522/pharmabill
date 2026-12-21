@@ -19,7 +19,7 @@ from app.ledger.supplier_service import format_aliases_csv, list_suppliers
 from app.main import create_app
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "sample"
-GPAY_IMG = SAMPLE_DIR / "Screenshot_2026-12-04-12-33-22-971_com.google.android.apps.nbu.paisa.user.jpg"
+GPAY_IMG = SAMPLE_DIR / "gpay.jpg"
 SLIP_IMG = SAMPLE_DIR / "IMG_20261204_123127.jpg"
 
 

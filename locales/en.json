@@ -578,7 +578,8 @@
     "saved_tx_banner": "Bank entry saved.",
     "voided_tx_banner": "Bank entry voided.",
     "slip_read_banner": "Slip read. Check the entry and save it.",
-    "slip_notes": "Cash or cheque deposit slip"
+    "slip_notes": "Cash or cheque deposit slip",
+    "in_opening": "In opening balance"
   },
   "reports": {
     "download_pdf": "Download PDF",
