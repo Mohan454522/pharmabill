@@ -33,7 +33,7 @@ def search_bill_register(
     sort_by: str = "date_desc",
     date_field: str = "entered",
 ) -> dict[str, Any]:
-    """Slice 2 FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings.
+    """FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings.
 
     Which day a bill belongs to (date_field):
     - "entered" (default): the day it was received in the shop (received_date, else the day it was
@@ -41,7 +41,7 @@ def search_bill_register(
     - "bill": the supplier's invoice date. Only the GST register uses it, as GST returns need.
     - "confirmed": the day it was confirmed.
     Totals and groups count confirmed bills only (drafts are listed, counted apart), in the ledger
-    words (see ledger_service): paid_minor, credit_notes_minor, settled_minor (= paid + credit
+    words (see payments/settlement.py): paid_minor, credit_notes_minor, settled_minor (= paid + credit
     notes), pending_minor, plus taxable_minor and tax_minor for the GST register.
     """
     stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)

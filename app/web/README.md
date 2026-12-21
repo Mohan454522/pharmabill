@@ -1,12 +1,6 @@
-# Web Module
+# web: the shell
 
-Screens follow `docs/design.md` (tokens, components, `_ui.html` macros); `docs/screens.md` says what each screen does.
-
-Server-rendered HTML (Jinja2) with unified single-font CSS (`app.css`) and progressive vanilla JS (`app.js`):
-- `deps.py`: Template setup, i18n/money/expiry/preset/proof-OCR helpers, static asset mtime cache-busting (`get_static_version`), central `release_notes` context injection for the `base.html` top-corner hover badge, active staff cookie & device label resolution.
-- `routes_home.py`: First-run bootstrap (first person = Owner), Start page with LAN URL + QR code, monthly billed, Total Paid / Pending, and live Bank Balance card, health endpoint.
-- `routes_suppliers.py`: All suppliers (`suppliers_list.html`), one supplier's ledger (`supplier_detail.html`, `_supplier_form.html`, `_suppliers_tabs.html`), Pay a supplier and Change split (`payment_form.html`, `_alloc_table.html`, `/payments/new`, `/payments/{id}/edit`; proof OCR prefill), Void payment, credit notes (`credit_note_form.html`), statements (`supplier_statement.html` + PDF). Voids and split saves return to a checked local `next`.
-- `routes_bank.py`: Bank accounts and passbook (`bank.html`: account chips, entry sheet started from a slip photo, owner account add/edit and void dialogs, period filter, exports).
-- `routes_reports.py`: list pages `/payments` (`payments_list.html`), `/gst` (`gst.html`), `/dues` (`dues.html`), and `/reports/export.pdf|csv` for every report (also the Home summary and the bank passbook).
-- `routes_bills.py`: One Add Bill form for phone and PC (each photo a bill, or tick "one bill"; a photo already in the app is skipped), Drafts list with "Already entered" tag and Discard, with live 1.2s polling, Review & Confirmed View with editable medicine lines (`_lines_table.html`), **Batch Search** (`/batch-search`, `batch_search.html`), document ULID preview/original endpoints, and full Bill Register (`bill_register.html` + `/bills/pdf`: filters, `Today`/`This Week`/`This Month` presets, 6 sort orders, Totals Bar, Group By Date/Supplier/Month, and filtered multi-supplier A4 PDF export).
-- `routes_settings.py`: Settings page (`/settings`: shop name, default credit days, give 0-day suppliers the default, owner PIN, staff list) and who-can-do-what: staff picker (`/staff/pick`, `/staff/select`: the Owner's name needs the PIN), `/staff/add` (owner), and `pin_middleware` with `OWNER_PATH_RE` (owner only + PIN) and `STAFF_MONEY_PATH_RE` (PIN while the owner's switch is on), `/unlock`.
+- `deps.py` one Jinja loader (`app/web/templates` + every `app/<feature>/templates`), template globals (`t`, `rupees`, `format_expiry`), `get_current_staff`, `guard_staff`, `build_base_context`, `safe_next` / `local_next` / `with_banner`, `BANNERS`, `store_and_read_proof_file` (save a proof photo and read it).
+- `home.py` `/` (Home), `/qr.png`, `/backup`, `/health`; `get_dashboard_summary`.
+- `templates/` `base.html` (shell), `_ui.html` (macros), `_period.html` (date filter), `start.html` (Home). Design rules: `docs/design.md`.
+- `static/` `css/app.css` (all styles), `js/app.js`.

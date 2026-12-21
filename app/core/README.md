@@ -1,13 +1,10 @@
-# Core Module
+# core: the shared kernel (imports no feature)
 
-Shared infrastructure only:
-- `config.py`: Application settings and LAN IP discovery.
-- `ids.py`: ULID generation and ISO 8601 time/date helpers (`local_day_utc_bounds` for "today" filters).
-- `money.py`: the one place that parses and formats rupee amounts (`to_paise`, `fmt_rupees`).
-- `keys.py`: match keys for bill numbers and batch numbers (`bill_no_key`, `batch_no_key`).
-- `i18n.py`: Locale loader (`locales/en.json`).
-- `db.py`: SQLAlchemy 2.x base, engine factory (SQLite WAL + foreign keys), session helpers, `acquire_write_lock` (call before any money write).
-- `storage.py`: `FileStorage` interface and atomic local SHA-256 implementation (`save_original`, `save_preview`, `save_derived`).
-- `audit.py`: Immutable `AuditLog` model and `record_audit` helper.
-- `ctl.py`: Windows-friendly background server lifecycle controller (`start`, `stop`, `restart`, `status`) with PID (`data/pharmabill.pid`) and log (`data/pharmabill.log`) tracking.
-- `release_notes.py`: Central mtime-cached `CHANGELOG.md` parser (`get_release_notes`, `parse_changelog_entry`) powering the top-corner version hover summary in `base.html`.
+- `config.py` settings (`get_settings`), `get_lan_ip`. `db.py` engine (SQLite WAL + foreign keys), `db_session`, `get_db`, `acquire_write_lock` (call before any money write).
+- `ids.py` ULIDs, shop-time dates (`today_iso`, `local_day_utc_bounds`, `fmt_date`), `validate_iso_date`, `parse_expiry` (expiry = last day of month).
+- `money.py` the one place for rupees: `to_paise`, `fmt_rupees`, `parse_rupees_to_minor` (typed amounts, strict).
+- `keys.py` match keys and checks: `bill_no_key`, `batch_no_key`, `medicine_key`, `validate_gstin_checksum`.
+- `errors.py` `InputError` (bad input, shown to the user), `VersionConflictError` (page out of date).
+- `periods.py` the date filter rule of every page (`resolve_period_choice`, `PERIOD_KEYS`).
+- `audit.py` `AuditLog`, `record_audit`. `pdf.py` A4 table PDF (`render_table_pdf`). `i18n.py` `t()` over `locales/en.json`.
+- `storage.py` files kept by SHA-256, atomic writes. `backup.py` daily copies. `ctl.py` start/stop/status (Control Panel). `release_notes.py` CHANGELOG for the version badge.

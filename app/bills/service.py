@@ -406,7 +406,7 @@ def edit_confirmed_bill(
     device_label: str = "unknown",
     lines: list[LineInput] | None = None,
 ) -> Bill:
-    """FR-REV-06 [1B]: Edit a confirmed bill with optimistic version lock & BillRevision.
+    """FR-REV-06: Edit a confirmed bill with optimistic version lock & BillRevision.
 
     The revision is taken before the medicine lines change, so it holds the old lines too.
     """
@@ -536,7 +536,7 @@ def void_bill(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Bill:
-    """FR-REV-05 / D20 [1B] & D22 [2]: Void a bill cleanly moving allocations to on_account."""
+    """FR-REV-05 / D20 & D22: Void a bill cleanly moving allocations to on_account."""
     acquire_write_lock(db)
     clean_reason = (reason or "").strip()
     if not clean_reason:
@@ -597,7 +597,7 @@ def reopen_bill_as_draft(
     device_label: str = "unknown",
     reason: str | None = None,
 ) -> Bill:
-    """FR-REV-12 [1A] & D22 [2]: Reopen a mistakenly confirmed bill to draft, moving allocations to on_account."""
+    """FR-REV-12 & D22: Reopen a mistakenly confirmed bill to draft, moving allocations to on_account."""
     acquire_write_lock(db)
     bill = get_bill(db, bill_id)
     if bill is None:

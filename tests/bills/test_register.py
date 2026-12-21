@@ -62,7 +62,7 @@ def test_bill_lists_markup(isolated_env) -> None:
     miss = client.get("/batch-search", params={"q": "d650x", "mode": "medicine", "partial": 1}).text
     assert "/batch-search?mode=both&amp;q=d650x" in miss
 
-    # GST register (gst.html with the context routes_reports gives /gst): no payment columns or filter.
+    # GST register (gst.html with the context reports/routes.py gives /gst): no payment columns or filter.
     gst = client.get("/gst", params={"period": "all"})
     assert gst.status_code == 200
     page = gst.text

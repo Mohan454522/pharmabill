@@ -1,3 +1,6 @@
-# Capture Module
+# capture: stored pages
 
-Owns uploaded document pages (`Document` model with `page_role`, `copy_label`), magic-byte validation (`JPG`, `PNG`, `WEBP`, `PDF`, friendly `HEIC` rejection), SHA-256 original preservation & same-photo detection (`find_duplicate_by_sha256`: pages on other, not void bills), multi-page PDF PNG previews, derived server-side page rotation (`rotate_document` keeping originals untouched), page reordering (`reorder_bill_documents` / `move_bill_document`), and soft-delete with sequential page re-numbering.
+- `models.py` `Document` (one page: original file by SHA-256, preview, rotation, page number, soft delete).
+- `image_ops.py` file type by magic bytes (JPG, PNG, WEBP, PDF; HEIC refused with a message), previews, rotation copies.
+- `service.py` `store_uploaded_file`, `find_duplicate_by_sha256` (same photo on another live bill), `rotate_bill_document`, `move_bill_document`, `soft_delete_document` (pages renumbered). Originals are never changed.
+- `routes.py` `/documents/{id}/preview` and `/documents/{id}/original`.

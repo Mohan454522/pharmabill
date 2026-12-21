@@ -1,4 +1,4 @@
-"""Supplier lookup, creation, and Slice 2 full master maintenance."""
+"""Supplier master: lookup and matching (GSTIN, name, aliases), add, edit, aliases."""
 
 from __future__ import annotations
 
@@ -191,7 +191,7 @@ def create_supplier(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Supplier:
-    """Create a supplier record (Slice 1A inline Add & Slice 2 full supplier fields).
+    """Create a supplier record (from the Suppliers page or inline on a bill).
 
     Credit days left blank (None) take the shop's default from Settings (21 unless changed),
     so new suppliers' bills can become overdue.

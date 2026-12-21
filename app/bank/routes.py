@@ -1,4 +1,4 @@
-"""Bank Accounts, Deposit Slip OCR & Shop Passbook Ledger routes (Slice 2B)."""
+"""Bank page: accounts, passbook with period filter, entries (also from a slip photo), void."""
 
 from __future__ import annotations
 

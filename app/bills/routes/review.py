@@ -329,7 +329,7 @@ def rotate_bill_page_route(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """FR-CAP-02 / FR-CAP-03 [1B]: Rotate derived preview + working copy while original stays unchanged."""
+    """FR-CAP-02 / FR-CAP-03: Rotate derived preview + working copy while original stays unchanged."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
@@ -365,7 +365,7 @@ def move_bill_page_route(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """FR-CAP-02 [1B]: Move page left/right within a multi-page draft bill."""
+    """FR-CAP-02: Move page left/right within a multi-page draft bill."""
     guard = guard_staff(db, staff)
     if guard:
         return guard

@@ -140,7 +140,7 @@ async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Doc
     return doc, parsed
 
 
-# ?banner=key after a redirect -> the toast text (also read by the Payments list, routes_reports.py).
+# ?banner=key after a redirect -> the toast text (also read by the Payments list, reports/routes.py).
 BANNERS = {
     "created": "suppliers.saved_supplier_banner",
     "updated": "suppliers.saved_supplier_banner",

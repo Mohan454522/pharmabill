@@ -10,7 +10,7 @@ from app.core.ids import new_id, utc_now_iso
 
 
 class BankAccount(Base):
-    """Shop bank account (e.g., Bank of Baroda Current A/c) tracked from Slice 2B."""
+    """Shop bank account (e.g., Bank of Baroda Current A/c)."""
 
     __tablename__ = "bank_accounts"
 

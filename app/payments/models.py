@@ -10,7 +10,7 @@ from app.core.ids import new_id, utc_now_iso
 
 
 class Payment(Base):
-    """Supplier payment recorded in Slice 2 with retry-safe idempotency, adjustment, bank link & proof."""
+    """A payment to a supplier: retry-safe (request_id), adjustment, bank link and proof photo."""
 
     __tablename__ = "payments"
 

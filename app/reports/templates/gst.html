@@ -3,7 +3,7 @@
 {% from "_period.html" import period_picker with context %}
 {% block title %}{{ page_title }} - {{ shop_name or t("app.name") }}{% endblock %}
 
-{# GET /gst (routes_reports._report_page, report "bills"): confirmed bills by invoice date for the accountant.
+{# GET /gst (reports/routes.py _report_page, report "bills"): confirmed bills by invoice date for the accountant.
    Payment state (pending, status) is All bills' job, so it is not filtered or shown here. #}
 {% block content %}
 {% call page_header(page_title, filters_desc) %}

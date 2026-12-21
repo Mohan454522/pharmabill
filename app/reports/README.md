@@ -1,0 +1,6 @@
+# reports: read-only reports and exports
+
+- `service.py` `build_period_summary_report`, `build_payments_report`, `build_dues_aging_report` (1-15 / 16-30 / 31-60 / 60+ days), `build_bills_report` (GST register), `build_credit_notes_report`, `build_bank_report`. Same numbers as the ledger: they call `payments.settlement`, never recompute.
+- `export.py` every report as CSV (Excel, UTF-8 BOM) and A4 PDF.
+- `routes.py` list pages `/payments`, `/gst`, `/dues`; `/reports/export.pdf|csv`; `/reports?report=...` redirects old bookmarks.
+- Templates: `payments_list.html`, `gst.html`, `dues.html`.

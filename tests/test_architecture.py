@@ -21,7 +21,7 @@ ALLOWED = {
     "web": {"core", "people", "bank", "suppliers", "payments", "bills", "reports", "capture", "ocr"},
 }
 # A feature may read another feature's tables (models.py); only these may call its services.
-MODELS_ONLY = {("payments", "suppliers"), ("payments", "bills"), ("suppliers", "bills"), ("bills", "ocr")}
+MODELS_ONLY = {("payments", "suppliers"), ("payments", "bills"), ("suppliers", "bills"), ("bills", "ocr"), ("bills", "capture")}
 
 
 def _module(path: Path) -> str:

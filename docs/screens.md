@@ -4,7 +4,7 @@ Scope: every screen is rebuilt; Python services, the data each route passes, and
 Look and components (colours, type, spacing, dialog, chips, tab bar) live in `docs/design.md`.
 This file says **what** is on each screen, **in what order**, and **what goes away**.
 Roles: **Owner** and **Staff**. `is_owner` is in every template context. Owner-only controls are
-not rendered for staff (the server also blocks them: `OWNER_PATH_RE` in `routes_settings.py`).
+not rendered for staff (the server also blocks them: `OWNER_PATH_RE` in `app/people/access.py`).
 "PIN" below means: the server may send the person to `/unlock` first (owner actions once a PIN is set;
 staff money entries only while the owner's switch is ON). Screens never ask for the PIN themselves.
 
@@ -22,7 +22,7 @@ label says "Amount (₹)"); `to_paise` already strips commas and ₹ so pasted g
 `fmt_rupees(grouped=True)` today gives Western grouping (`184,200.00`, Python `{:,}`), and templates call
 `format_minor` which is ungrouped. **Needed (shell, before packages):** an `indian` grouping in
 `app/core/money.py::fmt_rupees` and one Jinja global `rupees(minor)` → `₹1,84,200.00` (or `–` for None).
-Keep `format_minor` only for `value=""` of inputs. PDF (`pdf_export.fmt_rs_pdf`) switches to the same grouping.
+Keep `format_minor` only for `value=""` of inputs. PDF (`core/pdf.fmt_rs_pdf`) switches to the same grouping.
 
 **Dates.** Show `19 Dec 2026`; in lists of this year `19 Dec`; timestamps `19 Dec, 4:05 pm` (local time,
 never the raw ISO `2026-12-19T10:35:00` seen today in revisions and "confirmed at"). Inputs stay
@@ -84,7 +84,7 @@ drop the footer); the "Add bill" button inside the review header (the menu has i
 **Phone vs PC:** tiles 2×2 on phone, 4 across on PC.
 **Actions:** none besides the tiles (+ Add bill is the menu button).
 **States:** banner `backup_done`/`backup_failed` as a toast.
-**Today:** `GET /` `routes_home.start_page` → `start.html`. Context: `summary`, `month`, `default_bank_summary`, `last_backup`, `backup_second_place`, `banner`.
+**Today:** `GET /` `web/home.start_page` → `start.html`. Context: `summary`, `month`, `default_bank_summary`, `last_backup`, `backup_second_place`, `banner`.
 **Remove/merge:** nothing removed; QR/LAN info already lives in Settings.
 **Backend needed:** `overdue_minor` (from `build_dues_aging_report(db, status_filter="all")["totals"]["overdue_minor"]`); `pin_set` (owner nudge).
 
@@ -304,7 +304,7 @@ Credit notes tab totals: count, credit notes ₹, expiry returns ₹, total; row
 **Remove/merge:** nothing lost; gains row actions that today exist only inside one supplier's ledger.
 Own template `payments_list.html`.
 **Backend needed:** void payment / void credit note / save split redirect to a safe `next` (e.g. back to
-`/payments?...`) instead of always the supplier ledger; reuse `_safe_next` from `routes_settings.py`.
+`/payments?...`) instead of always the supplier ledger; reuse `safe_next` from `app/web/deps.py`.
 
 ### 4.2 Pay a supplier
 **Purpose:** record one payment and which bills it settles, fastest from a GPay/cheque photo. **Who:** everyone (PIN if switch ON).
@@ -468,7 +468,7 @@ fix the no-op `slip_prefill["kind"]`.
 
 **Step 0 (shell, the design-system agent, merged first):** `docs/design.md`, `base.html` (tab bar/rail,
 person menu, toast, the confirm `<dialog>`, Export menu), new macro file `_ui.html` (`export_menu`,
-`confirm_button`, `status_chip`, `empty_state`, `money`), `_period.html`, `start.html` + `routes_home.py`,
+`confirm_button`, `status_chip`, `empty_state`, `money`), `_period.html`, `start.html` + `web/home.py`,
 `deps.py`, `app/core/money.py`, the shared parts of `app.css` and `app.js`. It also **pre-creates**, in order,
 empty marked sections in `app.css` and `app.js` and the empty locale groups below, so each package only
 edits between its own markers (non-adjacent hunks merge cleanly). Shell owns locale groups `app`, `nav`,
@@ -476,10 +476,10 @@ edits between its own markers (non-adjacent hunks merge cleanly). Shell owns loc
 
 | Package | Templates (owns, may create/delete) | Python (owns) | `app.js` section | Locale groups |
 |---|---|---|---|---|
-| **P1 Bill check** (2.1-2.4) | `bill_new.html`, `drafts.html`, `bill_review.html`, `_lines_table.html` | `routes_bills.py` | `// == P1 bills-check ==` (today §1-§6: upload queue, viewer, touched fields, inline supplier, OCR polling, drafts polling) | `capture`, `drafts`, `review`, `lines` |
+| **P1 Bill check** (2.1-2.4) | `bill_new.html`, `drafts.html`, `bill_review.html`, `_lines_table.html` | `bills/routes/` | `// == P1 bills-check ==` (today §1-§6: upload queue, viewer, touched fields, inline supplier, OCR polling, drafts polling) | `capture`, `drafts`, `review`, `lines` |
 | **P2 Bill lists** (2.5-2.8) | `bill_register.html`, `medicines.html`, `batch_search.html`, `_batch_results.html`, `_bills_tabs.html`, new `gst.html` | none (needs no route change) | `// == P2 bills-lists ==` (batch live search) | `register`, `medicines`, `batch_search`, `bills_tabs`, new `gst` |
-| **P3 Suppliers + Payments** (3.x, 4.x) | `suppliers.html` → `suppliers_list.html` + `supplier_detail.html`, `supplier_statement.html`, `credit_note_form.html`, `payment_form.html`, new `payments_list.html`, `dues.html`; deletes `report_page.html` last | `routes_suppliers.py`, `routes_reports.py` | `// == P3 money ==` (§7 pay form combobox/split, supplier search, statement print) | `suppliers`, `payments`, `payments_list`, `reports`, new `dues` |
-| **P4 Bank + Settings + People** (5.x, 6, 7.x) | `bank.html`, `settings.html`, `pick_staff.html`, `unlock.html`, `bootstrap.html`, `owner_only.html` | `routes_bank.py`, `routes_settings.py` | `// == P4 bank-people ==` (bank entry sheet, PIN pad) | `bank`, `settings`, `pin`, `staff_picker`, `bootstrap`, `owner_only` |
+| **P3 Suppliers + Payments** (3.x, 4.x) | `suppliers.html` → `suppliers_list.html` + `supplier_detail.html`, `supplier_statement.html`, `credit_note_form.html`, `payment_form.html`, new `payments_list.html`, `dues.html`; deletes `report_page.html` last | `suppliers/routes.py`, `payments/routes.py`, `reports/routes.py` | `// == P3 money ==` (§7 pay form combobox/split, supplier search, statement print) | `suppliers`, `payments`, `payments_list`, `reports`, new `dues` |
+| **P4 Bank + Settings + People** (5.x, 6, 7.x) | `bank.html`, `settings.html`, `pick_staff.html`, `unlock.html`, `bootstrap.html`, `owner_only.html` | `bank/routes.py`, `people/routes.py` | `// == P4 bank-people ==` (bank entry sheet, PIN pad) | `bank`, `settings`, `pin`, `staff_picker`, `bootstrap`, `owner_only` |
 
 Rules for shared files:
 1. **`app.css`**: add rules only between `/* == Pn … == */` and `/* == end Pn == */`; class names prefixed
@@ -492,6 +492,6 @@ Rules for shared files:
 4. **`base.html`, `_ui.html`, `_period.html`, `deps.py`, `money.py`**: read-only for packages.
 5. **Tests**: each package updates the integration tests that hit its own routes; P3 owns the three tests
    that post to `/suppliers/{id}/pay`. Everyone runs the full `pytest` before handing back.
-6. **`report_page.html`**: P2 copies the GST part to `gst.html`, P3 the rest; `routes_reports.py` (P3)
+6. **`report_page.html`**: P2 copies the GST part to `gst.html`, P3 the rest; `reports/routes.py` (P3)
    maps `/gst` → `gst.html` from the start; P3 deletes `report_page.html` once P2 reports done.
 7. Old CSS/JS that only served a screen is deleted by that screen's package in the same change (AGENTS rule 6).

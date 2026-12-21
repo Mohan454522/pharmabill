@@ -59,7 +59,7 @@ def build_period_summary_report(
 ) -> dict[str, Any]:
     """Build consolidated Period Business Overview across Bills, Payments, Credit Notes, Bank & Supplier Dues.
 
-    Money words as in ledger_service: paid_minor (net of adjustments), credit_notes_minor, settled_minor
+    Money words as in payments/settlement.py: paid_minor (net of adjustments), credit_notes_minor, settled_minor
     (= both); paid_cash_minor is the amount paid out, split cash/bank by is_bank_payment.
     """
     clean_q = (query or "").strip().lower()

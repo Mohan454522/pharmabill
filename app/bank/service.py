@@ -1,4 +1,4 @@
-"""Shop Bank Account & Passbook Ledger Service (Slice 2B)."""
+"""Bank accounts and passbook entries; the passbook with its running balance."""
 
 from __future__ import annotations
 

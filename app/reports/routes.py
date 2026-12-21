@@ -246,7 +246,7 @@ def _report_page(request: Request, db: Session, staff, filters: ReportFilters) -
             "modes": get_payment_modes(db),
             "bank_accounts": list_bank_accounts(db),
             "error": error or request.query_params.get("error"),
-            # After a void / split save from this list (routes_suppliers.py sends ?banner=key back here).
+            # After a void / split save from this list (payments/routes.py sends ?banner=key back here).
             "banner": t(BANNERS[key]) if (key := request.query_params.get("banner", "")) in BANNERS else None,
         }
     )

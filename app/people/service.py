@@ -1,4 +1,4 @@
-"""Install-wide settings management."""
+"""People and shop settings: staff, key/value settings, the owner PIN, and who saved a record first."""
 
 from __future__ import annotations
 

@@ -290,7 +290,7 @@ def rotate_bill_document(
     device_label: str = "unknown",
     storage: FileStorage | None = None,
 ) -> Document:
-    """FR-CAP-02 / FR-CAP-03 [1B]: Rotate bill document while validating bill ownership."""
+    """FR-CAP-02 / FR-CAP-03: Rotate bill document while validating bill ownership."""
     return rotate_document(
         db,
         doc_id=doc_id,
@@ -310,7 +310,7 @@ def reorder_bill_documents(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> list[Document]:
-    """FR-CAP-02 [1B]: Reorder active pages of a bill sequentially (1..N)."""
+    """FR-CAP-02: Reorder active pages of a bill sequentially (1..N)."""
     docs = list_active_documents(db, bill_id)
     if not docs:
         return []

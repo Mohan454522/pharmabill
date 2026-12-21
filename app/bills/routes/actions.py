@@ -327,7 +327,7 @@ def edit_confirmed_bill_route(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """FR-REV-06 / FR-REV-10 [1B]: Edit a confirmed bill with optimistic version lock & BillRevision."""
+    """FR-REV-06 / FR-REV-10: Edit a confirmed bill with optimistic version lock & BillRevision."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
@@ -424,7 +424,7 @@ def void_bill_route(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """FR-REV-05 / D20 [1B]: Two-step Void confirmation (audited, never hard-deleted)."""
+    """FR-REV-05 / D20: Two-step Void confirmation (audited, never hard-deleted)."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
@@ -471,7 +471,7 @@ def reopen_bill_route(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """FR-REV-12 [1A]: Reopen a mistakenly confirmed bill as draft."""
+    """FR-REV-12: Reopen a mistakenly confirmed bill as draft."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
