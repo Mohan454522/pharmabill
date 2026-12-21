@@ -6,15 +6,15 @@ import re
 from types import SimpleNamespace
 
 import pytest
-from tests.integration.test_audit_week_fixes import _client, _draft
-from tests.integration.test_roles import _set_pin, _staff_device
 
 from app.bank.routes import _slip_kind
-from app.bank.service import create_bank_account, list_bank_accounts
+from app.bank.service import create_bank_account, list_bank_accounts, record_bank_transaction
 from app.core.db import db_session
 from app.ocr.bank_ocr import parse_bank_proof_text
 from app.people.service import get_setting
 from app.suppliers.models import Supplier
+from tests.integration.test_audit_week_fixes import _client, _draft
+from tests.integration.test_roles import _set_pin, _staff_device
 
 
 def _account() -> str:
@@ -136,3 +136,17 @@ def test_pin_switch_needs_a_pin_and_pin_screen_says_press_again(isolated_env) ->
                    headers={"referer": f"http://testserver/bank?account_id={acc_id}"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].endswith("&again=1")
     assert "press the button again" in phone.get(r.headers["location"]).text
+
+
+def test_passbook_shows_entries_before_the_opening_date_without_crashing(isolated_env) -> None:
+    owner = _client()
+    with db_session() as db:
+        acc = create_bank_account(
+            db, name="Shop current", bank_name="Test Bank", opening_balance_minor=100000, opening_balance_date="2026-12-10"
+        )
+        record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-12-01", kind="deposit", signed_amount_minor=5000)
+        db.commit()
+        acc_id = acc.id
+    page = owner.get("/bank", params={"bank_account_id": acc_id, "period": "all"})
+    assert page.status_code == 200
+    assert "In opening balance" in page.text

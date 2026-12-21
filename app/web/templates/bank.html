@@ -156,7 +156,7 @@
           <td class="num" data-label="{{ t('bank.col_in') }}">{{ money(tx.signed_amount_minor) if tx.signed_amount_minor > 0 else "–" }}</td>
           <td class="num" data-label="{{ t('bank.col_out') }}">{{ money(-tx.signed_amount_minor) if tx.signed_amount_minor < 0 else "–" }}</td>
           <td class="num" data-label="{{ t('bank.col_balance') }}">
-            {% if is_void %}{{ status_chip("void") }}{% else %}<strong>{{ money(row.running_minor, "text-bad" if row.running_minor < 0 else "") }}</strong>{% endif %}
+            {% if is_void %}{{ status_chip("void") }}{% elif row.running_minor is none %}<span class="muted">{{ t("bank.in_opening") }}</span>{% else %}<strong>{{ money(row.running_minor, "text-bad" if row.running_minor < 0 else "") }}</strong>{% endif %}
           </td>
           <td class="no-print bk-row-end">
             {% if tx.document_id %}<a class="btn btn-ghost btn-sm" href="/documents/{{ tx.document_id }}/preview?page=1" target="_blank" rel="noopener">{{ t("bank.view_proof") }}</a>{% endif %}

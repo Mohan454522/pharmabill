@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from tests.integration.test_audit_week_fixes import _client
-
 from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
 from app.core.db import db_session
 from app.suppliers.service import create_supplier
+from tests.integration.test_audit_week_fixes import _client
 
 
 def test_suppliers_opens_as_a_table_of_all_suppliers_with_overdue(isolated_env) -> None:

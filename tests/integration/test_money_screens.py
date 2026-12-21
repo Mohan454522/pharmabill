@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from tests.integration.test_audit_week_fixes import _client
-from tests.integration.test_roles import _staff_device
-
 from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
 from app.core.db import db_session
 from app.core.ids import today_iso
@@ -13,6 +10,8 @@ from app.payments.models import CreditNote, Payment
 from app.payments.service import record_payment
 from app.suppliers.models import Supplier
 from app.suppliers.service import create_supplier
+from tests.integration.test_audit_week_fixes import _client
+from tests.integration.test_roles import _staff_device
 
 
 def _supplier_with_payment_and_credit_note():
