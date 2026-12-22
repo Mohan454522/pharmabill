@@ -185,7 +185,7 @@ def test_supplier_edit_and_bank_void_take_the_write_lock_and_rebalance_opening(i
         assert getattr(updated, "_rebalanced_on_account_minor") == 30000
         assert get_supplier_balance_summary(db, sup.id).on_account_minor == 30000
 
-        acc = create_bank_account(db, name="Shop", opening_balance_minor=0)
+        acc = create_bank_account(db, bank_name="Test Bank", name="Shop", opening_balance_minor=0)
         tx = record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=100)
         bank_service.void_bank_transaction(db, tx_id=tx.id, reason="typed twice")
         assert locked == ["supplier", "bank"]

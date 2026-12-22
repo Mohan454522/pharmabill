@@ -24,19 +24,19 @@ SLIP_IMG = SAMPLE_DIR / "IMG_20261204_123127.jpg"
 
 def test_parse_bank_proof_text_variants() -> None:
     gpay_res = parse_bank_proof_text(
-        "To MOHANKUMAR\n1,250.50\nCompleted\n4 Dec 2026, 2:10 pm\nUPI transaction ID\n670335980999\nBank of Baroda 3344\n"
+        "To SELVAKUMAR\n1,250.50\nCompleted\n4 Dec 2026, 2:10 pm\nUPI transaction ID\n111122223333\nBank of Baroda 3344\n"
     )
     assert gpay_res.proof_kind == "gpay_upi"
     assert gpay_res.suggested_mode == "UPI"
     assert gpay_res.amount_minor == 125050
     assert gpay_res.tx_date == "2026-12-04"
-    assert gpay_res.reference == "670335980999"
+    assert gpay_res.reference == "111122223333"
     assert gpay_res.bank_name_hint == "Bank of Baroda"
     assert gpay_res.account_number_hint == "3344"
-    assert gpay_res.payee_name == "MOHANKUMAR"
+    assert gpay_res.payee_name == "SELVAKUMAR"
 
     cheque_res = parse_bank_proof_text(
-        "BANK OF BARODA\nIFSC CODE : BARB0TEST01\nA/c. No. 11112222333344\nPay Rajendran\nRupees Five Thousand\n\"000864\" 641012002\n"
+        "BANK OF BARODA\nIFSC CODE : BARB0TEST01\nA/c. No. 11112222333344\nPay Rajendran\nRupees Five Thousand\n\"000864\" 600002002\n"
     )
     assert cheque_res.proof_kind == "cheque"
     assert cheque_res.suggested_mode == "Cheque"
@@ -55,9 +55,10 @@ def test_real_sample_bank_and_gpay_proof_ocr() -> None:
     assert gpay.suggested_mode == "UPI"
     assert gpay.amount_minor == 100000
     assert gpay.tx_date == "2026-12-03"
-    assert gpay.reference == "670335980158"
-    assert gpay.account_number_hint == "8241"
-    assert gpay.payee_name and "MOHANKUMAR" in gpay.payee_name.upper()
+    # The owner's own UPI id, account digits and payee are not written here: check their shape only.
+    assert gpay.reference and len(gpay.reference) == 12 and gpay.reference.isdigit()
+    assert gpay.account_number_hint and len(gpay.account_number_hint) == 4 and gpay.account_number_hint.isdigit()
+    assert gpay.payee_name
 
     cheque = extract_bank_proof(CHEQUE_IMG)
     assert cheque.proof_kind == "cheque"

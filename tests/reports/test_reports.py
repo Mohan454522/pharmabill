@@ -181,8 +181,8 @@ def test_home_totals_match_supplier_pages_even_with_inactive_supplier(isolated_e
 
 def test_all_banks_report_opening_and_closing_follow_the_date_range(isolated_env) -> None:
     with db_session() as db:
-        a = create_bank_account(db, name="A", opening_balance_minor=100000, opening_balance_date="2026-01-01")
-        b = create_bank_account(db, name="B", opening_balance_minor=100000, opening_balance_date="2026-01-01")
+        a = create_bank_account(db, bank_name="Test Bank", name="A", opening_balance_minor=100000, opening_balance_date="2026-01-01")
+        b = create_bank_account(db, bank_name="Test Bank", name="B", opening_balance_minor=100000, opening_balance_date="2026-01-01")
         record_bank_transaction(db, bank_account_id=a.id, tx_date="2026-02-10", kind="deposit", signed_amount_minor=50000)
         record_bank_transaction(db, bank_account_id=b.id, tx_date="2026-03-10", kind="deposit", signed_amount_minor=20000)
         db.commit()
@@ -199,7 +199,7 @@ def test_cash_vs_bank_split_is_the_same_in_summary_and_payments_report(isolated_
 
     with db_session() as db:
         sup = create_supplier(db, name="Split Co", gstin=None)
-        bank = create_bank_account(db, name="Shop", opening_balance_minor=1_000_000)
+        bank = create_bank_account(db, bank_name="Test Bank", name="Shop", opening_balance_minor=1_000_000)
         # UPI from the owner's own phone: no shop bank account charged, so it is cash for the shop.
         record_payment(db, supplier_id=sup.id, payment_date="2026-11-20", amount_minor=30000, mode="UPI", bank_account_id="none")
         record_payment(db, supplier_id=sup.id, payment_date="2026-11-20", amount_minor=50000, mode="Cheque", bank_account_id=bank.id)

@@ -30,7 +30,7 @@ _CHEQUE_AMOUNT_RE = re.compile(
     r"(?:[.=]\s*(?P<paise>\d{2}))?\s*(?P<suf>/-|/=|=/-)?(?![\w,])"
 )
 _CHEQUE_AMOUNT_ZONE_RE = re.compile(r"\b(?:PAY|RUPEES)\b", re.IGNORECASE)
-_CHEQUE_SKIP_WORDS = ("IFSC", "BRANCH", "PIN", "A/C", "PRINT", "BARB", "CTS")
+_CHEQUE_SKIP_WORDS = ("IFSC", "BRANCH", "PIN", "A/C", "PRINT", "CTS")
 # Handwritten date boxes: digits, OCR look-alikes, and box borders/gaps between them. "|" is a border, never a 1.
 _BOX_RUN_RE = re.compile(r"[0-9OoIlBSZ](?:[ |]{0,3}[0-9OoIlBSZ])+")
 _BOX_DIGITS = str.maketrans("OoIlBSZ", "0011852")
@@ -144,7 +144,7 @@ def _parse_gpay(lines: list[str], full_text: str) -> ParsedBankProof:
             if amt_minor:
                 break
 
-    # Payee ("To: MOHANKUMAR" or "To MOHANKUMAR") preferred over sender ("From: ...")
+    # Payee ("To: RAJENDRAN" or "To RAJENDRAN") preferred over sender ("From: ...")
     payee: str | None = None
     to_match = re.search(r"\bTo:?\s+([A-Za-z][A-Za-z0-9 .&\-]{1,60}?)(?:\n|$)", full_text)
     if to_match:
@@ -288,11 +288,10 @@ def _parse_deposit_slip(lines: list[str], full_text: str) -> ParsedBankProof:
     cands: list[int] = []
     for ln in lines:
         up = ln.upper()
-        if "ACCOUNT NO" in up or "1800" in ln or "F. NO" in up:
+        # An account number (9+ digits, even when OCR splits it with spaces) is never the amount.
+        if "ACCOUNT NO" in up or "1800" in ln or "F. NO" in up or re.search(r"\d{9,}", ln.replace(" ", "")):
             continue
         for m in re.findall(r"\b(\d{3,7}(?:\.\d{1,2})?)\b", ln):
-            if m.startswith(("2039", "1455", "1800")):
-                continue
             val = _parse_rupee_token_to_minor(m)
             if val and 10000 <= val <= 100000000:
                 cands.append(val)

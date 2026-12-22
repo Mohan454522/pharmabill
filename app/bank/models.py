@@ -10,13 +10,13 @@ from app.core.ids import new_id, utc_now_iso
 
 
 class BankAccount(Base):
-    """Shop bank account (e.g., Bank of Baroda Current A/c)."""
+    """A bank account of the shop (e.g. a current account)."""
 
     __tablename__ = "bank_accounts"
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    bank_name: Mapped[str] = mapped_column(String(120), nullable=False, default="Bank of Baroda")
+    bank_name: Mapped[str] = mapped_column(String(120), nullable=False)
     account_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     ifsc: Mapped[str | None] = mapped_column(String(20), nullable=True)
     opening_balance_minor: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

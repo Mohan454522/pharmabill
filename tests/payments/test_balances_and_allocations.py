@@ -284,7 +284,7 @@ def test_rebalance_on_void_edit_and_reopen(isolated_env) -> None:
 def test_void_payment_restores_pending_and_reverses_bank(isolated_env) -> None:
     with db_session() as db:
         sup = create_supplier(db, name="Void Pharma", gstin=None)
-        bank = create_bank_account(db, name="Shop A/c", opening_balance_minor=1_000_000, opening_balance_date="2026-11-01")
+        bank = create_bank_account(db, bank_name="Test Bank", name="Shop A/c", opening_balance_minor=1_000_000, opening_balance_date="2026-11-01")
         bill = confirmed_bill(db, sup.id, "V-1", 500000)
         pay = record_payment(
             db, supplier_id=sup.id, payment_date="2026-11-20", amount_minor=500000, mode="UPI", bank_account_id=bank.id

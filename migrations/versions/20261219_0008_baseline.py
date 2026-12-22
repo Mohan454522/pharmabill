@@ -3,7 +3,8 @@
 The id is the old 0008 id on purpose: a database already at 0008 sees nothing to do here, and a
 new database gets every table in one step. The statements are the exact schema that 0001-0008
 produced (copied from sqlite_master), so old and new databases are identical.
-Later changes go in new migrations on top.
+Later changes go in new migrations on top. One difference on purpose: bank_accounts.bank_name has no
+default bank here (databases built by the old 0005 still carry one; the app always sets the name).
 
 Revision ID: 20261219_0008
 Revises:
@@ -212,7 +213,7 @@ SCHEMA = (
     """CREATE TABLE bank_accounts (
             id VARCHAR(26) NOT NULL,
             name VARCHAR(120) NOT NULL,
-            bank_name VARCHAR(120) DEFAULT 'Bank of Baroda' NOT NULL,
+            bank_name VARCHAR(120) NOT NULL,
             account_number VARCHAR(40),
             ifsc VARCHAR(20),
             opening_balance_minor INTEGER DEFAULT 0 NOT NULL,

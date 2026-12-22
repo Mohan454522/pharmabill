@@ -8,7 +8,6 @@ Last pushed: `86c0526` (pre-revamp snapshot). Everything after it is local until
 - Owner: open the Control Panel and press 1 (migrates the live database to 0009: due dates on old bills), then try it on phone and PC.
 
 ## Next
-- Remove the owner's bank details still in code defaults (bank name in `bank/service.py`, `bank/models.py`, the baseline migration; an account prefix hint in `ocr/bank_ocr.py`).
 - Staff: rename and remove.
 - Denser phone filters on All bills and Payments.
 - Supplier opening-balance date rule (no live data affected yet).
@@ -16,6 +15,7 @@ Last pushed: `86c0526` (pre-revamp snapshot). Everything after it is local until
 - Restore from backup; Windows launcher with portable Python.
 
 ## Known gaps
+- Git history before beta.24 still holds the old bank details (also in pushed commit `86c0526`); only a history rewrite and force-push would remove them.
 - Some bill layouts give lines without batch or expiry; staff fill them in.
 - The cheque date finder is tuned on one bank's cheque; other banks may leave the date blank (never wrong).
 - A supplier's balance takes about 10 queries; Home, Suppliers, Pay and Dues slow down as suppliers grow.

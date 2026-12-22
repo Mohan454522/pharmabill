@@ -14,6 +14,7 @@ from app.capture.models import Document
 from app.core.db import db_session
 from app.core.ids import today_iso
 from app.main import create_app
+from app.ocr.bank_ocr import extract_bank_proof
 from app.payments.credit_notes import create_credit_note
 from app.payments.models import CreditNote, Payment
 from app.payments.service import record_payment
@@ -244,6 +245,8 @@ def test_real_proof_photo_upload_prefill_and_alias_matching(isolated_env) -> Non
     app = create_app(run_startup_migrations=False)
     client = TestClient(app)
     bootstrap(client)
+    proof = extract_bank_proof(GPAY_IMG)  # the photo's real payee and UPI id are read here, never written in code
+    assert proof.payee_name and proof.reference
 
     client.post(
         "/bank/accounts",
@@ -252,14 +255,14 @@ def test_real_proof_photo_upload_prefill_and_alias_matching(isolated_env) -> Non
     )
     client.post(
         "/suppliers",
-        data={"name": "Madras Wholesale", "aliases": "MOHANKUMAR"},
+        data={"name": "Madras Wholesale", "aliases": proof.payee_name},
         follow_redirects=False,
     )
     with db_session() as db:
         acc_id = list_bank_accounts(db)[0].id
         sup_id = list_suppliers(db)[0].id
 
-    # 1. Global /payments/new-from-proof matches Madras Wholesale via alias MOHANKUMAR from GPay screenshot!
+    # 1. Global /payments/new-from-proof matches Madras Wholesale via the payee alias from the GPay screenshot
     with GPAY_IMG.open("rb") as fh:
         r_gpay = client.post(
             "/payments/new-from-proof",
@@ -268,7 +271,7 @@ def test_real_proof_photo_upload_prefill_and_alias_matching(isolated_env) -> Non
     assert r_gpay.status_code == 200
     assert "Madras Wholesale" in r_gpay.text
     assert "1000.00" in r_gpay.text
-    assert "670335980158" in r_gpay.text
+    assert proof.reference in r_gpay.text
     assert "2026-12-03" in r_gpay.text
 
     # 2. Save Payment using extracted proof_document_id -> links Document cleanly with preview!
@@ -285,7 +288,7 @@ def test_real_proof_photo_upload_prefill_and_alias_matching(isolated_env) -> Non
             "amount_rupees": "1000.00",
             "mode": "UPI",
             "bank_account_id": acc_id,
-            "reference": "670335980158",
+            "reference": proof.reference,
             "proof_document_id": doc_id,
             "split_mode": "auto",
         },

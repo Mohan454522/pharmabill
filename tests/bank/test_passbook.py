@@ -69,14 +69,14 @@ def test_passbook_apply_credit_adjustments_and_register_pdf(isolated_env) -> Non
     )
     assert r_adj.status_code == 303
 
-    # 2. Supplier with D23 advance -Rs 500 and alias "MOHANKUMAR"
+    # 2. Supplier with D23 advance -Rs 500 and alias "SELVAKUMAR"
     r_sup = client.post(
         "/suppliers",
         data={
             "name": "Sri Saravana Agencies",
             "gstin": "33AAACS2222B1Z2",
             "opening_balance_rupees": "-500.00",
-            "aliases": "MOHANKUMAR, Rajendran",
+            "aliases": "SELVAKUMAR, Rajendran",
         },
         follow_redirects=False,
     )
@@ -86,7 +86,7 @@ def test_passbook_apply_credit_adjustments_and_register_pdf(isolated_env) -> Non
         sup_id = sup.id
         # Opening date defaults to today automatically when omitted!
         assert sup.opening_balance_date is not None or sup.opening_balance_minor == -50000
-        assert "MOHANKUMAR" in format_aliases_csv(sup.aliases_json)
+        assert "SELVAKUMAR" in format_aliases_csv(sup.aliases_json)
 
         b1 = create_draft_bill(db, source_channel="manual")
         confirm_bill(
@@ -118,7 +118,7 @@ def test_passbook_apply_credit_adjustments_and_register_pdf(isolated_env) -> Non
             "adjustment_rupees": "-266.00",
             "mode": "UPI",
             "bank_account_id": acc_id,
-            "reference": "670335980158",
+            "reference": "111122224444",
             "split_mode": "auto",
             "save_payee_alias": "1",
             "payee_alias_value": "Saravana Proprietor",
@@ -200,10 +200,10 @@ def test_bank_passbook_payment_adjustments_aliases_and_apply_credit(isolated_env
             gstin="33AAACS1111A1Z1",
             opening_balance_minor=-50000,
             opening_balance_date="2026-12-01",
-            aliases=["Rajendran", "Mohankumar"],
+            aliases=["Rajendran", "Selvakumar"],
         )
         add_supplier_alias(db, supplier_id=sup.id, alias="Saravana Owner")
-        matched, score = match_supplier(db, gstin=None, name="MOHANKUMAR")
+        matched, score = match_supplier(db, gstin=None, name="SELVAKUMAR")
         assert matched is not None and matched.id == sup.id and score == 1.0
 
         # Manual draft defaults bill_date to today_iso()
@@ -253,10 +253,10 @@ def test_bank_passbook_payment_adjustments_aliases_and_apply_credit(isolated_env
             adjustment_minor=-26600,
             mode="UPI",
             bank_account_id=bob.id,
-            reference="670335980158",
+            reference="111122224444",
             allocations=[{"target": "bill", "bill_id": b2.id, "amount_minor": 526600}],
         )
-        # Cash payment does NOT deduct from Bank of Baroda
+        # Cash payment does NOT deduct from the bank account
         b3 = create_draft_bill(db, source_channel="manual")
         confirm_bill(
             db,
@@ -301,10 +301,10 @@ def test_bank_entries_before_the_opening_date_are_not_added_to_the_opening_balan
     from app.bank.service import get_bank_account_summary, get_bank_passbook
 
     with db_session() as db:
-        acc = create_bank_account(db, name="Shop", opening_balance_minor=100000, opening_balance_date="2026-11-10")
+        acc = create_bank_account(db, bank_name="Test Bank", name="Shop", opening_balance_minor=100000, opening_balance_date="2026-11-10")
         old = record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=5000)
         record_bank_transaction(db, bank_account_id=acc.id, tx_date="2026-11-12", kind="deposit", signed_amount_minor=2000)
-        zero = create_bank_account(db, name="New", opening_balance_minor=0, opening_balance_date="2026-11-10")
+        zero = create_bank_account(db, bank_name="Test Bank", name="New", opening_balance_minor=0, opening_balance_date="2026-11-10")
         record_bank_transaction(db, bank_account_id=zero.id, tx_date="2026-11-05", kind="deposit", signed_amount_minor=700)
         db.commit()
 

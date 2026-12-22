@@ -430,7 +430,7 @@
     "f_licence": "Drug licence no.",
     "f_email": "Email",
     "f_aliases": "Other names on GPay / cheques",
-    "f_aliases_ph": "e.g. Rajendran, Mohankumar",
+    "f_aliases_ph": "e.g. Rajendran, Selvakumar",
     "f_aliases_hint": "Separate with commas. Used to match payment photos to this supplier.",
     "f_address": "Address",
     "f_notes": "Notes",

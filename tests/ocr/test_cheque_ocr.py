@@ -17,8 +17,8 @@ TODAY = date(2026, 12, 21)
 
 # Full-page OCR of a real Bank of Baroda cheque photographed sideways; account digits, names and branch made up.
 # "80" on the Rupees row is a sideways leaf number; 21-09-2026 is the printer's date; the date boxes were not read.
-CHEQUE_TEXT = """i  ,  641658
-Bank of Baroda  RTGS / NEFT IFSC CODE : BARB0TEST01  TEST BRANCH,TESTNAGAR 641658  2
+CHEQUE_TEXT = """i  ,  600001
+Bank of Baroda  RTGS / NEFT IFSC CODE : BARB0TEST01  TEST BRANCH,TESTNAGAR 600001  2
 CBS  D  M  M  Y  YYOY
 GTI CURRENT ACCOUNT  KMQTK
 Pay  Or Bearer
@@ -29,7 +29,7 @@ PRINT PVT LTD·HYD/CTS-2010  3FGT  2410  00
 M
 ACCOUNT HOLDER
 CA/2026/SNSP  Payable at par at all branches in India  TEST01  Please sign above
-"000864" 6410120091: 333344" 29
+"000864" 6000020091: 333344" 29
 """
 
 
@@ -43,14 +43,14 @@ def test_cheque_amount_is_the_box_figure_and_print_date_is_ignored() -> None:
 
 
 def test_cheque_amount_marked_with_slash_dash_or_rupee_beats_bigger_stray_figures() -> None:
-    text = 'IFSC CODE : BARB0TEST01\nPay  Or Bearer\nRupees  9000\n₹ 2,410/-\n"000864" 641012009\n'
+    text = 'IFSC CODE : BARB0TEST01\nPay  Or Bearer\nRupees  9000\n₹ 2,410/-\n"000864" 600002009\n'
     assert parse_bank_proof_text(text).amount_minor == 241000
 
 
 def test_cheque_amount_in_words_picks_the_matching_figure() -> None:
     text = (
         "IFSC CODE : BARB0TEST01\nPay  Or Bearer\nRupees Two Thousand Four Hundred Ten Only\n"
-        '2410  9000\n"000864" 641012009\n'
+        '2410  9000\n"000864" 600002009\n'
     )
     assert parse_bank_proof_text(text).amount_minor == 241000
     words_only = "IFSC CODE : BARB0TEST01\nRupees One Lakh Twenty Five Thousand Only\n"
@@ -78,7 +78,7 @@ def test_sideways_text_on_the_amount_row_is_ignored(monkeypatch) -> None:
         span("Rupees", 0.03, 0.31, 0.12, 0.37),
         span("2410", 0.76, 0.38, 0.87, 0.46),
         span("8000", 0.95, 0.37, 0.96, 0.47),
-        span('"000864" 6410120091: 333344" 29', 0.24, 0.89, 0.71, 0.95),
+        span('"000864" 6000020091: 333344" 29', 0.24, 0.89, 0.71, 0.95),
     ]
     page = PageOcrResult(page_no=1, text="", spans=spans, orientation_deg=0)
     page.text = "\n".join(s.text for s in spans[:2]) + "\n2410  8000\n" + spans[-1].text

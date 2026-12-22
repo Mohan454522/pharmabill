@@ -88,7 +88,7 @@ def create_bank_account(
     db: Session,
     *,
     name: str,
-    bank_name: str = "Bank of Baroda",
+    bank_name: str,
     account_number: str | None = None,
     ifsc: str | None = None,
     opening_balance_minor: int = 0,
@@ -101,7 +101,9 @@ def create_bank_account(
     clean_name = " ".join((name or "").strip().split())
     if not clean_name:
         raise ValueError("Account display name is required.")
-    clean_bank = " ".join((bank_name or "").strip().split()) or "Bank of Baroda"
+    clean_bank = " ".join((bank_name or "").strip().split())
+    if not clean_bank:
+        raise ValueError("Bank name is required.")
 
     clean_date = (opening_balance_date or "").strip() or today_iso()
     try:

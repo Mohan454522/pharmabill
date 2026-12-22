@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing a confirmed bill's lines, or how a payment is split, keeps the before and after in the history.
 - Amounts typed as 500/-, Rs.500/- or INR 500 are read right; a third decimal is refused.
 - Old Reports bookmarks open the matching page instead of "not found".
+- Your bank's name and account details are no longer in the program: a new bank account starts blank, and slips and cheques of any bank are read the same way.
 
 ### Changed
 - The code is organised by feature (bills, suppliers, payments, bank, reports, people, OCR), with a test that keeps the parts apart. Nothing changes on screen.
@@ -213,7 +214,7 @@ From the audit report's "Do this week" list. Each fix has a test that failed bef
 
 ### Added
 - **Slice 2B ("Bank Passbook, Proof OCR, Aliases, Adjustments & Register PDF"):**
-  - **Shop Bank Accounts & Passbook (`app/ledger/bank_service.py`, `app/web/routes_bank.py`, `bank.html`, `migrations/20261204_0005`):** Added `BankAccount` (`Bank of Baroda Current A/c 20390200000408` 1-click setup + multi-bank support), `BankTransaction` (`deposit`, `withdrawal`, `+/- adjustment`, linked `supplier_payment`), Deposit Slip upload & OCR pre-fill, live Start Page Bank Balance card, and printable Passbook with `Today` / `This Week` / `This Month` presets.
+  - **Shop Bank Accounts & Passbook (`app/ledger/bank_service.py`, `app/web/routes_bank.py`, `bank.html`, `migrations/20261204_0005`):** Added `BankAccount` (1-click setup + multi-bank support), `BankTransaction` (`deposit`, `withdrawal`, `+/- adjustment`, linked `supplier_payment`), Deposit Slip upload & OCR pre-fill, live Start Page Bank Balance card, and printable Passbook with `Today` / `This Week` / `This Month` presets.
   - **Payment Proof OCR & Tally-Style Payee Aliases (`app/ocr/bank_ocr.py`, `app/ledger/supplier_service.py`, `payment_form.html`):** Attach GPay screenshots or Cheque photos (`Document`) when recording Payments; offline OCR pre-fills amount, date, UTR/cheque reference, bank hint, and payee name, and saves personal/owner payee aliases (`aliases_json`) onto Suppliers for automatic 1-click matching next time.
   - **Record Payment `+/-` Adjustments & D23 On-Account Credit Apply (`app/ledger/ledger_service.py`, `suppliers.html`):** Added `Payment.adjustment_minor` (e.g. `-266` cash discount or `+200` extra charge) settling bills while deducting exact cash/bank outflow, plus `AdvanceAllocation` & **Apply Credit to Open Bills** (`D23` fix) so negative opening balances and On-Account credits apply cleanly without new cash.
   - **Unified Make Payment Workspace, Bill/Supplier Prefill & UI Polish (`app/web/routes_suppliers.py`, `payment_form.html`, `base.html`, `start.html`, `app.js`, `app.css`):** Consolidated payment recording into `/payments/new` (main nav **Make Payment** tab) with live type-to-search Supplier Picker (`/api/suppliers/{id}/open-items`), automatic Supplier + Bill pre-selection when launched from a bill, flexible Oldest/Latest/Pick-Any-Bill selection when launched from a supplier, integrated GPay/Cheque proof reader, balanced 8-card Home KPI layout, searchable supplier sidebar, and polished form/file/table controls.

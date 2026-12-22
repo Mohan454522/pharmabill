@@ -63,7 +63,7 @@ def test_bank_entry_has_one_photo_input_and_no_void_for_staff(isolated_env) -> N
 @pytest.mark.parametrize(
     ("text", "kind"),
     [
-        ("To RAJENDRAN\n1,250.50\nCompleted\n4 Dec 2026\nUPI transaction ID\n670335980999\n", "withdrawal"),
+        ("To RAJENDRAN\n1,250.50\nCompleted\n4 Dec 2026\nUPI transaction ID\n111122223333\n", "withdrawal"),
         ("CASH WITHDRAWAL SLIP\nPay self\n5000\n", "withdrawal"),
         ("COMMON DEPOSIT SLIP\nCash 23000\n", "deposit"),
         ("hard to read", "deposit"),
@@ -101,3 +101,11 @@ def test_passbook_shows_entries_before_the_opening_date_without_crashing(isolate
     page = owner.get("/bank", params={"bank_account_id": acc_id, "period": "all"})
     assert page.status_code == 200
     assert "In opening balance" in page.text
+
+
+def test_a_bank_account_needs_a_bank_name_and_none_is_assumed(isolated_env) -> None:
+    owner_client()
+    with db_session() as db:
+        with pytest.raises(ValueError, match="Bank name"):
+            create_bank_account(db, name="Current A/c", bank_name="  ")
+        assert list_bank_accounts(db) == []
