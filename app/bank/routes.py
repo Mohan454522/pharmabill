@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.datastructures import FormData
 
 from app.bank.models import BankTransaction
 from app.bank.service import (
@@ -34,6 +35,7 @@ from app.web.deps import (
     extract_device_label,
     get_current_staff,
     guard_staff,
+    read_form,
     store_and_read_proof_file,
     templates,
 )
@@ -244,7 +246,7 @@ def _slip_kind(proof_kind: str, raw_text: str) -> str:
 
 
 @router.post("/bank/{account_id}/read-slip", response_class=HTMLResponse)
-async def read_deposit_slip_route(
+def read_deposit_slip_route(
     account_id: str,
     request: Request,
     slip_file: UploadFile = File(...),
@@ -258,7 +260,7 @@ async def read_deposit_slip_route(
     if acc is None or not acc.active:
         raise HTTPException(status_code=404, detail="Bank account not found.")
     try:
-        doc, parsed = await store_and_read_proof_file(db, slip_file)
+        doc, parsed = store_and_read_proof_file(db, slip_file)
         db.commit()
     except (UnsupportedFileError, ValueError) as exc:
         db.rollback()
@@ -288,9 +290,10 @@ async def read_deposit_slip_route(
 
 
 @router.post("/bank/{account_id}/tx")
-async def record_bank_tx_route(
+def record_bank_tx_route(
     account_id: str,
     request: Request,
+    form: FormData = Depends(read_form),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -301,7 +304,6 @@ async def record_bank_tx_route(
     if acc is None or not acc.active:
         raise HTTPException(status_code=404, detail="Bank account not found.")
 
-    form = await request.form()
     tx_date = str(form.get("tx_date") or today_iso())
     kind = str(form.get("kind") or "deposit").strip()
     adj_sign = str(form.get("adj_sign") or "+").strip()

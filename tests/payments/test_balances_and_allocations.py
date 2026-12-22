@@ -23,7 +23,7 @@ from app.core.errors import InputError, VersionConflictError
 from app.core.ids import new_id
 from app.payments.credit_notes import create_credit_note, void_credit_note
 from app.payments.models import Payment, PaymentAllocation
-from app.payments.service import record_payment, update_payment_allocations, void_payment
+from app.payments.service import apply_on_account_credit, record_payment, update_payment_allocations, void_payment
 from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
 from app.suppliers.service import create_supplier, update_supplier
 from app.suppliers.statement import build_supplier_statement, render_statement_pdf_bytes
@@ -436,3 +436,14 @@ def test_rebalancing_audits_each_payment_and_credit_note_allocation_list(isolate
             [{"target": "bill", "bill_id": bill.id, "amount_minor": 10000},
              {"target": "bill", "bill_id": new_bill.id, "amount_minor": 30000}],
         )]
+
+
+def test_bill_is_unpaid_again_when_the_opening_advance_is_corrected_away(isolated_env) -> None:
+    with db_session() as db:
+        sup = create_supplier(db, name="Adv", opening_balance_minor=-100000, opening_balance_date="2026-11-01")
+        bill = confirmed_bill(db, sup.id, "A1", 100000)
+        apply_on_account_credit(db, supplier_id=sup.id)
+        assert get_bill_settlement_map(db)[bill.id].pending_minor == 0
+        update_supplier(db, supplier_id=sup.id, name="Adv", opening_balance_minor=0, opening_balance_date="2026-11-01")
+        assert get_bill_settlement_map(db)[bill.id].pending_minor == 100000
+        assert_supplier_invariant(db, sup.id)

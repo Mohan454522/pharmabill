@@ -14,7 +14,7 @@ from app.core.ids import today_iso
 from app.main import create_app
 from app.payments.credit_notes import create_credit_note
 from app.payments.service import record_payment
-from app.reports.service import build_bank_report
+from app.reports.service import build_bank_report, build_dues_aging_report
 from app.suppliers.service import create_supplier
 from app.web.home import get_dashboard_summary
 from tests.helpers import bootstrap, confirmed_bill
@@ -233,3 +233,12 @@ def test_gst_totals_count_only_confirmed_bills_and_summary_uses_register_dates(i
         reg = search_bill_register(db, status_filter="confirmed", date_from=day, date_to=day)["totals"]
         summary = build_period_summary_report(db, date_from=day, date_to=day)["totals"]
         assert summary["bills_count"] == reg["count"]
+
+
+def test_dues_sorted_by_earliest_due_puts_that_supplier_first(isolated_env) -> None:
+    with db_session() as db:
+        late, soon = create_supplier(db, name="Big Late"), create_supplier(db, name="Small Soon")
+        confirmed_bill(db, late.id, "L1", 900000, "2026-11-20")
+        confirmed_bill(db, soon.id, "S1", 1000, "2026-11-02")
+        rows = build_dues_aging_report(db, sort_by="due_asc")["rows"]
+        assert [r["supplier"].name for r in rows] == ["Small Soon", "Big Late"]

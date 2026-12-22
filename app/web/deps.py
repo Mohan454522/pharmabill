@@ -9,6 +9,7 @@ from fastapi import Depends, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
+from starlette.datastructures import FormData
 
 from app.bills.drafts import count_drafts
 from app.capture.models import Document
@@ -124,9 +125,15 @@ def guard_staff(db: Session, staff: Staff | None) -> RedirectResponse | None:
     return None
 
 
-async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document", "ParsedBankProof"]:
+async def read_form(request: Request) -> FormData:
+    """The posted form, for routes with free-named fields. Those routes stay plain `def`: FastAPI then runs them
+    in a worker thread, so a slow save or photo never stops the other phones."""
+    return await request.form()
+
+
+def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document", "ParsedBankProof"]:
     """Save an uploaded GPay / Cheque / Deposit Slip photo and extract OCR metadata."""
-    content = await file.read()
+    content = file.file.read()
     if not content:
         raise ValueError("Uploaded proof image is empty.")
     doc, _ = store_uploaded_file(
@@ -135,6 +142,7 @@ async def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Doc
         content=content,
         bill_id=None,
     )
+    db.commit()  # reading takes seconds: do not keep the database locked for the other phones
     orig_path = get_storage().resolve_path(doc.storage_path)
     parsed = extract_bank_proof(orig_path)
     return doc, parsed

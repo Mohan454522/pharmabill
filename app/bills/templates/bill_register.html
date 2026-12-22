@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ui.html" import page_header, money, bill_chip, stat_tile, export_menu, empty_state with context %}
+{% from "_ui.html" import page_header, filters_button, money, bill_chip, stat_tile, export_menu, empty_state with context %}
 {% from "_period.html" import period_picker with context %}
 {% block title %}{{ t("register.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
@@ -12,27 +12,28 @@
 
 {% if filter_error %}<div class="alert alert-error" role="alert">{{ filter_error }}</div>{% endif %}
 
-<form method="get" action="/bills" class="bl-filters no-print">
+<form method="get" action="/bills" class="bl-filters fold-form no-print" data-live>
   <div class="bl-filter-row">
     <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('register.search_placeholder') }}" aria-label="{{ t('register.search_label') }}">
-    <select name="supplier_id" aria-label="{{ t('register.col_supplier') }}">
+    {{ filters_button([supplier_id, status_filter not in ("", "all"), date_from or date_to, date_field != "entered", min_total, max_total, paper_file_no, group_by != "none", sort_by != "date_desc"] | select | list | length) }}
+    <select class="fold" name="supplier_id" aria-label="{{ t('register.col_supplier') }}">
       <option value="">{{ t("register.supplier_all") }}</option>
       {% for sup in suppliers %}<option value="{{ sup.id }}"{% if supplier_id == sup.id %} selected{% endif %}>{{ sup.name }}</option>{% endfor %}
     </select>
-    <select name="status_filter" aria-label="{{ t('register.col_status') }}">
+    <select class="fold" name="status_filter" aria-label="{{ t('register.col_status') }}">
       <option value="all">{{ t("register.filter_all") }}</option>
       {% for key in ("unpaid", "part_paid", "paid", "overdue", "confirmed", "draft", "void") %}
       <option value="{{ key }}"{% if status_filter == key %} selected{% endif %}>{{ t("status." ~ key) }}</option>
       {% endfor %}
     </select>
-    <button type="submit" class="btn btn-primary">{{ t("period.apply") }}</button>
+    <button type="submit" class="btn btn-primary fold">{{ t("period.apply") }}</button>
     {% if has_active_filters %}<a class="btn btn-ghost" href="/bills">{{ t("ui.clear") }}</a>{% endif %}
   </div>
 
-  {{ period_picker(preset, date_from, date_to) }}
+  <div class="fold">{{ period_picker(preset, date_from, date_to) }}</div>
 
   {% set more_count = [date_field != "entered", min_total, max_total, paper_file_no, group_by != "none", sort_by != "date_desc"] | select | list | length %}
-  <details class="bl-more">
+  <details class="bl-more fold">
     <summary class="btn btn-secondary btn-sm">{{ t("ui.more_filters") }}{% if more_count %}<span class="nav-count">{{ more_count }}</span>{% endif %}</summary>
     <div class="form-grid bl-more-panel">
       <label class="field"><span>{{ t("register.date_field_label") }}</span>
@@ -63,7 +64,7 @@
   </details>
 </form>
 
-<section class="section" aria-label="{{ t('register.totals_label') }}">
+<section class="section list-totals" aria-label="{{ t('register.totals_label') }}">
   <div class="grid grid-stats">
     {{ stat_tile(t("register.tile_bills"), totals.count, sub=t("register.drafts_not_counted", count=totals.drafts) if totals.drafts else "") }}
     {{ stat_tile(t("register.tile_billed"), money(totals.billed_minor)) }}

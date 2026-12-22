@@ -76,7 +76,7 @@ def create_manual_bill(
 
 
 @router.post("/bills/new", response_class=HTMLResponse)
-async def create_bill_from_upload(
+def create_bill_from_upload(
     request: Request,
     files: list[UploadFile] = File(default=[]),
     paper_file_no: str | None = Form(default=None),
@@ -114,7 +114,7 @@ async def create_bill_from_upload(
     errors: list[str] = []
     seen_hashes: set[str] = set()
     for upload in valid_files:
-        content = await upload.read()
+        content = upload.file.read()
         name = upload.filename or "bill.jpg"
         # Check each file on its own: one bad photo must not throw away the others.
         try:
@@ -147,31 +147,31 @@ async def create_bill_from_upload(
     created_bill_ids: list[str] = []
     for group in groups:
         try:
-            with db.begin_nested():  # a photo that fails while saving only loses its own draft
-                bill = create_draft_bill(
+            bill = create_draft_bill(
+                db,
+                paper_file_no=paper_file_no,
+                staff_id=staff.id,
+                device_label=device_label,
+                source_channel="file_upload",
+            )
+            for filename, content in group:
+                store_uploaded_file(
                     db,
-                    paper_file_no=paper_file_no,
-                    staff_id=staff.id,
-                    device_label=device_label,
+                    filename=filename,
+                    content=content,
+                    bill_id=bill.id,
                     source_channel="file_upload",
+                    device_label=device_label,
+                    staff_id=staff.id,
                 )
-                for filename, content in group:
-                    store_uploaded_file(
-                        db,
-                        filename=filename,
-                        content=content,
-                        bill_id=bill.id,
-                        source_channel="file_upload",
-                        device_label=device_label,
-                        staff_id=staff.id,
-                    )
-                enqueue_bill_ocr(db, bill_id=bill.id)
-                created_bill_ids.append(bill.id)
+            enqueue_bill_ocr(db, bill_id=bill.id)
+            db.commit()  # each bill on its own: a bad photo loses only its own draft, and other phones can save in between
+            created_bill_ids.append(bill.id)
         except Exception as exc:  # unreadable image, disk error...
+            db.rollback()
             logger.exception("Upload of %s failed", group[0][0])
             errors.append(f"{group[0][0]}: {_map_upload_error(exc)}")
 
-    db.commit()
     if created_bill_ids:
         get_ocr_worker().notify()
     if not created_bill_ids:

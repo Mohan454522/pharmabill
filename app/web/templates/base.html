@@ -39,12 +39,12 @@
       <nav class="mainnav" aria-label="{{ t('nav.label') }}">
         {# Raised above the tab bar on phones, top of the rail on PC; left out where it would cover a bill being entered. #}
         {% if not p.startswith('/bills/') %}
-        <a class="btn btn-primary addbill" href="/bills/new"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>{{ t("nav.add_bill") }}</a>
+        <a class="btn btn-primary addbill{% if p != '/' and p not in ('/drafts', '/bills') %} is-pc-only{% endif %}" href="/bills/new"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>{{ t("nav.add_bill") }}</a>
         {% endif %}
         <a class="mainnav-link" href="/" {% if p == '/' %}aria-current="page"{% endif %}>
           <svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg><span class="mainnav-label">{{ t("nav.home") }}</span>
         </a>
-        <a class="mainnav-link" href="/bills" {% if p in ('/drafts', '/bills', '/medicines', '/batch-search', '/gst') or (p.startswith('/bills/') and p != '/bills/new') %}aria-current="page"{% endif %}>
+        <a class="mainnav-link" href="/bills" {% if p in ('/drafts', '/bills', '/medicines', '/gst') or (p.startswith('/bills/') and p != '/bills/new') %}aria-current="page"{% endif %}>
           <svg class="icon" aria-hidden="true"><use href="#i-bill"></use></svg><span class="mainnav-label">{{ t("nav.bills") }}</span>
           {% if drafts_count %}<span class="nav-count">{{ drafts_count }}<span class="visually-hidden"> {{ t("nav.drafts_count") }}</span></span>{% endif %}
         </a>

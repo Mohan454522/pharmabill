@@ -40,7 +40,9 @@ boxes and no `window.confirm`. The dialog posts the form fields the routes read 
 route exists: **PDF** (new tab), **CSV** (download), **Print** (`window.print`, print CSS hides
 chrome and filters). No separate export buttons.
 
-**Filters.** Search box + the 1-2 most used filters visible; everything else behind "More filters"
+**Search.** Every search box refreshes the list with each letter (`form[data-live]`, app.js).
+**Filters.** On phones only the search box and one Filters button show (`filters_button()` + `.fold`). On PC:
+search box + the 1-2 most used filters visible; everything else behind "More filters"
 (sheet on phone, inline row on PC). Period chips use the existing `_period.html` macro (keeps
 `preset`/`period`/`date_from`/`date_to` semantics). Show a "Clear" chip only when a filter is active.
 
@@ -84,7 +86,7 @@ second "Add bill" button inside screens (the menu has it).
 ## 2. Bills
 
 Bills top tabs (all five are one menu item; keep `_bills_tabs.html` idea, To check shows its count):
-**To check · All bills · Medicines · Batch search · GST register**.
+**To check · All bills · Medicines · GST register**.
 
 ### 2.1 Add bill
 **Purpose:** get bill photos/PDFs in fast; reading happens in the background. **Who:** everyone.
@@ -146,7 +148,7 @@ Context: `bill`, `form_values`, `suppliers`, `current_supplier`, `pages_view`, `
 **Purpose:** see a confirmed bill and its payment state; owner corrections keep history. **Who:** view everyone; changes owner.
 **Shows (priority):** header: supplier, bill no, date, **total**, status chip, "Paid ₹X · Pending ₹Y"
 (`settlement`), confirmed by/at (`confirmed_staff_name`, `bill.confirmed_at`). Photo viewer (view only).
-Details list (taxable, GST, round off, file no). Medicines (read-only; batch links to Batch search).
+Details list (taxable, GST, round off, file no). Medicines (read-only; batch links to Medicines).
 **History (n)** collapsed: per revision "19 Dec, 4:05 pm · Ravi · Reason", before-values (`revisions`).
 **Actions:** **Pay this bill** (primary, only if pending > 0 → `/payments/new?supplier_id=&bill_id=`).
 Owner "⋯" menu: **Edit** (→ `?edit=1`), **Reopen as draft** (dialog + reason → `/reopen`), **Void** (danger
@@ -168,22 +170,15 @@ date, total, pending, status chip, "Already entered" warning; PC adds entered da
 **Routes:** `GET /bills` → `bill_register.html`; `GET /bills/pdf`. Context: `entries`, `totals`, `groups`, filter echo values, `pdf_url`, `has_active_filters`, `filter_error`, `suppliers`.
 
 ### 2.6 Medicines
-**Purpose:** "which medicines do we buy, from whom, at what MRP/rate" from confirmed bills (no new table). **Who:** everyone.
-**Shows:** search; count; rows: medicine name, latest MRP (+ "was ₹X" when MRP changed), latest rate,
-suppliers, bills count. Expand a row: purchases (supplier, bill no + date, batch, expiry, MRP, rate, qty).
-**Actions:** row expand; bill link; "See batches" → `/batch-search?mode=medicine&q=<name>`.
-**States:** empty with query "No medicine matches …"; without query and no bills: "Medicines appear after bills are confirmed."
-**Routes:** `GET /medicines` → `medicines.html`. Context: `query`, `medicines[]` (`name`, `mrp_minor`, `previous_mrp_minor`, `rate_minor`, `supplier_names`, `bill_count`, `purchases[]`).
+**Purpose:** "which medicines do we buy, from whom, at what MRP/rate" and "which bill had batch X" (recalls, expiry,
+supplier disputes), from the bills (no new table). **Who:** everyone.
+**Shows:** one search box for name or batch no.; rows: medicine name, latest MRP (+ "was ₹X" when it changed), latest
+rate, suppliers, bills count. Expand a row: purchases (supplier, bill no + date, batch, expiry, MRP, rate, qty).
+A batch search opens the medicine and shows only that batch's purchases. A search also finds bills still to check (chip).
+**States:** nothing found; no bills yet; first 200 of many, type to find the others.
+**Routes:** `GET /medicines` → `medicines.html`. Context: `query`, `medicines[]`, `found`. `/batch-search` redirects here.
 
-### 2.7 Batch search
-**Purpose:** "which bill had batch X / medicine Y" (recalls, expiry, supplier disputes). **Who:** everyone.
-**Shows:** segmented **Both / Medicine / Batch** (`mode`), search box (autofocus); results refresh while
-typing (`partial=1`, JS section kept). Rows: batch (exact match highlighted), medicine, expiry, MRP, rate,
-qty, supplier, bill no + date (+ "To check" chip for drafts). Phone: card per line.
-**States:** "No match for X" + "Found N with Both" shortcut (`found_in_both`).
-**Routes:** `GET /batch-search` → `batch_search.html` + `_batch_results.html`. Context: `query`, `mode`, `modes`, `results`, `found_in_both`.
-
-### 2.8 GST register
+### 2.7 GST register
 **Purpose:** purchase register for the accountant: confirmed bills by invoice date. **Who:** everyone.
 **Shows:** period chips (default this month), supplier, search; more: group by (supplier/date/month), sort.
 Totals: bills, taxable, GST, total. Rows: bill date, supplier, GSTIN, bill no, taxable, GST, total.

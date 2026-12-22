@@ -8,6 +8,11 @@
 
 {# Page title + optional sub line; buttons go in a call block:
    {% call page_header(t("register.title"), sub) %}<a class="btn btn-secondary" href="...">...</a>{% endcall %} #}
+{# Phones: opens the parts of a .fold-form marked .fold (app.js data-filters-toggle). count = filters in use. #}
+{% macro filters_button(count=0) %}
+<button type="button" class="btn btn-secondary fold-btn" data-filters-toggle aria-expanded="false">{{ icon("settings") }}{{ t("ui.filters") }}{% if count %}<span class="nav-count">{{ count }}</span>{% endif %}</button>
+{% endmacro %}
+
 {% macro page_header(title, sub="") %}
 <header class="page-head">
   <div>

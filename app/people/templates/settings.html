@@ -24,6 +24,16 @@
         <input type="number" name="default_credit_days" value="{{ credit_days_value }}" min="0" max="365" required inputmode="numeric">
         <span class="field-hint">{{ t("settings.credit_days_hint") }}</span>
       </label>
+      <label class="field">
+        <span>{{ t("settings.tolerance") }}</span>
+        <input type="text" inputmode="decimal" name="total_tolerance_rupees" value="{{ tolerance_value }}" required autocomplete="off">
+        <span class="field-hint">{{ t("settings.tolerance_hint") }}</span>
+      </label>
+      <label class="field span-all">
+        <span>{{ t("settings.payment_modes") }}</span>
+        <input type="text" name="payment_modes" value="{{ payment_modes_value }}" required maxlength="300" autocomplete="off">
+        <span class="field-hint">{{ t("settings.payment_modes_hint") }}</span>
+      </label>
     </div>
     {% if zero_credit_suppliers %}
     <div class="alert alert-warn">

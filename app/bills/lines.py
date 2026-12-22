@@ -26,6 +26,9 @@ def line_dict(ln: BillLine) -> dict[str, Any]:
     return {c.key: getattr(ln, c.key) for c in BillLine.__table__.columns if c.key != "bill_id"}
 
 
+NEW_LINE = "new"  # line_id of a row staff added on the page
+
+
 @dataclass
 class LineInput:
     """One row of the editable medicine-lines table on the review screen."""
@@ -54,6 +57,9 @@ def save_bill_lines(
     Lines never block Confirm.
     """
     existing = {ln.id: ln for ln in list_bill_lines(db, bill_id)}
+    if any(row.line_id not in existing and row.line_id != NEW_LINE for row in rows):
+        # "Read again" on another device replaced the lines: saving these too would list every medicine twice.
+        raise InputError("The medicine lines were read again while this page was open. Check them and save again.")
     before = {lid: line_dict(ln) for lid, ln in existing.items()}
     changed = 0
     next_no = max((ln.line_no for ln in existing.values()), default=0) + 1

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,11 +15,12 @@ from app.capture.models import Document
 from app.core.db import db_session
 from app.core.ids import today_iso
 from app.main import create_app
-from app.ocr.bank_ocr import extract_bank_proof
+from app.ocr.bank_ocr import ParsedBankProof, extract_bank_proof
 from app.payments.credit_notes import create_credit_note
 from app.payments.models import CreditNote, Payment
 from app.payments.service import record_payment
 from app.payments.settlement import get_supplier_balance_summary
+from app.people.service import set_setting
 from app.suppliers.models import Supplier
 from app.suppliers.service import create_supplier, list_suppliers
 from tests.helpers import bootstrap, owner_client, staff_device
@@ -468,3 +470,47 @@ def test_staff_cannot_set_an_opening_balance_and_legacy_pay_routes_are_gone(isol
     assert owner.get(f"/suppliers/{sup_id}/pay").status_code in (404, 405)
     assert owner.post(f"/suppliers/{sup_id}/pay", data={}).status_code in (404, 405)
     assert owner.post(f"/suppliers/{sup_id}/pay/read-proof", data={}).status_code in (404, 405)
+
+
+def test_payment_and_credit_note_errors_keep_what_was_typed(isolated_env) -> None:
+    client = owner_client()
+    with db_session() as db:
+        sup = create_supplier(db, name="Typed Pharma")
+        bill = create_draft_bill(db)
+        confirm_bill(db, bill_id=bill.id, form_data=BillUpdateInput(supplier_id=sup.id, bill_no="T1", bill_date="2026-11-15", total_minor=90000))
+        db.commit()
+        sup_id, bill_id = sup.id, bill.id
+    r = client.post("/payments/new", data={
+        "supplier_id": sup_id, "amount_rupees": "500", "payment_date": "2026-12-01", "mode": "UPI", "reference": "REF77",
+        "notes": "second try", "split_mode": "manual", f"bill_alloc_{bill_id}": "800"})
+    assert r.status_code == 400 and "alert-error" in r.text
+    for kept in ('value="500"', 'value="2026-12-01"', 'value="REF77"', 'value="second try"', 'value="800.00"', 'value="UPI" selected'):
+        assert kept in r.text, kept
+    assert client.post("/payments/new", data={"amount_rupees": "500"}).status_code == 400  # no supplier: form, not a lost page
+
+    for amount in ("abc", "10.125"):
+        r = client.post(f"/suppliers/{sup_id}/credit-notes", data={
+            "amount_rupees": amount, "note_date": "2026-12-01", "number": "CN9", "reason": "expired strips", "kind": "expiry_return"})
+        assert r.status_code == 400 and "Invalid amount" in r.text
+        assert f'value="{amount}"' in r.text and 'value="CN9"' in r.text and 'value="expired strips"' in r.text
+
+
+def test_bad_date_in_a_link_is_a_message_not_a_crash(isolated_env) -> None:
+    client = owner_client()
+    with db_session() as db:
+        sup_id = create_supplier(db, name="Dates Pharma").id
+        db.commit()
+    for url in ("/bank?date_from=abc", f"/suppliers/{sup_id}/statement.pdf?date_from=abc"):
+        r = client.get(url)
+        assert r.status_code == 400 and "YYYY-MM-DD" in r.text, url
+
+
+def test_mode_read_from_a_photo_stays_when_the_owner_took_it_off_the_list(isolated_env, monkeypatch) -> None:
+    client = owner_client()
+    with db_session() as db:
+        set_setting(db, "payment_modes", ["Cash", "Cheque"])
+        db.commit()
+    monkeypatch.setattr("app.payments.routes.store_and_read_proof_file",
+                        lambda _db, _file: (SimpleNamespace(id="doc"), ParsedBankProof("gpay_upi", "UPI", 5000, None, None, None, None, None, "")))
+    r = client.post("/payments/new-from-proof", files={"proof_file": ("p.jpg", b"x", "image/jpeg")})
+    assert r.status_code == 200 and 'value="UPI" selected' in r.text

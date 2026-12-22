@@ -6,6 +6,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,6 +82,7 @@ class OcrEngine(Protocol):
 
 
 _RAPID_SINGLETON = None
+_RAPID_LOCK = threading.Lock()
 
 
 def _get_rapidocr_instance():
@@ -92,14 +94,22 @@ def _get_rapidocr_instance():
     return _RAPID_SINGLETON
 
 
+def _rapid_read(image_bgr: np.ndarray, *, det: bool, cls: bool, rec: bool):
+    """One RapidOCR call at a time: the shared instance keeps use_det/use_cls/use_rec on itself, so a payment
+    photo read during a bill photo would switch the other's steps off."""
+    with _RAPID_LOCK:
+        return _get_rapidocr_instance()(image_bgr, use_det=det, use_cls=cls, use_rec=rec)
+
+
 def warmup_ocr_engine() -> None:
     """Preload RapidOCR ONNX sessions once at server startup to avoid first-bill cold delay."""
-    _get_rapidocr_instance()
+    with _RAPID_LOCK:
+        _get_rapidocr_instance()
 
 
 def read_single_line(image_bgr: np.ndarray) -> str:
     """Recognise a tight crop as one text line, skipping detection (finds no boxes in handwriting framed by printed boxes)."""
-    result = _get_rapidocr_instance()(image_bgr, use_det=False, use_cls=False, use_rec=True)
+    result = _rapid_read(image_bgr, det=False, cls=False, rec=True)
     return " ".join(str(t) for t in (getattr(result, "txts", None) or ()))
 
 
@@ -113,8 +123,7 @@ class RapidOcrEngine:
         h, w = image_bgr.shape[:2]
         if h == 0 or w == 0:
             return []
-        engine = _get_rapidocr_instance()
-        det_res = engine(image_bgr, use_det=True, use_cls=False, use_rec=False)
+        det_res = _rapid_read(image_bgr, det=True, cls=False, rec=False)
         boxes = getattr(det_res, "boxes", None)
         if boxes is None:
             return []
@@ -130,8 +139,7 @@ class RapidOcrEngine:
         if h == 0 or w == 0:
             return [], 0.0
 
-        engine = _get_rapidocr_instance()
-        result = engine(image_bgr, use_det=True, use_cls=True, use_rec=True)
+        result = _rapid_read(image_bgr, det=True, cls=True, rec=True)
         txts = getattr(result, "txts", None) or ()
         scores = getattr(result, "scores", None) or ()
         boxes = getattr(result, "boxes", None)

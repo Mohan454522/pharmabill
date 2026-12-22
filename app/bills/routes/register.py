@@ -1,4 +1,4 @@
-"""All bills (register and its PDF), medicines and batch search."""
+"""All bills (register and its PDF), and medicines."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.bills.drafts import find_already_entered
-from app.bills.medicines import SEARCH_MODES, medicine_list, search_lines
+from app.bills.medicines import medicine_list
 from app.bills.register import render_bill_register_pdf_bytes, search_bill_register
 from app.core.db import get_db
 from app.core.errors import InputError
@@ -197,35 +197,10 @@ def bill_register_page(
     return templates.TemplateResponse(request=request, name="bill_register.html", context=ctx)
 
 
-@router.get("/batch-search", response_class=HTMLResponse)
-def batch_search_page(
-    request: Request,
-    q: str = Query(default=""),
-    mode: str = Query(default="both"),
-    partial: int = Query(default=0),
-    db: Session = Depends(get_db),
-    staff=Depends(get_current_staff),
-) -> Response:
-    guard = guard_staff(db, staff)
-    if guard:
-        return guard
-    mode = mode if mode in SEARCH_MODES else "both"
-    query = q.strip()
-    results = search_lines(db, query, mode=mode)
-    found_in_both = len(search_lines(db, query, mode="both")) if query and not results and mode != "both" else 0
-    ctx = build_base_context(request, db, staff)
-    ctx.update(
-        {
-            "query": query,
-            "mode": mode,
-            "modes": SEARCH_MODES,
-            "results": results,
-            "found_in_both": found_in_both,
-        }
-    )
-    # While typing, the page asks for just the result rows and swaps them in (no reload).
-    name = "_batch_results.html" if partial else "batch_search.html"
-    return templates.TemplateResponse(request=request, name=name, context=ctx)
+@router.get("/batch-search")
+def old_batch_search(q: str = Query(default="")) -> Response:
+    """Old bookmarks: Medicines finds batch numbers too."""
+    return RedirectResponse(url="/medicines?" + urlencode({"q": q}), status_code=301)
 
 
 @router.get("/medicines", response_class=HTMLResponse)
@@ -235,12 +210,13 @@ def medicines_page(
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """Every medicine on confirmed bills; open one to see each purchase (supplier, bill, batch, expiry, price)."""
+    """Every medicine on confirmed bills, found by name or batch no.; open one to see each purchase."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
+    medicines, found = medicine_list(db, q.strip())
     ctx = build_base_context(request, db, staff)
-    ctx.update({"query": q.strip(), "medicines": medicine_list(db, q.strip())})
+    ctx.update({"query": q.strip(), "medicines": medicines, "found": found})
     return templates.TemplateResponse(request=request, name="medicines.html", context=ctx)
 
 

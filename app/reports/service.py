@@ -424,7 +424,11 @@ def build_dues_aging_report(
         sup_rows.sort(key=lambda r: (r["overdue_minor"], r["net_pending_minor"]), reverse=True)
         open_bill_rows.sort(key=lambda r: (r["overdue_days"], r["settlement"].pending_minor), reverse=True)
     elif clean_sort == "due_asc":
-        sup_rows.sort(key=lambda r: r["net_pending_minor"], reverse=True)
+        first_due: dict[str, str] = {}
+        for r in open_bill_rows:
+            due, sid = r["settlement"].effective_due_date or "9999-99-99", r["supplier"].id
+            first_due[sid] = min(due, first_due.get(sid, due))
+        sup_rows.sort(key=lambda r: (first_due.get(r["supplier"].id, "9999-99-99"), -r["net_pending_minor"]))
         open_bill_rows.sort(key=lambda r: r["settlement"].effective_due_date or "9999-99-99")
     elif clean_sort == "supplier_asc":
         sup_rows.sort(key=lambda r: r["supplier"].name.upper())

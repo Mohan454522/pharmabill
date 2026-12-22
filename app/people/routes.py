@@ -10,11 +10,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.bills.service import refresh_automatic_due_dates
 from app.core.audit import record_audit
 from app.core.config import get_settings
-from app.core.db import get_db
+from app.core.db import acquire_write_lock, get_db
 from app.core.i18n import t
 from app.core.ids import today_iso, utc_now_iso
+from app.core.money import fmt_rupees, to_paise
 from app.people.models import Staff
 from app.people.service import (
     PIN_UNLOCK_MINUTES,
@@ -124,6 +126,8 @@ def _settings_ctx(request: Request, db: Session, staff, **extra) -> dict:
         {
             "shop_name_value": get_shop_name(db),
             "credit_days_value": int(get_setting(db, "default_credit_days", 21) or 0),
+            "payment_modes_value": ", ".join(get_setting(db, "payment_modes")),
+            "tolerance_value": fmt_rupees(int(get_setting(db, "total_tolerance_minor"))),
             "pin_set": pin_is_set(db),
             "pin_for_staff_money": bool(get_setting(db, "pin_for_staff_money", True)),
             "staff_list": list_active_staff(db),
@@ -145,6 +149,7 @@ def settings_page(
     request: Request,
     saved: int = 0,
     credit_applied: int = -1,
+    bills_moved: int = 0,
     staff_added: int = 0,
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
@@ -156,7 +161,7 @@ def settings_page(
     if staff_added:
         banner = t("settings.staff_added")
     if credit_applied >= 0:
-        banner = t("settings.credit_applied", count=credit_applied)
+        banner = t("settings.credit_applied", count=credit_applied, bills=bills_moved)
     ctx = _settings_ctx(request, db, staff, banner=banner)
     return templates.TemplateResponse(request=request, name="settings.html", context=ctx)
 
@@ -166,6 +171,8 @@ def settings_save(
     request: Request,
     shop_name: str = Form(default=""),
     default_credit_days: str = Form(default=""),
+    payment_modes: str | None = Form(default=None),
+    total_tolerance_rupees: str | None = Form(default=None),
     new_pin: str = Form(default=""),
     new_pin_again: str = Form(default=""),
     remove_pin: bool = Form(default=False),
@@ -179,17 +186,25 @@ def settings_save(
     clean_shop = " ".join(shop_name.split())
     days_txt = default_credit_days.strip()
     pin_txt, pin_again = new_pin.strip(), new_pin_again.strip()
+    # Not sent = not changed.
+    modes = list(dict.fromkeys(" ".join(m.split()) for m in (payment_modes or "").split(",") if m.strip()))
+    tolerance = to_paise(total_tolerance_rupees, allow_negative=False, max_rupees=1000, strict=True)
     error = None
     if not clean_shop:
         error = t("errors.invalid_shop_name")
     elif not days_txt.isdigit() or int(days_txt) > 365:
         error = t("settings.bad_credit_days")
+    elif payment_modes is not None and (not modes or any(len(m) > 40 for m in modes)):
+        error = t("settings.bad_payment_modes")
+    elif total_tolerance_rupees is not None and tolerance is None:
+        error = t("settings.bad_tolerance")
     elif pin_txt and not valid_pin_format(pin_txt):
         error = t("settings.bad_pin")
     elif pin_txt and pin_txt != pin_again:
         error = t("settings.pin_mismatch")
     if error:
-        ctx = _settings_ctx(request, db, staff, error=error, shop_name_value=shop_name, credit_days_value=default_credit_days)
+        ctx = _settings_ctx(request, db, staff, error=error, shop_name_value=shop_name, credit_days_value=default_credit_days,
+                            payment_modes_value=payment_modes or "", tolerance_value=total_tolerance_rupees or "")
         return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
 
     device = extract_device_label(request)
@@ -197,6 +212,10 @@ def settings_save(
         set_setting(db, "shop_name", clean_shop, staff_id=staff.id, device_label=device)
     if int(days_txt) != int(get_setting(db, "default_credit_days", 21) or 0):
         set_setting(db, "default_credit_days", int(days_txt), staff_id=staff.id, device_label=device)
+    if modes and modes != get_setting(db, "payment_modes"):
+        set_setting(db, "payment_modes", modes, staff_id=staff.id, device_label=device)
+    if tolerance is not None and tolerance != int(get_setting(db, "total_tolerance_minor")):
+        set_setting(db, "total_tolerance_minor", tolerance, staff_id=staff.id, device_label=device)
     # The switch is shown (and sent) only once a PIN exists; before that its default stays.
     if pin_is_set(db) and pin_for_staff_money != bool(get_setting(db, "pin_for_staff_money", True)):
         set_setting(db, "pin_for_staff_money", pin_for_staff_money, staff_id=staff.id, device_label=device)
@@ -232,13 +251,14 @@ def export_all_data(request: Request, db: Session = Depends(get_db), staff=Depen
 
 @router.post("/settings/apply-credit-days")
 def apply_default_credit_days(request: Request, db: Session = Depends(get_db), staff=Depends(get_current_staff)) -> Response:
-    """Give every supplier that has 0 credit days the shop default (each one stays editable)."""
+    """Give every supplier that has 0 credit days the shop default, and their bills the due date that follows from it."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
 
+    acquire_write_lock(db)
     days = int(get_setting(db, "default_credit_days", 21) or 0)
-    changed = 0
+    changed = moved = 0
     for sup in db.scalars(select(Supplier).where(Supplier.active.is_(True), Supplier.credit_days == 0)).all():
         sup.credit_days = days
         sup.version += 1
@@ -246,9 +266,10 @@ def apply_default_credit_days(request: Request, db: Session = Depends(get_db), s
         record_audit(db, action="supplier.credit_days_default", entity="supplier", entity_id=sup.id,
                      staff_id=staff.id, device_label=extract_device_label(request),
                      before={"credit_days": 0}, after={"credit_days": days})
+        moved += refresh_automatic_due_dates(db, supplier=sup, staff_id=staff.id, device_label=extract_device_label(request))
         changed += 1
     db.commit()
-    return RedirectResponse(url=f"/settings?credit_applied={changed}", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/settings?credit_applied={changed}&bills_moved={moved}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _set_staff_cookie(resp: Response, staff_id: str) -> None:

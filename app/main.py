@@ -9,8 +9,11 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config as AlembicConfig
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from app.bank.routes import router as bank_router
 from app.bills.routes import router as bills_router
@@ -18,6 +21,7 @@ from app.capture.routes import router as documents_router
 from app.core.backup import BackupScheduler
 from app.core.config import get_lan_ip, get_settings
 from app.core.db import configure_database, db_session
+from app.core.errors import InputError
 from app.ocr.worker import get_ocr_worker, reparse_stored_lines
 from app.payments.routes import router as payments_router
 from app.people.routes import router as people_router
@@ -54,6 +58,11 @@ def run_migrations(db_path: Path | None = None) -> None:
     command.upgrade(cfg, "head")
 
 
+def _bad_input(_request: Request, exc: Exception) -> PlainTextResponse:
+    """A bad date or amount in a link that no page handles itself: say what is wrong instead of a crash page."""
+    return PlainTextResponse(str(exc), status_code=400)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
@@ -62,6 +71,7 @@ async def lifespan(_app: FastAPI):
     run_migrations(settings.db_path)
     with db_session() as db:
         ensure_default_settings(db)
+        db.execute(text("PRAGMA optimize=0x10002"))  # table statistics: SQLite then picks the right index as data grows
     try:
         with db_session() as db:
             reparse_stored_lines(db)
@@ -95,6 +105,8 @@ def create_app(*, run_startup_migrations: bool = True) -> FastAPI:
                    documents_router, bills_router, people_router):
         app.include_router(router)
     app.middleware("http")(pin_middleware)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)  # long lists shrink about 20 times on shop Wi-Fi
+    app.add_exception_handler(InputError, _bad_input)
     return app
 
 

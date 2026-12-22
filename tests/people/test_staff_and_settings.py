@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
+from app.bills.models import Bill, BillRevision
 from app.core.db import db_session
 from app.main import create_app
 from app.people.service import (
@@ -14,6 +16,8 @@ from app.people.service import (
     has_any_staff,
     list_active_staff,
 )
+from app.suppliers.service import create_supplier
+from tests.helpers import confirmed_bill, owner_client
 
 
 def test_first_run_staff_pick_and_home(isolated_env) -> None:
@@ -89,3 +93,35 @@ def test_staff_and_settings_lifecycle(isolated_env) -> None:
 
         with pytest.raises(ValueError):
             create_staff(db, name="mohan")
+
+
+def test_owner_can_change_the_defaults(isolated_env) -> None:
+    client = owner_client()
+    base = {"shop_name": "Shop", "default_credit_days": "30"}
+    ok = client.post("/settings", data={**base, "payment_modes": " UPI, Cash ,PhonePe, UPI", "total_tolerance_rupees": "5"}, follow_redirects=False)
+    assert ok.status_code == 303
+    with db_session() as db:
+        assert get_setting(db, "payment_modes") == ["UPI", "Cash", "PhonePe"]
+        assert (get_setting(db, "total_tolerance_minor"), get_setting(db, "default_credit_days")) == (500, 30)
+    assert '<option value="PhonePe"' in client.get("/payments/new").text
+    for bad in ({"payment_modes": " , "}, {"total_tolerance_rupees": "-1"}, {"total_tolerance_rupees": "abc"}):
+        assert client.post("/settings", data={**base, **bad}).status_code == 400
+    client.post("/settings", data=base)  # not sent = not changed
+    with db_session() as db:
+        assert get_setting(db, "payment_modes") == ["UPI", "Cash", "PhonePe"]
+
+
+def test_giving_suppliers_credit_days_moves_the_due_dates_nobody_typed(isolated_env) -> None:
+    client = owner_client()
+    with db_session() as db:
+        sup = create_supplier(db, name="Zero Pharma", credit_days=0)
+        auto = confirmed_bill(db, sup.id, "Z1", 1000, "2026-11-01")
+        typed = confirmed_bill(db, sup.id, "Z2", 1000, "2026-11-01", due_date="2026-11-05")
+        db.commit()
+        ids = auto.id, typed.id
+        assert auto.due_date == "2026-11-01"
+    client.post("/settings", data={"shop_name": "Shop", "default_credit_days": "30"})
+    assert "1 bill(s) have a new due date" in client.post("/settings/apply-credit-days").text
+    with db_session() as db:
+        assert [db.get(Bill, i).due_date for i in ids] == ["2026-12-01", "2026-11-05"]
+        assert db.scalar(select(func.count()).select_from(BillRevision).where(BillRevision.bill_id == ids[0])) == 1

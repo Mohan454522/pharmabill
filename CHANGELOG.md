@@ -5,6 +5,28 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.25] - 2026-12-22
+
+### Added
+- **Your own defaults** (Settings, owner): the ways you pay (the first one is chosen by default) and how much a bill total may differ before it warns, next to the credit days for new suppliers.
+
+### Fixed
+- **The app no longer stops for everyone** while one phone uploads a payment photo, a bank slip or a bill.
+- A bill no longer shows Paid when a supplier's opening advance was corrected and money is still owed.
+- The due date follows when you correct the bill date or the supplier. A due date you typed stays. "Give them N days" also moves the due dates of bills already entered.
+- The number on Bills counts only the bills that "Next bill" opens.
+- Two phones can no longer confirm the same bill twice, and medicine lines are no longer doubled when the bill was read again.
+- When a payment, credit note or bill cannot be saved, everything you typed stays on the page.
+- Editing a confirmed bill keeps its old medicine lines in the history.
+- Dues sorted by "Earliest due" puts the supplier with the earliest due date first.
+- A wrong date in a link shows a message instead of an error page.
+
+### Changed
+- **Medicines and Batch search are one page:** type a medicine name or a batch no. in the same box.
+- **Every search updates with each letter:** Medicines, All bills, Dues, Payments and GST.
+- **Phones:** All bills, GST, Payments and Dues show the list first, with one Filters button, and the totals below it. The Bank page fits the screen. "Add bill" no longer covers amounts on Suppliers, Payments and Bank.
+- Pages are sent compressed, so long lists load faster on Wi-Fi.
+
 ## [0.1.0-beta.24] - 2026-12-22
 
 ### Added

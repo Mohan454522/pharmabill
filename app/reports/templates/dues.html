@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ui.html" import money, page_header, stat_tile, export_menu, empty_state, toast with context %}
+{% from "_ui.html" import money, page_header, filters_button, stat_tile, export_menu, empty_state, toast with context %}
 {% set tot = data.totals %}
 {% set status = data.status_filter %}
 {% block title %}{{ t("dues.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
@@ -12,7 +12,7 @@
 
 {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
 
-<form method="get" action="/dues" class="stack section no-print">
+<form method="get" action="/dues" class="stack section fold-form no-print" data-live>
   <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("period.apply") }}</button>
   <input type="hidden" name="status_filter" value="{{ status }}">
   <div class="seg" role="group" aria-label="{{ t('dues.show_label') }}">
@@ -23,20 +23,21 @@
   <div class="sp-filters">
     <label class="field sp-search"><span>{{ t("dues.search") }}</span>
       <input type="search" name="q" value="{{ params.q }}" placeholder="{{ t('dues.search_ph') }}"></label>
-    <label class="field"><span>{{ t("dues.min_amount") }}</span>
+    {{ filters_button([params.min_amount, data.sort_by != "pending_desc"] | select | list | length) }}
+    <label class="field fold"><span>{{ t("dues.min_amount") }}</span>
       <input type="text" inputmode="decimal" name="min_amount" value="{{ params.min_amount }}" placeholder="0.00"></label>
-    <label class="field"><span>{{ t("dues.sort") }}</span>
+    <label class="field fold"><span>{{ t("dues.sort") }}</span>
       <select name="sort_by">
         {% for k in ("pending_desc", "overdue_desc", "due_asc", "supplier_asc") %}
         <option value="{{ k }}" {% if data.sort_by == k %}selected{% endif %}>{{ t("dues.sort_" ~ k) }}</option>
         {% endfor %}
       </select></label>
-    <button type="submit" class="btn btn-secondary">{{ t("period.apply") }}</button>
+    <button type="submit" class="btn btn-secondary fold">{{ t("period.apply") }}</button>
     {% if params.q or params.min_amount or status != "open" or data.sort_by != "pending_desc" %}<a class="btn btn-ghost" href="/dues">{{ t("ui.clear") }}</a>{% endif %}
   </div>
 </form>
 
-<div class="grid grid-stats section">
+<div class="grid grid-stats section list-totals">
   {{ stat_tile(t("dues.t_suppliers"), tot.supplier_count, icon_name="supplier") }}
   {{ stat_tile(t("dues.t_open_bills"), tot.open_bills_count, icon_name="bill") }}
   {{ stat_tile(t("dues.t_overdue"), money(tot.overdue_minor), tone="bad" if tot.overdue_minor > 0 else "", icon_name="alert") }}

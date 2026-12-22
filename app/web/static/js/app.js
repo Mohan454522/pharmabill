@@ -50,6 +50,11 @@
       if (dlg && dlg.showModal) dlg.showModal();
       return;
     }
+    var filters = target.closest("[data-filters-toggle]");
+    if (filters) {
+      filters.setAttribute("aria-expanded", filters.closest("form").classList.toggle("is-open"));
+      return;
+    }
     var closer = target.closest("[data-dialog-close]");
     if (closer) { closer.closest("dialog").close(); return; }
     if (target.tagName === "DIALOG" && target.open) {
@@ -824,46 +829,44 @@
 (function () {
   "use strict";
 
-  // Batch search: the result rows refresh while typing (no Enter, no pop-up), and when the
-  // Both / Medicine / Batch choice changes. The address bar keeps the search, so Back works.
-  var form = document.querySelector("form[data-batch-search]");
-  var results = document.getElementById("batch-results");
-  if (!form || !results) return;
-  var input = form.querySelector("input[name='q']");
+  // Search boxes (form[data-live]): the page around the form refreshes with every letter. The form itself is
+  // never touched, so the cursor stays. The address bar keeps the search, so Back and Export follow it.
+  var form = document.querySelector("#main > form[data-live]");
+  var input = form && form.querySelector("input[name='q']");
+  if (!input) return;
+  var main = document.getElementById("main");
   var timer = null;
   var seq = 0;
-  var mode = function () {
-    var c = form.querySelector("input[name='mode']:checked");
-    return c ? c.value : "both";
-  };
+  var said = document.createElement("p");  // read out by screen readers
+  said.className = "visually-hidden";
+  said.setAttribute("role", "status");
+  form.appendChild(said);
   var refresh = function () {
-    var params = "q=" + encodeURIComponent((input.value || "").trim()) + "&mode=" + encodeURIComponent(mode());
+    var url = form.getAttribute("action") + "?" + new URLSearchParams(new FormData(form));
     var mine = ++seq;
-    results.setAttribute("aria-busy", "true");
-    fetch("/batch-search?" + params + "&partial=1", { credentials: "same-origin" })
+    main.setAttribute("aria-busy", "true");
+    fetch(url, { credentials: "same-origin" })
       .then(function (r) { if (!r.ok) { throw new Error("search failed"); } return r.text(); })
       .then(function (html) {
         if (mine !== seq) { return; }  // a newer search is on its way
-        results.innerHTML = html;
-        window.history.replaceState(null, "", "/batch-search?" + params);
+        var page = new DOMParser().parseFromString(html, "text/html");
+        var fresh = page.querySelector("#main > form[data-live]");
+        if (!fresh) { window.location.reload(); return; }  // signed out: the server decides what to show
+        Array.from(main.children).forEach(function (n) { if (n !== form) { n.remove(); } });
+        var after = false;
+        Array.from(fresh.parentNode.children).forEach(function (n) {
+          if (n === fresh) { after = true; } else if (after) { main.appendChild(n); } else { form.before(n); }
+        });
+        var first = form.nextElementSibling;
+        said.textContent = first ? first.textContent.replace(/\s+/g, " ").trim().slice(0, 160) : "";
+        window.history.replaceState(null, "", url);
       })
       .catch(function () {})
-      .then(function () { if (mine === seq) { results.removeAttribute("aria-busy"); } });
+      .then(function () { if (mine === seq) { main.removeAttribute("aria-busy"); } });
   };
   input.addEventListener("input", function () {
     window.clearTimeout(timer);
     timer = window.setTimeout(refresh, 150);
-  });
-  form.addEventListener("submit", function (e) {
-    e.preventDefault();
-    window.clearTimeout(timer);
-    refresh();
-  });
-  form.addEventListener("change", function (e) {
-    if (e.target.name !== "mode") return;
-    var ph = input.getAttribute("data-placeholder-" + mode());
-    if (ph) { input.placeholder = ph; }
-    refresh();
   });
 })();
 // == end P2 ==

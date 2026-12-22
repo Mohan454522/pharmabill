@@ -12,8 +12,11 @@ from app.suppliers.models import Supplier
 
 
 def count_drafts(db: Session) -> int:
-    """Drafts waiting to be checked (one cheap query, used by the menu on every page)."""
-    return int(db.scalar(select(func.count()).select_from(Bill).where(Bill.status == "draft")) or 0)
+    """Drafts waiting to be checked, for the menu badge: the same ones "Next bill" opens.
+
+    shortcut: up to 3 small queries per draft on every page, fine for tens of drafts; use one query if they reach hundreds.
+    """
+    return next_draft(db)[1]
 
 
 def is_junk_draft(db: Session, bill: Bill) -> bool:

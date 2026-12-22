@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ui.html" import icon, money, page_header, stat_tile, status_chip, export_menu, confirm_button, empty_state, toast with context %}
+{% from "_ui.html" import icon, money, page_header, filters_button, stat_tile, status_chip, export_menu, confirm_button, empty_state, toast with context %}
 {% from "_period.html" import period_picker with context %}
 {% set is_cn = report_type == "credit_notes" %}
 {% set tot = data.totals %}
@@ -27,21 +27,22 @@
 
 {% set more_active = params.mode or params.bank_account_id or params.min_amount or params.kind not in ("", "all")
                       or params.status_filter or params.group_by not in ("", "none") or params.sort_by not in ("", "date_desc") %}
-<form method="get" action="/payments" class="stack section no-print">
+<form method="get" action="/payments" class="stack section fold-form no-print" data-live>
   <input type="hidden" name="report" value="{{ report_type }}">
-  {{ period_picker(params.preset, params.date_from, params.date_to, ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")) }}
+  <div class="fold">{{ period_picker(params.preset, params.date_from, params.date_to, ("today", "yesterday", "week", "last_week", "month", "last_month", "fy", "all")) }}</div>
   <div class="sp-filters">
     <label class="field sp-search"><span>{{ t("payments_list.search") }}</span>
       <input type="search" name="q" value="{{ params.q }}" placeholder="{{ t('payments_list.search_ph_cn' if is_cn else 'payments_list.search_ph') }}"></label>
-    <label class="field"><span>{{ t("payments_list.supplier") }}</span>
+    {{ filters_button([params.supplier_id, more_active] | select | list | length) }}
+    <label class="field fold"><span>{{ t("payments_list.supplier") }}</span>
       <select name="supplier_id">
         <option value="">{{ t("payments_list.all_suppliers") }}</option>
         {% for s in suppliers %}<option value="{{ s.id }}" {% if params.supplier_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
       </select></label>
-    <button type="submit" class="btn btn-secondary">{{ t("period.apply") }}</button>
+    <button type="submit" class="btn btn-secondary fold">{{ t("period.apply") }}</button>
     {% if params.q or params.supplier_id or more_active %}<a class="btn btn-ghost" href="/payments?report={{ report_type }}">{{ t("ui.clear") }}</a>{% endif %}
   </div>
-  <details class="sp-more" {% if more_active %}open{% endif %}>
+  <details class="sp-more fold" {% if more_active %}open{% endif %}>
     <summary>{{ t("ui.more_filters") }}</summary>
     <div class="sp-filters">
       {% if is_cn %}
@@ -84,14 +85,14 @@
 </form>
 
 {% if is_cn %}
-<div class="grid grid-stats section">
+<div class="grid grid-stats section list-totals">
   {{ stat_tile(t("payments_list.t_cn_count"), tot.count) }}
   {{ stat_tile(t("credit_notes.kind_credit_note"), money(tot.cn_minor)) }}
   {{ stat_tile(t("credit_notes.kind_expiry_return"), money(tot.expiry_return_minor)) }}
   {{ stat_tile(t("payments_list.t_cn_total"), money(tot.total_minor)) }}
 </div>
 {% else %}
-<div class="grid grid-stats section">
+<div class="grid grid-stats section list-totals">
   {{ stat_tile(t("payments_list.t_count"), tot.count) }}
   {{ stat_tile(t("payments_list.t_paid"), money(tot.paid_cash_minor),
                sub=t("payments_list.t_cash_bank", cash=rupees(tot.cash_mode_minor), bank=rupees(tot.bank_mode_minor))) }}

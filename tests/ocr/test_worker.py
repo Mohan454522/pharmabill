@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from app.bills.lines import LineInput, list_bill_lines, save_bill_lines
-from app.bills.medicines import search_lines
+from app.bills.medicines import medicine_list
 from app.bills.service import BillUpdateInput, create_draft_bill, get_bill, save_draft_bill
 from app.capture.service import list_active_documents, soft_delete_document, store_uploaded_file
 from app.core.db import db_session
@@ -162,7 +162,7 @@ def test_stored_bills_get_lines_reread_once_and_staff_edits_are_kept(isolated_en
         assert [ln.batch_no for ln in list_bill_lines(db, plain.id)] == ["DL123"]
         assert [ln.description for ln in list_bill_lines(db, edited.id)] == ["MY LINE"]
         assert worker.reparse_stored_lines(db) == 0  # only once per parser version
-        assert search_lines(db, "dl-123")[0]["bill"].id == plain.id
+        assert medicine_list(db, "dl-123")[0][0]["purchases"][0]["bill"].id == plain.id
 
 
 def test_rereading_stored_lines_touches_drafts_only(isolated_env, monkeypatch) -> None:

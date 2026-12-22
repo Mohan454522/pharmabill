@@ -119,14 +119,14 @@
         <input type="text" name="reference" value="{{ default_reference }}" maxlength="120" autocomplete="off"></label>
     </div>
 
-    <details class="sp-more" {% if default_adjustment not in ("", "0", "0.00") %}open{% endif %}>
+    <details class="sp-more" {% if default_adjustment not in ("", "0", "0.00") or default_notes %}open{% endif %}>
       <summary>{{ t("payments.more_toggle") }}</summary>
       <div class="form-grid">
         <label class="field"><span>{{ t("payments.adjustment") }}</span>
           <input type="text" inputmode="decimal" name="adjustment_rupees" value="{{ default_adjustment }}" placeholder="0.00" autocomplete="off" data-sp-adj>
           <span class="field-hint">{{ t("payments.adjustment_hint") }}</span></label>
         <label class="field"><span>{{ t("payments.notes") }}</span>
-          <input type="text" name="notes" maxlength="500"></label>
+          <input type="text" name="notes" value="{{ default_notes }}" maxlength="500"></label>
       </div>
     </details>
 
@@ -149,8 +149,8 @@
       {% endif %}
     </div>
     <div class="seg" role="radiogroup" aria-label="{{ t('payments.which_bills') }}">
-      <label class="seg-btn"><input type="radio" name="split_mode" value="auto" {% if not edit_payment and not preselect_allocs %}checked{% endif %}> {{ t("payments.split_auto") }}</label>
-      <label class="seg-btn"><input type="radio" name="split_mode" value="manual" {% if edit_payment or preselect_allocs %}checked{% endif %}> {{ t("payments.split_manual") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="auto" {% if not edit_payment and not split_manual %}checked{% endif %}> {{ t("payments.split_auto") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="manual" {% if edit_payment or split_manual %}checked{% endif %}> {{ t("payments.split_manual") }}</label>
     </div>
     {% set has_items = opening_pending > 0 or open_bills %}
     <p class="muted" id="pay-no-bills-msg" {% if has_items %}hidden{% endif %}
@@ -160,7 +160,7 @@
     {% if edit_payment %}
     {{ alloc_table(supplier, opening_pending, open_bills, values=existing_bill_allocs, opening_value=existing_open_alloc, pick=False) }}
     {% else %}
-    {{ alloc_table(supplier, opening_pending, open_bills, values=preselect_allocs, latest_bill_id=latest_bill_id) }}
+    {{ alloc_table(supplier, opening_pending, open_bills, values=preselect_allocs, opening_value=preselect_opening, latest_bill_id=latest_bill_id) }}
     {% endif %}
     <p class="sp-preview" data-sp-preview aria-live="polite"
        data-text="{{ t('payments.preview', bills='{bills}', advance='{advance}') }}"></p>

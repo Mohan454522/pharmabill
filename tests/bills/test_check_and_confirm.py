@@ -5,14 +5,23 @@ from __future__ import annotations
 import io
 import re
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from app.bills.drafts import count_drafts
-from app.bills.lines import list_bill_lines
+from app.bills.lines import list_bill_lines, replace_ocr_lines
 from app.bills.models import Bill
 from app.bills.routes.drafts import _ocr_label
-from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill, get_bill, save_draft_bill
+from app.bills.service import (
+    AlreadyConfirmedError,
+    BillUpdateInput,
+    confirm_bill,
+    create_draft_bill,
+    edit_confirmed_bill,
+    get_bill,
+    save_draft_bill,
+)
 from app.core.db import db_session
 from app.core.ids import today_iso
 from app.main import create_app
@@ -534,3 +543,73 @@ def test_ocr_finishing_after_confirm_does_not_change_the_bill(isolated_env) -> N
             matched_supplier_id=None, engine_name="test",
         )
         assert len(list_bill_lines(db, bill.id)) == 1  # existing lines are kept
+
+
+def test_second_phone_cannot_confirm_a_draft_it_loaded_before_the_first_one(isolated_env) -> None:
+    sup_id, bill_id, version = draft()
+    with db_session() as slow, db_session() as fast:
+        assert get_bill(slow, bill_id).status == "draft"  # loaded, then the other phone confirms first
+        for db, total in ((fast, 100000), (slow, 50000)):
+            form = BillUpdateInput(supplier_id=sup_id, bill_no="K1", bill_date="2026-11-11", total_minor=total)
+            if db is slow:
+                with pytest.raises(AlreadyConfirmedError):
+                    confirm_bill(db, bill_id=bill_id, form_data=form, expected_version=version)
+            else:
+                confirm_bill(db, bill_id=bill_id, form_data=form, expected_version=version)
+                db.commit()
+    with db_session() as db:
+        assert get_bill(db, bill_id).total_minor == 100000
+
+
+def test_lines_read_again_on_another_phone_are_shown_not_doubled(isolated_env) -> None:
+    client = owner_client()
+    sup_id, bill_id, version = draft()
+    with db_session() as db:
+        replace_ocr_lines(db, bill_id=bill_id, lines=[ParsedLine(line_no=1, raw_text="x", description="OLD READ")])
+        db.commit()
+        old_id = list_bill_lines(db, bill_id)[0].id
+        replace_ocr_lines(db, bill_id=bill_id, lines=[ParsedLine(line_no=1, raw_text="x", description="NEW READ")])
+        db.commit()
+    form = confirm_form(sup_id, version, "req-stale", line_ids=(old_id,), descs=("OLD READ",))
+    r = client.post(f"/bills/{bill_id}/confirm", data=form)
+    assert r.status_code == 400 and "read again" in r.text
+    assert "NEW READ" in r.text and "OLD READ" not in r.text  # the fresh lines, so Confirm works next time
+    assert 'value="A003753"' in r.text  # what was typed above stays
+    with db_session() as db:
+        assert [ln.description for ln in list_bill_lines(db, bill_id)] == ["NEW READ"]
+        assert get_bill(db, bill_id).status == "draft"
+
+
+def test_typed_values_stay_when_another_phone_saved_first(isolated_env) -> None:
+    client = owner_client()
+    sup_id, bill_id, version = draft()
+    client.post(f"/bills/{bill_id}/save", data={"supplier_id": sup_id, "expected_version": str(version)})
+    r = client.post(f"/bills/{bill_id}/confirm", data=confirm_form(sup_id, version, "req-late"))
+    assert r.status_code == 409 and 'value="A003753"' in r.text and "GUTLYTE GS POWDER" in r.text
+
+
+def test_automatic_due_date_follows_a_corrected_bill_date_and_a_typed_one_stays(isolated_env) -> None:
+    with db_session() as db:
+        sup = create_supplier(db, name="Due Pharma", credit_days=30)
+        auto, typed = create_draft_bill(db), create_draft_bill(db)
+
+        def form(no, day, due=None):
+            return BillUpdateInput(supplier_id=sup.id, bill_no=no, bill_date=day, due_date=due, total_minor=1000)
+
+        confirm_bill(db, bill_id=auto.id, form_data=form("D1", "2027-01-11"))
+        confirm_bill(db, bill_id=typed.id, form_data=form("D2", "2027-01-11", "2027-01-20"))
+        assert auto.due_date == "2027-02-10"
+        for bill, no in ((auto, "D1"), (typed, "D2")):
+            edit_confirmed_bill(db, bill_id=bill.id, form_data=form(no, "2026-11-11", bill.due_date), expected_version=bill.version)
+        assert (auto.due_date, typed.due_date) == ("2026-12-11", "2027-01-20")
+
+
+def test_badge_counts_only_what_next_bill_opens(isolated_env) -> None:
+    with db_session() as db:
+        sup = create_supplier(db, name="Repeat Pharma")
+        for confirm in (True, False):
+            bill = create_draft_bill(db)
+            form = BillUpdateInput(supplier_id=sup.id, bill_no="R1", bill_date="2026-11-11", total_minor=1000)
+            confirm_bill(db, bill_id=bill.id, form_data=form) if confirm else save_draft_bill(db, bill_id=bill.id, form_data=form)
+        db.commit()
+        assert count_drafts(db) == 0  # the only draft repeats a confirmed bill

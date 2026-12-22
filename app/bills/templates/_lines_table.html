@@ -57,7 +57,7 @@
       {% for ln in lines %}
       <tr>
         <td class="cell-main bc-ln-name">{{ ln.description or ln.raw_text[:60] }}</td>
-        <td data-label="{{ t('lines.batch') }}">{% if ln.batch_no %}<a href="/batch-search?q={{ ln.batch_no | urlencode }}">{{ ln.batch_no }}</a>{% else %}–{% endif %}</td>
+        <td data-label="{{ t('lines.batch') }}">{% if ln.batch_no %}<a href="/medicines?q={{ ln.batch_no | urlencode }}">{{ ln.batch_no }}</a>{% else %}–{% endif %}</td>
         <td data-label="{{ t('lines.expiry') }}">{{ format_expiry(ln.expiry_date, ln.expiry_raw) or "–" }}</td>
         <td class="num" data-label="{{ t('lines.mrp') }}">{{ rupees(ln.mrp_minor) }}</td>
         <td class="num" data-label="{{ t('lines.rate') }}">{{ rupees(ln.rate_minor) }}</td>

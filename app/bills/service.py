@@ -143,6 +143,14 @@ def _apply_form_fields_to_bill(bill: Bill, form_data: BillUpdateInput) -> None:
         "total_minor": form_data.total_minor,
     }
 
+    # An automatic due date follows a corrected bill date or supplier; one typed by staff stays.
+    if (
+        updates["due_date"] == bill.due_date
+        and "due_date" not in existing_touched.union(form_data.touched_fields)
+        and (updates["bill_date"], updates["supplier_id"]) != (bill.bill_date, bill.supplier_id)
+    ):
+        updates["due_date"] = bill.due_date = None
+
     for field_name, new_val in updates.items():
         old_val = getattr(bill, field_name)
         if old_val != new_val or field_name in form_data.touched_fields:
@@ -159,6 +167,28 @@ def _store_due_date(db: Session, bill: Bill) -> None:
     if not bill.due_date:
         supplier = db.get(Supplier, bill.supplier_id)
         bill.due_date = default_due_date(bill.bill_date, supplier.credit_days if supplier else 0)
+
+
+def refresh_automatic_due_dates(
+    db: Session, *, supplier: Supplier, staff_id: str | None = None, device_label: str = "unknown"
+) -> int:
+    """After a supplier's credit days were corrected: move the due dates staff never typed. Returns how many moved."""
+    acquire_write_lock(db)
+    moved = 0
+    for bill in db.scalars(select(Bill).where(Bill.supplier_id == supplier.id, Bill.status == "confirmed")).all():
+        due = default_due_date(bill.bill_date, supplier.credit_days)
+        if due == bill.due_date or "due_date" in json.loads(bill.user_touched_fields_json or "[]"):
+            continue
+        before, reason = _bill_snapshot(db, bill), "Supplier credit days changed"
+        _record_bill_revision(db, bill, snapshot=before, changed_by=staff_id, reason=reason)
+        bill.due_date = due
+        bill.version += 1
+        bill.updated_at = utc_now_iso()
+        db.flush()
+        record_audit(db, action="bill.edit", entity="bill", entity_id=bill.id, staff_id=staff_id,
+                     device_label=device_label, before=before, after=_bill_snapshot(db, bill), reason=reason)
+        moved += 1
+    return moved
 
 
 def _check_bill_version(db: Session, bill: Bill, expected_version: int | None) -> None:
@@ -262,6 +292,7 @@ def save_draft_bill(
     device_label: str = "unknown",
 ) -> Bill:
     """Save partial or complete edits on a draft bill (required fields may be empty)."""
+    acquire_write_lock(db)
     bill = get_bill(db, bill_id)
     if bill is None:
         raise InputError("Bill not found.")

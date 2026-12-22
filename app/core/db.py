@@ -21,7 +21,7 @@ def _configure_sqlite_connection(dbapi_conn: Any, _connection_record: Any) -> No
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
     cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.execute("PRAGMA busy_timeout=5000")
+    cursor.execute("PRAGMA busy_timeout=15000")
     cursor.execute("PRAGMA synchronous=NORMAL")
     cursor.close()
 
@@ -112,3 +112,4 @@ def acquire_write_lock(db: Session) -> None:
     if db.new or db.dirty or db.deleted:
         db.flush()
     db.execute(text("UPDATE settings SET key = key WHERE 0"))
+    db.expire_all()  # rows loaded before the lock may be old by now: read them again

@@ -1,4 +1,4 @@
-"""Medicine list and Batch Search, built from the medicine lines of bills.
+"""The medicine list and its search (name or batch no.), built from the medicine lines of bills.
 
 There is nothing to type in: every confirmed bill's lines are the medicine list. A medicine is
 its `medicine_key` ("Dolo-650 Tab", "DOLO650" and "DOLO 650 TABLET" are one). For each we show
@@ -11,140 +11,90 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.bills.models import Bill, BillLine
 from app.core.keys import batch_no_key, medicine_key
 from app.suppliers.models import Supplier
 
-SEARCH_MODES = ("both", "medicine", "batch")
+MAX_SHOWN = 200  # medicines on one page; typing finds the rest
 _WORD_RE = re.compile(r"[A-Z0-9]+")
 
 
-def _clean_mode(mode: str | None) -> str:
-    return mode if mode in SEARCH_MODES else "both"
-
-
-def _name_conds(query: str) -> list[Any]:
-    """Every word typed must appear in the name, in any order: "para 500" finds "PARACETAMOL 500MG".
+def _name_matches(name: str, words: list[str], squashed: str) -> bool:
+    """Every word typed is in the name, in any order: "para 500" finds "PARACETAMOL 500MG", "dolo650" finds "DOLO 650".
 
     A single letter matches the start of a word ("a" finds "AZEE 500", not every name with an a).
     """
-    conds = []
-    for w in _WORD_RE.findall(query.upper()):
-        if len(w) == 1:
-            conds.append(or_(BillLine.description.ilike(f"{w}%"), BillLine.description.ilike(f"% {w}%")))
-        else:
-            conds.append(BillLine.description.ilike(f"%{w}%"))
-    return conds
+    up = name.upper()
+    if len(squashed) > 1 and squashed in batch_no_key(up):
+        return True
+    return bool(words) and all(f" {w}" in f" {up}" if len(w) == 1 else w in up for w in words)
 
 
-def _batch_line_ids(db: Session, key: str) -> tuple[set[str], set[str]]:
-    """(matching, exact) line ids by `batch_no_key`, the one batch rule; one letter matches the start.
+def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], int]:
+    """(medicines, how many matched), found by name or batch no., an exact batch first, then by name.
 
-    shortcut: reads every batch number on each search (fine for one shop's few thousand lines a
-    year); store a batch key column if searches get slow.
+    Each has the latest MRP/rate, the earlier MRP if it changed, and its purchases, newest first. Found by its
+    batch only: just the purchases of that batch. A search also looks in bills still to check (last, marked).
+
+    shortcut: reads every line's name and batch on each search (fine for one shop's few thousand lines a
+    year); store key columns if searches get slow.
     """
-    found: set[str] = set()
+    words, squashed = _WORD_RE.findall(query.upper()), batch_no_key(query)
+    line_ids: dict[str, list[str]] = {}
+    by_name: set[str] = set()
+    batch_hits: dict[str, set[str]] = {}
     exact: set[str] = set()
-    for line_id, batch_no in db.execute(select(BillLine.id, BillLine.batch_no).where(BillLine.batch_no.is_not(None))):
-        k = batch_no_key(batch_no)
-        if (k.startswith(key) if len(key) == 1 else key in k):
-            found.add(line_id)
-            if k == key:
-                exact.add(line_id)
-    return found, exact
-
-
-def search_lines(db: Session, query: str, *, mode: str = "both", limit: int = 200) -> list[dict[str, Any]]:
-    """Medicine lines across all bills (not void), exact batch matches first, then newest."""
-    clean = (query or "").strip()
-    mode = _clean_mode(mode)
-    if not clean:
-        return []
-    key = batch_no_key(clean)
-    conds = []
-    name_conds = _name_conds(clean)
-    if mode in ("both", "medicine") and name_conds:
-        conds.append(and_(*name_conds))
-    exact_ids: set[str] = set()
-    if mode in ("both", "batch") and key:
-        batch_ids, exact_ids = _batch_line_ids(db, key)
-        conds.append(BillLine.id.in_(batch_ids))
-    if not conds:
-        return []
-    exact = case((BillLine.id.in_(exact_ids), 0), else_=1) if exact_ids else None
-    order = [func.coalesce(Bill.bill_date, Bill.received_date, func.substr(Bill.created_at, 1, 10)).desc(), BillLine.line_no]
-    stmt = (
+    for line_id, name, batch_no in db.execute(
+        select(BillLine.id, BillLine.description, BillLine.batch_no)
+        .join(Bill, BillLine.bill_id == Bill.id)
+        .where(Bill.status.in_(("confirmed", "draft") if squashed else ("confirmed",)))
+    ):
+        batch = batch_no_key(batch_no)
+        key = medicine_key(name) or (f"batch {batch}" if batch and squashed else "")  # name not read, batch known
+        if not key:
+            continue
+        line_ids.setdefault(key, []).append(line_id)
+        if not squashed or _name_matches(name or "", words, squashed):
+            by_name.add(key)
+        if squashed and (batch.startswith(squashed) if len(squashed) == 1 else squashed in batch):
+            batch_hits.setdefault(key, set()).add(line_id)
+            if batch == squashed:
+                exact.add(key)
+    found = sorted(by_name | set(batch_hits), key=lambda k: (k not in exact, k))
+    shown = found[:MAX_SHOWN]
+    rows = db.execute(
         select(BillLine, Bill, Supplier)
         .join(Bill, BillLine.bill_id == Bill.id)
         .outerjoin(Supplier, Bill.supplier_id == Supplier.id)
-        .where(Bill.status != "void", or_(*conds))
-        .order_by(*([exact] if exact is not None else []), *order)
-        .limit(limit)
-    )
+        .where(BillLine.id.in_([i for k in shown for i in line_ids[k]]))
+    ).all()
+    rows.sort(key=lambda r: (r[1].status == "confirmed", r[1].bill_date or r[1].received_date or "", r[1].created_at), reverse=True)
+    by_id = {r[0].id: r for r in rows}
+    order = {line_id: n for n, line_id in enumerate(by_id)}
     out = []
-    for ln, bill, sup in db.execute(stmt).all():
+    for key in shown:
+        lines = [by_id[i] for i in sorted(line_ids[key], key=order.__getitem__)]
+        checked = [r for r in lines if r[1].status == "confirmed"] or lines  # an unchecked price never counts as the latest
+        mrps = [ln.mrp_minor for ln, _, _ in checked if ln.mrp_minor is not None]
+        hits = batch_hits.get(key, set())
+        purchases = [
+            {"line": ln, "bill": bill, "supplier": sup, "batch_hit": ln.id in hits}
+            for ln, bill, sup in lines
+            if key in by_name or ln.id in hits
+        ]
         out.append(
             {
-                "line": ln,
-                "bill": bill,
-                "supplier": sup,
-                "exact_batch": ln.id in exact_ids,
+                "name": lines[0][0].description,
+                "mrp_minor": mrps[0] if mrps else None,
+                "previous_mrp_minor": next((m for m in mrps if m != mrps[0]), None),
+                "rate_minor": next((ln.rate_minor for ln, _, _ in checked if ln.rate_minor is not None), None),
+                "bill_count": len({p["bill"].id for p in purchases}),
+                "supplier_names": sorted({p["supplier"].name for p in purchases if p["supplier"]}),
+                "purchases": purchases,
+                "batch_hit": bool(hits),
             }
         )
-    return out
-
-
-def medicine_list(db: Session, query: str = "") -> list[dict[str, Any]]:
-    """One row per medicine from confirmed bills: latest MRP/rate, earlier MRP if it changed, every purchase."""
-    stmt = (
-        select(BillLine, Bill, Supplier)
-        .join(Bill, BillLine.bill_id == Bill.id)
-        .outerjoin(Supplier, Bill.supplier_id == Supplier.id)
-        .where(Bill.status == "confirmed", BillLine.description.is_not(None))
-    )
-    name_conds = _name_conds(query or "")
-    if name_conds:
-        stmt = stmt.where(*name_conds)
-    rows = db.execute(stmt).all()
-    rows.sort(key=lambda r: (r[1].bill_date or r[1].received_date or "", r[1].created_at), reverse=True)
-    meds: dict[str, dict[str, Any]] = {}
-    for ln, bill, sup in rows:  # newest first
-        k = medicine_key(ln.description)
-        if not k:
-            continue
-        m = meds.get(k)
-        if m is None:
-            m = meds[k] = {
-                "name": ln.description,
-                "mrp_minor": ln.mrp_minor,
-                "rate_minor": ln.rate_minor,
-                "purchases": [],
-                "bills": set(),
-                "suppliers": set(),
-                "previous_mrp_minor": None,
-            }
-        m["purchases"].append({"line": ln, "bill": bill, "supplier": sup})
-        m["bills"].add(bill.id)
-        if sup is not None:
-            m["suppliers"].add(sup.name)
-        if m["mrp_minor"] is None and ln.mrp_minor is not None:
-            m["mrp_minor"] = ln.mrp_minor
-        elif (
-            m["previous_mrp_minor"] is None
-            and ln.mrp_minor is not None
-            and m["mrp_minor"] is not None
-            and ln.mrp_minor != m["mrp_minor"]
-        ):
-            m["previous_mrp_minor"] = ln.mrp_minor
-        if m["rate_minor"] is None and ln.rate_minor is not None:
-            m["rate_minor"] = ln.rate_minor
-    out = []
-    for m in meds.values():
-        m["bill_count"] = len(m.pop("bills"))
-        m["supplier_names"] = sorted(m.pop("suppliers"))
-        out.append(m)
-    out.sort(key=lambda m: m["name"].upper())
-    return out
+    return out, len(found)

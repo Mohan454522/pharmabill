@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from sqlalchemy.orm import Session
 
 from app.bills.drafts import find_already_entered, next_draft
-from app.bills.lines import LineInput, list_bill_lines
+from app.bills.lines import NEW_LINE, LineInput, list_bill_lines
 from app.bills.routes.add import _map_upload_error
 from app.bills.service import (
     check_business_key_duplicate,
@@ -170,7 +170,8 @@ def _build_review_context(
     pages_view = _build_bill_pages_view(db, bill.id)
     suppliers = list_suppliers(db)
     lines: list[Any] = list(list_bill_lines(db, bill.id))
-    if typed_lines is not None:
+    known_ids = {ln.id for ln in lines} | {NEW_LINE}
+    if typed_lines is not None and all(r.line_id in known_ids for r in typed_lines):
         # Re-showing the form after an error: keep exactly what staff typed (it was rolled back).
         lines = [
             SimpleNamespace(
@@ -178,7 +179,7 @@ def _build_review_context(
                 expiry_text=r.expiry, mrp_text=r.mrp, rate_text=r.rate, qty_text=r.qty,
             )
             for r in typed_lines
-            if r.line_id != "new" or any((r.description, r.batch_no, r.expiry, r.mrp, r.rate, r.qty))
+            if r.line_id != NEW_LINE or any((r.description, r.batch_no, r.expiry, r.mrp, r.rate, r.qty))
         ]
     hash_dups = has_hash_duplicates_for_bill(db, bill.id)
     warnings_info = _compute_review_warnings(db, bill)
@@ -236,7 +237,7 @@ def _build_review_context(
 
 
 @router.post("/bills/{bill_id}/pages")
-async def add_pages_to_bill(
+def add_pages_to_bill(
     bill_id: str,
     request: Request,
     files: list[UploadFile] = File(default=[]),
@@ -266,7 +267,7 @@ async def add_pages_to_bill(
             doc, _is_dup = store_uploaded_file(
                 db,
                 filename=upload.filename or "page.jpg",
-                content=await upload.read(),
+                content=upload.file.read(),
                 bill_id=bill.id,
                 source_channel="file_upload",
                 device_label=device_label,

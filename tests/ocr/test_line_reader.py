@@ -69,3 +69,27 @@ def test_line_money_ignores_dates_and_fixes_colon_for_dot() -> None:
     assert _money_number(["24", "430.00"]) == "430.00"
     assert _money_number(["430"]) == "430"
     assert _money_number(["ABC"]) is None
+
+
+def test_two_photos_never_use_the_shared_reader_at_once(monkeypatch) -> None:
+    """The reader keeps its on/off steps on itself: a payment photo during a bill photo must wait its turn."""
+    import threading
+    import time
+
+    from app.ocr import engine
+
+    inside, overlaps = [], []
+
+    def fake(_img, **_steps):
+        overlaps.extend(inside)
+        inside.append(1)
+        time.sleep(0.02)
+        inside.pop()
+
+    monkeypatch.setattr(engine, "_get_rapidocr_instance", lambda: fake)
+    threads = [threading.Thread(target=engine.read_single_line, args=(None,)) for _ in range(5)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert not overlaps

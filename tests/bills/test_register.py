@@ -51,16 +51,8 @@ def test_bill_lists_markup(isolated_env) -> None:
     assert "/bills/pdf" in page and "inline-thumb" not in page
     assert "No bills match" in client.get("/bills", params={"q": "nothing-like-this"}).text
 
-    # Medicines: a row per medicine, its purchases link to the bill, "See batches" opens Batch search.
-    page = client.get("/medicines").text
-    assert f'href="/bills/{bill_id}"' in page and "/batch-search?mode=medicine&amp;q=DOLO%20650%20TAB" in page
-
-    # Batch search: segmented mode, rows link to the bill; a miss in one mode offers Both.
-    page = client.get("/batch-search", params={"q": "d650x", "mode": "batch"}).text
-    assert 'class="seg-btn"><input type="radio" name="mode" value="batch" checked>' in page
-    assert f'<a class="bl-row-link" href="/bills/{bill_id}">D650X</a>' in page
-    miss = client.get("/batch-search", params={"q": "d650x", "mode": "medicine", "partial": 1}).text
-    assert "/batch-search?mode=both&amp;q=d650x" in miss
+    # Medicines: a row per medicine, its purchases link to the bill.
+    assert f'href="/bills/{bill_id}"' in client.get("/medicines").text
 
     # GST register (gst.html with the context reports/routes.py gives /gst): no payment columns or filter.
     gst = client.get("/gst", params={"period": "all"})

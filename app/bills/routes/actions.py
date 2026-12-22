@@ -155,18 +155,18 @@ def save_draft_route(
     typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
-        save_bill_lines(
-            db,
-            bill_id=bill.id,
-            rows=typed_lines,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
         save_draft_bill(
             db,
             bill_id=bill.id,
             form_data=form_data,
             expected_version=expected_version,
+            staff_id=staff.id,
+            device_label=extract_device_label(request),
+        )
+        save_bill_lines(
+            db,
+            bill_id=bill.id,
+            rows=typed_lines,
             staff_id=staff.id,
             device_label=extract_device_label(request),
         )
@@ -261,7 +261,7 @@ def confirm_bill_route(
     except VersionConflictError as exc:
         db.rollback()
         bill = get_bill(db, bill_id) or bill
-        ctx = _build_review_context(request, db, staff, bill, error=str(exc))
+        ctx = _build_review_context(request, db, staff, bill, error=str(exc), form_override=submitted, typed_lines=typed_lines)
         ctx["conflict"] = True
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except DuplicateBillError as exc:
@@ -356,13 +356,6 @@ def edit_confirmed_bill_route(
     typed_lines = _lines_from_form(line_id, line_desc, line_batch, line_exp, line_mrp, line_rate, line_qty)
     try:
         form_data = _form_to_bill_update(touched_fields_csv=touched_fields_csv, **submitted)
-        save_bill_lines(
-            db,
-            bill_id=bill.id,
-            rows=typed_lines,
-            staff_id=staff.id,
-            device_label=extract_device_label(request),
-        )
         edited = edit_confirmed_bill(
             db,
             bill_id=bill.id,
@@ -373,13 +366,15 @@ def edit_confirmed_bill_route(
             duplicate_override_reason=duplicate_override_reason,
             staff_id=staff.id,
             device_label=extract_device_label(request),
+            lines=typed_lines,
         )
         moved_minor = int(getattr(edited, "_rebalanced_on_account_minor", 0) or 0)
         db.commit()
     except VersionConflictError as exc:
         db.rollback()
         bill = get_bill(db, bill_id) or bill
-        ctx = _build_review_context(request, db, staff, bill, error=str(exc), edit_mode=True)
+        ctx = _build_review_context(request, db, staff, bill, error=str(exc), edit_mode=True, form_override=submitted,
+                                    typed_lines=typed_lines, edit_reason=reason or "")
         ctx["conflict"] = True
         return templates.TemplateResponse(request=request, name="bill_review.html", context=ctx, status_code=409)
     except DuplicateBillError as exc:

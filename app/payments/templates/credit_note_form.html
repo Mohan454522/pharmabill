@@ -14,32 +14,32 @@
   <input type="hidden" name="request_id" value="{{ request_id }}">
   <section class="card stack">
     <div class="seg" role="radiogroup" aria-label="{{ t('credit_notes.type_label') }}">
-      <label class="seg-btn"><input type="radio" name="kind" value="credit_note" checked> {{ t("credit_notes.kind_credit_note") }}</label>
-      <label class="seg-btn"><input type="radio" name="kind" value="expiry_return"> {{ t("credit_notes.kind_expiry_return") }}</label>
+      <label class="seg-btn"><input type="radio" name="kind" value="credit_note" {% if typed.get("kind") != "expiry_return" %}checked{% endif %}> {{ t("credit_notes.kind_credit_note") }}</label>
+      <label class="seg-btn"><input type="radio" name="kind" value="expiry_return" {% if typed.get("kind") == "expiry_return" %}checked{% endif %}> {{ t("credit_notes.kind_expiry_return") }}</label>
     </div>
     <div class="form-grid">
       <label class="field"><span>{{ t("credit_notes.amount") }}</span>
-        <input type="text" inputmode="decimal" name="amount_rupees" required placeholder="0.00" autocomplete="off" data-sp-amount></label>
+        <input type="text" inputmode="decimal" name="amount_rupees" value="{{ typed.get('amount_rupees', '') }}" required placeholder="0.00" autocomplete="off" data-sp-amount></label>
       <label class="field"><span>{{ t("credit_notes.date") }}</span>
-        <input type="date" name="note_date" value="{{ default_date }}" required></label>
+        <input type="date" name="note_date" value="{{ typed.get('note_date') or default_date }}" required></label>
       <label class="field"><span>{{ t("credit_notes.number") }}</span>
-        <input type="text" name="number" maxlength="80" placeholder="{{ t('credit_notes.number_ph') }}" autocomplete="off"></label>
+        <input type="text" name="number" value="{{ typed.get('number', '') }}" maxlength="80" placeholder="{{ t('credit_notes.number_ph') }}" autocomplete="off"></label>
       <label class="field span-all"><span>{{ t("credit_notes.reason") }}</span>
-        <input type="text" name="reason" maxlength="500" placeholder="{{ t('credit_notes.reason_ph') }}"></label>
+        <input type="text" name="reason" value="{{ typed.get('reason', '') }}" maxlength="500" placeholder="{{ t('credit_notes.reason_ph') }}"></label>
     </div>
   </section>
 
   <section class="section">
     <div class="section-head"><h2 class="section-title">{{ t("credit_notes.use_for") }}</h2></div>
     <div class="seg" role="radiogroup" aria-label="{{ t('credit_notes.use_for') }}">
-      <label class="seg-btn"><input type="radio" name="split_mode" value="auto" checked> {{ t("payments.split_auto") }}</label>
-      <label class="seg-btn"><input type="radio" name="split_mode" value="on_account"> {{ t("credit_notes.split_advance") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="auto" {% if typed.get("split_mode") not in ("on_account", "manual") %}checked{% endif %}> {{ t("payments.split_auto") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="on_account" {% if typed.get("split_mode") == "on_account" %}checked{% endif %}> {{ t("credit_notes.split_advance") }}</label>
       {% if opening_pending > 0 or open_bills %}
-      <label class="seg-btn"><input type="radio" name="split_mode" value="manual"> {{ t("payments.split_manual") }}</label>
+      <label class="seg-btn"><input type="radio" name="split_mode" value="manual" {% if typed.get("split_mode") == "manual" %}checked{% endif %}> {{ t("payments.split_manual") }}</label>
       {% endif %}
     </div>
     {% if opening_pending > 0 or open_bills %}
-    {{ alloc_table(supplier, opening_pending, open_bills, pick=False) }}
+    {{ alloc_table(supplier, opening_pending, open_bills, values=typed_bills, opening_value=typed_opening, pick=False) }}
     {% else %}
     <p class="muted">{{ t("credit_notes.nothing_open") }}</p>
     {% endif %}

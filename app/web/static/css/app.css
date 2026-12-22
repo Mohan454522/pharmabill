@@ -1105,6 +1105,8 @@ a.list-row:active {
 }
 
 .period-picker {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1128,6 +1130,50 @@ a.list-row:active {
 
 .date-range input {
   min-height: 40px;
+}
+
+/* Phone lists: search stays, the other filters open with one button, and the totals come after the list. */
+@media (min-width: 600px) {
+  .btn.fold-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 599px) {
+  .fold-form:not(.is-open) .fold {
+    display: none;
+  }
+
+  .page:has(> .list-totals) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .page > * {
+    min-width: 0;
+  }
+
+  .page > .list-totals {
+    order: 1;
+    margin-top: var(--s-5);
+  }
+
+  .fold-form .sp-filters .sp-search,
+  .fold-form .bl-search {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
+  .fold-form.is-open .bl-search {
+    flex-basis: 60%;
+  }
+}
+
+/* Lists with money on the right: the raised "Add bill" would cover amounts and buttons */
+@media (max-width: 899px) {
+  .addbill.is-pc-only {
+    display: none;
+  }
 }
 
 /* Phone: the preset row scrolls sideways instead of wrapping into a block */
@@ -2372,7 +2418,7 @@ html.bc-noscroll {
 /* == end P1 == */
 
 /* == P2 bills-lists (.bl-) == */
-/* Filter form of All bills, GST register, Medicines, Batch search: search + 1-2 filters, period, "More filters" */
+/* Filter form of All bills, GST register, Medicines: search + 1-2 filters, period, "More filters" */
 .bl-filters {
   display: flex;
   flex-direction: column;
@@ -2566,19 +2612,13 @@ html.bc-noscroll {
   background: var(--surface-2);
 }
 
+.bl-med-body .list-row.is-selected-row {
+  background: var(--accent-soft);
+}
+
 .bl-med-body .list {
   width: 100%;
   box-shadow: none;
-}
-
-/* Batch search: dim old rows only when a search takes a moment (no flicker while typing) */
-.bl-results {
-  transition: opacity var(--dur-fast) ease;
-}
-
-.bl-results[aria-busy="true"] {
-  opacity: 0.55;
-  transition-delay: 200ms;
 }
 /* == end P2 == */
 

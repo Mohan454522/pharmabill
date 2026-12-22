@@ -78,7 +78,7 @@ def test_reading_a_withdrawal_slip_prefills_withdrawal(isolated_env, monkeypatch
     owner = owner_client()
     acc_id = _account()
 
-    async def fake_read(db, upload):
+    def fake_read(db, upload):
         return SimpleNamespace(id="01SLIPDOC00000000000000000"), parse_bank_proof_text("ATM WITHDRAWAL\nRs 5000\n")
 
     monkeypatch.setattr("app.bank.routes.store_and_read_proof_file", fake_read)

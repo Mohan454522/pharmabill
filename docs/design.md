@@ -114,7 +114,7 @@ Tone tints the tile only when something needs attention (due/overdue).
 </div>
 ```
 Below 760px each row is a card; every `td` except `.cell-main` needs `data-label`. Whole row is the link
-(put the link in `.cell-main`; no "View" buttons). Totals go above the list as stat tiles.
+(put the link in `.cell-main`; no "View" buttons). Totals go above the list as stat tiles; on phones `.list-totals` puts them below it.
 
 ### Tabs (sub-pages of one menu item)
 `<nav class="tabs" aria-label="…"><a class="tab" href="…" aria-current="page">To check <span class="nav-count">3</span></a>…</nav>`

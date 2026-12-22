@@ -294,8 +294,6 @@ def rebalance_supplier_opening_allocations(
     )
     settled = sum(int(p.amount_minor) for p, _ in pay_rows) + sum(int(c.amount_minor) for c, _ in cn_rows)
     excess = max(0, settled - allowed_open)
-    if excess <= 0:
-        return 0
     before_allocs = _allocation_lists(
         db,
         payment_ids=[pay.id for _, pay in pay_rows],

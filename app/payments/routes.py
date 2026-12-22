@@ -7,6 +7,7 @@ from urllib.parse import quote_plus
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+from starlette.datastructures import FormData
 
 from app.bank.service import get_default_bank_account, list_bank_accounts, match_bank_account_hint
 from app.bills.models import Bill
@@ -15,7 +16,7 @@ from app.core.db import get_db
 from app.core.errors import InputError, VersionConflictError
 from app.core.i18n import t
 from app.core.ids import new_id, today_iso
-from app.core.money import fmt_rupees, parse_rupees_to_minor
+from app.core.money import fmt_rupees, parse_rupees_to_minor, to_paise
 from app.payments.credit_notes import create_credit_note, void_credit_note
 from app.payments.service import (
     get_payment,
@@ -43,6 +44,7 @@ from app.web.deps import (
     extract_device_label,
     get_current_staff,
     guard_staff,
+    read_form,
     safe_next,
     store_and_read_proof_file,
     templates,
@@ -67,6 +69,12 @@ def _parse_manual_allocations_from_form(form_data) -> list[dict[str, object]]:
     return allocs
 
 
+def _typed_allocations(form_data) -> tuple[int, dict[str, int]]:
+    """What staff typed in the "which bills" boxes, to show it again after an error: (opening, {bill_id: paise})."""
+    bills = {k.removeprefix("bill_alloc_"): to_paise(v, strict=True) or 0 for k, v in form_data.items() if k.startswith("bill_alloc_")}
+    return to_paise(form_data.get("opening_alloc_rupees"), strict=True) or 0, bills
+
+
 def _build_payment_form_context(
     request: Request,
     db: Session,
@@ -81,12 +89,14 @@ def _build_payment_form_context(
     default_adjustment: str = "0.00",
     default_mode: str = "",
     default_reference: str = "",
+    default_notes: str = "",
     default_bank_id: str | None = None,
     proof_document_id: str = "",
     proof_preview_url: str = "",
     detected_payee: str = "",
     edit_payment=None,
     next_url: str = "",
+    typed_split: tuple[int, dict[str, int]] | None = None,
 ) -> dict[str, object]:
     excl_id = edit_payment.id if edit_payment else None
     all_summaries = list_supplier_balance_summaries(db)
@@ -121,6 +131,9 @@ def _build_payment_form_context(
     eff_amt = default_amount
     if not eff_amt and preselect_allocs:
         eff_amt = fmt_rupees(next(iter(preselect_allocs.values())))
+    preselect_opening = 0
+    if typed_split is not None:
+        preselect_opening, preselect_allocs = typed_split
 
     bank_accounts = list_bank_accounts(db)
     def_bank = get_default_bank_account(db)
@@ -143,6 +156,9 @@ def _build_payment_form_context(
         else:
             suggest_alias = True
 
+    modes = get_payment_modes(db)
+    if default_mode and default_mode.lower() not in [m.lower() for m in modes]:
+        modes.append(default_mode)  # read from the photo but taken off the owner's list: never fall back to Cash
     ctx = build_base_context(request, db, staff)
     ctx.update(
         {
@@ -152,17 +168,20 @@ def _build_payment_form_context(
             "opening_pending": opening_pending,
             "open_bills": open_bills,
             "latest_bill_id": latest_bill_id,
-            "modes": get_payment_modes(db),
+            "modes": modes,
             "bank_accounts": bank_accounts,
             "default_bank_id": eff_bank_id,
             "default_date": default_date or today_iso(),
             "request_id": "" if edit_payment else new_id(),
             "preselect_bill_id": bill_id or "",
             "preselect_allocs": preselect_allocs,
+            "preselect_opening": preselect_opening,
+            "split_manual": bool(typed_split is not None or preselect_allocs),
             "default_amount": eff_amt,
             "default_adjustment": default_adjustment,
             "default_mode": default_mode,
             "default_reference": default_reference,
+            "default_notes": default_notes,
             "proof_document_id": proof_document_id,
             "proof_preview_url": proof_preview_url,
             "detected_payee": detected_payee,
@@ -254,7 +273,7 @@ def unified_payment_form(
 
 
 @router.post("/payments/new-from-proof", response_class=HTMLResponse)
-async def new_payment_from_proof_route(
+def new_payment_from_proof_route(
     request: Request,
     proof_file: UploadFile = File(...),
     fallback_supplier_id: str | None = Form(default=None),
@@ -267,7 +286,7 @@ async def new_payment_from_proof_route(
     if guard:
         return guard
     try:
-        doc, parsed = await store_and_read_proof_file(db, proof_file)
+        doc, parsed = store_and_read_proof_file(db, proof_file)
         db.commit()
     except (UnsupportedFileError, ValueError) as exc:
         db.rollback()
@@ -303,22 +322,15 @@ async def new_payment_from_proof_route(
     return templates.TemplateResponse(request=request, name="payment_form.html", context=ctx)
 
 
-async def _handle_payment_submit(
+def _handle_payment_submit(
     db: Session,
     request: Request,
     staff,
     supplier_id: str,
     form,
-    *,
-    error_url: str,
 ) -> Response:
-    if not supplier_id:
-        return RedirectResponse(
-            url=f"/payments/new?error={quote_plus(t('payments.choose_supplier_error'))}",
-            status_code=status.HTTP_303_SEE_OTHER,
-        )
-    sup = get_supplier(db, supplier_id)
-    if sup is None:
+    sup = get_supplier(db, supplier_id) if supplier_id else None
+    if supplier_id and sup is None:
         raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
 
     payment_date = str(form.get("payment_date") or today_iso())
@@ -333,6 +345,8 @@ async def _handle_payment_submit(
     alias_val = str(form.get("payee_alias_value") or "").strip()
 
     try:
+        if sup is None:
+            raise InputError(t("payments.choose_supplier_error"))
         amount_minor = parse_rupees_to_minor(str(form.get("amount_rupees") or "")) or 0
         adj_minor = parse_rupees_to_minor(str(form.get("adjustment_rupees") or "")) or 0
 
@@ -364,10 +378,26 @@ async def _handle_payment_submit(
         db.commit()
     except (ValueError, InputError) as exc:
         db.rollback()
-        return RedirectResponse(
-            url=f"{error_url}{'&' if '?' in error_url else '?'}error={quote_plus(str(exc))}",
-            status_code=status.HTTP_303_SEE_OTHER,
+        # Show the form again with everything that was typed: nobody should enter a payment twice.
+        ctx = _build_payment_form_context(
+            request,
+            db,
+            staff,
+            sup,
+            error=str(exc),
+            default_date=payment_date,
+            default_amount=str(form.get("amount_rupees") or ""),
+            default_adjustment=str(form.get("adjustment_rupees") or ""),
+            default_mode=mode,
+            default_reference=reference,
+            default_notes=notes,
+            default_bank_id=bank_account_id or "",
+            proof_document_id=proof_doc_id or "",
+            proof_preview_url=f"/documents/{quote_plus(proof_doc_id)}/preview?page=1" if proof_doc_id else "",
+            detected_payee=alias_val,
+            typed_split=None if split_mode == "auto" else _typed_allocations(form),
         )
+        return templates.TemplateResponse(request=request, name="payment_form.html", context=ctx, status_code=400)
 
     return RedirectResponse(
         url=f"/suppliers?supplier_id={supplier_id}&tab=payments&banner=payment_saved",
@@ -376,18 +406,17 @@ async def _handle_payment_submit(
 
 
 @router.post("/payments/new", response_class=HTMLResponse)
-async def unified_payment_submit(
+def unified_payment_submit(
     request: Request,
+    form: FormData = Depends(read_form),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    form = await request.form()
     supplier_id = str(form.get("supplier_id") or "").strip()
-    err_target = f"/payments/new?supplier_id={supplier_id}" if supplier_id else "/payments/new"
-    return await _handle_payment_submit(db, request, staff, supplier_id, form, error_url=err_target)
+    return _handle_payment_submit(db, request, staff, supplier_id, form)
 
 
 @router.get("/payments/{payment_id}/edit", response_class=HTMLResponse)
@@ -416,9 +445,10 @@ def edit_payment_allocations_form(
 
 
 @router.post("/payments/{payment_id}/allocations", response_class=HTMLResponse)
-async def update_payment_allocations_submit(
+def update_payment_allocations_submit(
     payment_id: str,
     request: Request,
+    form: FormData = Depends(read_form),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -429,7 +459,6 @@ async def update_payment_allocations_submit(
     if pay is None:
         raise HTTPException(status_code=404, detail=t("errors.payment_not_found"))
 
-    form = await request.form()
     split_mode = str(form.get("split_mode") or "manual")
     expected_ver_raw = str(form.get("expected_version") or "").strip()
     expected_version = int(expected_ver_raw) if expected_ver_raw.isdigit() else None
@@ -468,9 +497,10 @@ async def update_payment_allocations_submit(
 
 
 @router.post("/payments/{payment_id}/void", response_class=HTMLResponse)
-async def void_payment_submit(
+def void_payment_submit(
     payment_id: str,
     request: Request,
+    form: FormData = Depends(read_form),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -480,7 +510,6 @@ async def void_payment_submit(
     pay = get_payment(db, payment_id)
     if pay is None:
         raise HTTPException(status_code=404, detail=t("errors.payment_not_found"))
-    form = await request.form()
     expected_ver_raw = str(form.get("expected_version") or "").strip()
     back = safe_next(form.get("next"), f"/suppliers?supplier_id={pay.supplier_id}&tab=payments")
     try:
@@ -513,7 +542,6 @@ def credit_note_pick_supplier(supplier_id: str = Query(default="")) -> Response:
 def credit_note_form(
     supplier_id: str,
     request: Request,
-    error: str | None = None,
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -523,7 +551,13 @@ def credit_note_form(
     sup = get_supplier(db, supplier_id)
     if sup is None:
         raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
+    return _credit_note_page(request, db, staff, sup)
 
+
+def _credit_note_page(request: Request, db: Session, staff, sup, *, error: str | None = None, typed=None) -> Response:
+    """The credit note form; after an error it comes back with what was typed."""
+    supplier_id, typed = sup.id, typed or {}
+    typed_opening, typed_bills = _typed_allocations(typed)
     opening_pending, open_bills = list_open_items_for_supplier(db, supplier_id=supplier_id)
     ctx = build_base_context(request, db, staff)
     ctx.update(
@@ -533,16 +567,22 @@ def credit_note_form(
             "open_bills": open_bills,
             "default_date": today_iso(),
             "request_id": new_id(),
+            "typed": typed,
+            "typed_opening": typed_opening,
+            "typed_bills": typed_bills,
             "error": error,
         }
     )
-    return templates.TemplateResponse(request=request, name="credit_note_form.html", context=ctx)
+    return templates.TemplateResponse(
+        request=request, name="credit_note_form.html", context=ctx, status_code=400 if error else 200
+    )
 
 
 @router.post("/suppliers/{supplier_id}/credit-notes", response_class=HTMLResponse)
-async def credit_note_submit(
+def credit_note_submit(
     supplier_id: str,
     request: Request,
+    form: FormData = Depends(read_form),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -553,16 +593,15 @@ async def credit_note_submit(
     if sup is None:
         raise HTTPException(status_code=404, detail=t("errors.supplier_not_found"))
 
-    form = await request.form()
     note_date = str(form.get("note_date") or "")
     number = str(form.get("number") or "")
     kind = str(form.get("kind") or "credit_note")
-    amount_minor = parse_rupees_to_minor(str(form.get("amount_rupees") or "")) or 0
     reason = str(form.get("reason") or "")
     split_mode = str(form.get("split_mode") or "auto")
     request_id = str(form.get("request_id") or "")
 
     try:
+        amount_minor = parse_rupees_to_minor(str(form.get("amount_rupees") or "")) or 0
         if split_mode == "on_account":
             allocs = [{"target": "on_account", "bill_id": None, "amount_minor": amount_minor}]
         elif split_mode == "manual":
@@ -586,10 +625,7 @@ async def credit_note_submit(
         db.commit()
     except InputError as exc:
         db.rollback()
-        return RedirectResponse(
-            url=f"/suppliers/{supplier_id}/credit-notes/new?error={quote_plus(str(exc))}",
-            status_code=status.HTTP_303_SEE_OTHER,
-        )
+        return _credit_note_page(request, db, staff, sup, error=str(exc), typed=form)
 
     return RedirectResponse(
         url=f"/suppliers?supplier_id={supplier_id}&tab=credit_notes&banner=cn_saved",
