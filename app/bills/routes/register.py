@@ -5,21 +5,28 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.bills.drafts import find_already_entered
-from app.bills.medicines import medicine_list
+from app.bills.medicines import (
+    SameMedicineError,
+    hidden_medicines,
+    medicine_list,
+    medicines_csv,
+    rename_medicine,
+    set_medicine_hidden,
+)
 from app.bills.register import render_bill_register_pdf_bytes, search_bill_register
 from app.core.db import get_db
 from app.core.errors import InputError
-from app.core.ids import local_date_of
+from app.core.ids import local_date_of, today_iso
 from app.core.money import parse_rupees_to_minor
 from app.core.periods import resolve_period_choice
 from app.people.service import get_shop_name
 from app.suppliers.service import list_suppliers
-from app.web.deps import build_base_context, get_current_staff, guard_staff, templates
+from app.web.deps import banner_message, build_base_context, extract_device_label, get_current_staff, guard_staff, templates
 
 
 router = APIRouter()
@@ -207,6 +214,7 @@ def old_batch_search(q: str = Query(default="")) -> Response:
 def medicines_page(
     request: Request,
     q: str = Query(default=""),
+    banner: str | None = Query(default=None),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
@@ -214,10 +222,73 @@ def medicines_page(
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    medicines, found = medicine_list(db, q.strip())
+    return _medicines_page(request, db, staff, q.strip(), banner=banner_message(banner))
+
+
+def _medicines_page(request: Request, db: Session, staff, query: str, *, status_code: int = 200, **extra) -> Response:
+    medicines, found = medicine_list(db, query)
     ctx = build_base_context(request, db, staff)
-    ctx.update({"query": q.strip(), "medicines": medicines, "found": found})
-    return templates.TemplateResponse(request=request, name="medicines.html", context=ctx)
+    ctx.update({"query": query, "medicines": medicines, "found": found, "hidden": hidden_medicines(db), **extra})
+    return templates.TemplateResponse(request=request, name="medicines.html", context=ctx, status_code=status_code)
+
+
+@router.get("/medicines/export.csv")
+def medicines_export(db: Session = Depends(get_db), staff=Depends(get_current_staff)) -> Response:
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    return Response(
+        content=medicines_csv(db),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="medicines-mrp-{today_iso()}.csv"'},
+    )
+
+
+@router.post("/medicines/{medicine_id}/name")
+def medicine_rename(
+    medicine_id: str,
+    request: Request,
+    name: str = Form(default=""),
+    join: bool = Form(default=False),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    try:
+        med = rename_medicine(db, medicine_id=medicine_id, name=name, join=join, staff_id=staff.id,
+                              device_label=extract_device_label(request))
+    except SameMedicineError as exc:  # ask first: joining cannot be undone on the screen
+        db.rollback()
+        return _medicines_page(request, db, staff, name.strip(), status_code=409,
+                               join={"id": medicine_id, "name": name, "other": str(exc)})
+    except InputError as exc:
+        db.rollback()
+        return _medicines_page(request, db, staff, "", status_code=400, error=str(exc))
+    db.commit()
+    return RedirectResponse(url="/medicines?" + urlencode({"q": med.name, "banner": "medicine_saved"}), status_code=303)
+
+
+@router.post("/medicines/{medicine_id}/hidden")
+def medicine_hidden(
+    medicine_id: str,
+    request: Request,
+    hidden: bool = Form(...),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    try:
+        set_medicine_hidden(db, medicine_id=medicine_id, hidden=hidden, staff_id=staff.id,
+                            device_label=extract_device_label(request))
+    except InputError as exc:
+        db.rollback()
+        return _medicines_page(request, db, staff, "", status_code=400, error=str(exc))
+    db.commit()
+    return RedirectResponse(url="/medicines?banner=" + ("medicine_hidden" if hidden else "medicine_saved"), status_code=303)
 
 
 @router.get("/bills/pdf")

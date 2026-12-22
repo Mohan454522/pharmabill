@@ -176,7 +176,9 @@ supplier disputes), from the bills (no new table). **Who:** everyone.
 rate, suppliers, bills count. Expand a row: purchases (supplier, bill no + date, batch, expiry, MRP, rate, qty).
 A batch search opens the medicine and shows only that batch's purchases. A search also finds bills still to check (chip).
 **States:** nothing found; no bills yet; first 200 of many, type to find the others.
-**Routes:** `GET /medicines` → `medicines.html`. Context: `query`, `medicines[]`, `found`. `/batch-search` redirects here.
+**Actions:** Save name (an existing name asks "same medicine?" and joins the two); Not a medicine / Put back; Download list
+(CSV: names, MRPs, dates; never supplier, rate, batch or bill). Confirmed bills are not rewritten.
+**Routes:** `GET /medicines` → `medicines.html`; `GET /medicines/export.csv`; `POST /medicines/{id}/name`, `/hidden`. Context: `query`, `medicines[]`, `found`, `hidden[]`, `join`. `/batch-search` redirects here.
 
 ### 2.7 GST register
 **Purpose:** purchase register for the accountant: confirmed bills by invoice date. **Who:** everyone.
@@ -189,17 +191,18 @@ Totals: bills, taxable, GST, total. Rows: bill date, supplier, GSTIN, bill no, t
 
 ## 3. Suppliers
 
-Top tabs: **All suppliers · Dues by age**.
-
 ### 3.1 All suppliers
-**Purpose:** everyone we owe, in one table; open one for its ledger. **Who:** everyone.
-**Shows:** search (name, GSTIN, aliases; instant, client-side, keep `data-supplier-search`), sort chips
-(Pending high-low default, Overdue, Name). Totals: pending, overdue. Rows: **name**, **pending** (warn colour
-if > 0), overdue, bills (unpaid n); PC adds billed and paid.
+**Purpose:** everyone we buy from, and who to pay first; open one for its ledger. **Who:** everyone.
+**Shows:** All (default) / To pay / Overdue only; live search (name, GSTIN, aliases), min ₹, sort (highest dues, most
+overdue, earliest due, A-Z). Totals: suppliers, open bills, **overdue now**, net dues (advance small). Table per supplier:
+not yet due (+opening), 1-15 days, 16-30, 31+ overdue, advance, **net dues**. Not on "All": a second list of the open
+bills (supplier, bill no, bill date, due date, days overdue, total, pending). Phone: supplier cards with a small
+4-segment bar instead of 5 money columns.
 **Actions:** **+ Supplier** (sheet: name, GSTIN, phone, credit days, email, drug licence no, payee aliases,
-address, notes; owner also opening balance + date). Row → ledger.
+address, notes; owner also opening balance + date). Row → ledger; row Pay (→ `/payments/new?supplier_id=` / `&bill_id=`).
+Export: PDF, CSV, Print.
 **States:** empty "No suppliers yet. They are added while checking bills, or here."; `error`/`banner` toasts.
-**Routes:** `GET /suppliers` (no `supplier_id`) → `suppliers.html`; `POST /suppliers`. Context: `summaries[]`, `overdue_by_id`, `aliases_by_supplier_id`, `default_opening_date`, `banner`, `error`.
+**Routes:** `GET /suppliers` (no `supplier_id`) → `suppliers_list.html`; `POST /suppliers`. `/dues` redirects here. Context: `data.rows`, `data.open_bill_rows`, `data.totals`, `params`, `export_qs`, `suppliers_count`, `aliases_by_supplier_id`, `default_opening_date`, `banner`, `error`.
 
 ### 3.2 Supplier ledger (one supplier)
 **Purpose:** what we owe this supplier and why; pay from here. **Who:** everyone; owner changes.
@@ -232,16 +235,6 @@ supplier (sheet → `/suppliers/{id}/edit`, with `expected_version`); per paymen
 **Actions:** **Save credit note** (primary); Cancel → ledger.
 **States:** `error` alert from redirect; empty open items → only first two choices shown.
 **Routes:** `GET/POST /suppliers/{id}/credit-notes(/new)` → `credit_note_form.html`. Context: `supplier`, `opening_pending`, `open_bills`, `default_date`, `request_id`, `error`.
-
-### 3.5 Dues by age
-**Purpose:** who to pay first. **Who:** everyone.
-**Shows:** filter Open / Overdue only / All; min ₹; search; sort (highest dues, most overdue, earliest due, A-Z).
-Totals: suppliers with dues, open bills, **overdue now**, net dues (advance small). Table per supplier:
-not yet due (+opening), 1-15 days, 16-30, 31+ overdue, advance, **net dues**. Second list: open bills
-(supplier, bill no, bill date, due date, days overdue, total, pending). Phone: supplier cards with a small
-4-segment bar instead of 5 money columns.
-**Actions:** row Pay (→ `/payments/new?supplier_id=` / `&bill_id=`). Export: PDF, CSV, Print.
-**Routes:** `GET /dues` → `report_page.html` (report `dues`). Context: `data.rows`, `data.open_bill_rows`, `data.totals`, `params`, `export_qs`, `suppliers`.
 
 ---
 
@@ -336,7 +329,9 @@ bank name, account no, IFSC, opening balance (₹) + date, "Default for UPI/cheq
    hint "Set a PIN first" when `pin_set` is false.
 3. **People**: list (Owner chip); "Add staff member" (POST `/staff/add`).
 4. **Connect a phone**: QR (`/qr.png`), shop Wi-Fi address (`lan_url`), this PC address (`local_url`).
-5. **About**: version, what's new (`release_notes`, moved from the header pill), bill reading status
+5. **Start fresh**: type START FRESH; copies the database to `data/before-fresh-start-<date>/`, then empties bills, payments,
+   credit notes and bank entries (POST `/settings/start-fresh`). Going back: `app/reports/fresh_start.py`.
+6. **About**: version, what's new (`release_notes`, moved from the header pill), bill reading status
    (`tesseract_found`), server started (`server_started_at`).
 **Actions:** **Save settings** (one form for sections 1-2, POST `/settings`, sticky on phone); section 3/4 own buttons.
 **States:** `banner` (saved / staff added / credit applied) toast; `error` alert at the field.

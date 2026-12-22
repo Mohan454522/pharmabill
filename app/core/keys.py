@@ -20,13 +20,15 @@ def batch_no_key(batch_no: str | None) -> str:
 
 
 _WORD_RE = re.compile(r"[A-Z]+|[0-9]+")
+_ZERO_IN_WORD_RE = re.compile(r"(?<=[A-Z])0(?=[A-Z])")  # OCR reads the letter O as zero
 # Words that only say "tablet/capsule" or "mg": OCR and suppliers add or drop them freely.
 _FORM_WORDS = {"TAB", "TABS", "TABLET", "TABLETS", "CAP", "CAPS", "CAPSULE", "CAPSULES", "MG"}
 
 
 def medicine_key(name: str | None) -> str:
-    """One key per medicine: "Dolo-650 Tab", "DOLO650" and "DOLO 650 TABLET" all give "DOLO 650"."""
-    return " ".join(w for w in _WORD_RE.findall((name or "").upper()) if w not in _FORM_WORDS)
+    """One key per medicine: "Dolo-650 Tab", "DOLO650", "D0LO 650" and "DOLO 650 TABLET" all give "DOLO 650"."""
+    text = _ZERO_IN_WORD_RE.sub("O", (name or "").upper())
+    return " ".join(w for w in _WORD_RE.findall(text) if w not in _FORM_WORDS)
 
 
 def gstin_check_char(prefix14: str) -> str:

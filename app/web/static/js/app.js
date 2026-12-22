@@ -50,6 +50,15 @@
       if (dlg && dlg.showModal) dlg.showModal();
       return;
     }
+    var use = target.closest("[data-use-name]");
+    if (use) {
+      var nameBox = use.parentNode.querySelector("input[name='line_desc']");
+      nameBox.value = use.getAttribute("data-use-name");
+      nameBox.dispatchEvent(new Event("input", { bubbles: true }));
+      use.remove();
+      nameBox.focus();
+      return;
+    }
     var filters = target.closest("[data-filters-toggle]");
     if (filters) {
       filters.setAttribute("aria-expanded", filters.closest("form").classList.toggle("is-open"));
@@ -889,22 +898,6 @@
   function fmtDate(iso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return "\u2013";
     return new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  }
-
-  // All suppliers: instant search by name, GSTIN and other names.
-  var supSearch = document.getElementById("sp-supplier-search");
-  if (supSearch) {
-    var supRows = document.querySelectorAll("[data-supplier-search]");
-    var supNone = document.getElementById("sp-search-empty");
-    supSearch.addEventListener("input", function () {
-      var q = supSearch.value.trim().toLowerCase();
-      var shown = 0;
-      supRows.forEach(function (row) {
-        row.hidden = Boolean(q) && row.getAttribute("data-supplier-search").indexOf(q) === -1;
-        if (!row.hidden) shown += 1;
-      });
-      if (supNone) supNone.hidden = shown > 0;
-    });
   }
 
   // Pay: the photo is read as soon as it is chosen.

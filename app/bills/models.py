@@ -127,5 +127,39 @@ class BillLine(Base):
     tax_pct_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     amount_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
     parse_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The name as the photo gave it, before the medicine list or staff corrected it.
+    read_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
     # True once staff corrected this line; a later OCR re-run never overwrites it.
     is_user_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class Medicine(Base):
+    """One medicine the shop buys. No batch or expiry here: they belong to a purchase, on its bill line."""
+
+    __tablename__ = "medicines"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # "not a medicine"
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
+
+
+class MedicineName(Base):
+    """A spelling (medicine_key) that means a medicine: its own name and every misreading corrected to it."""
+
+    __tablename__ = "medicine_names"
+
+    key: Mapped[str] = mapped_column(String(240), primary_key=True)
+    medicine_id: Mapped[str] = mapped_column(String(26), ForeignKey("medicines.id"), nullable=False, index=True)
+
+
+class MedicinePrice(Base):
+    """An MRP seen on a confirmed bill. bill_id is no foreign key: the history outlives the bill (Start fresh)."""
+
+    __tablename__ = "medicine_prices"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
+    medicine_id: Mapped[str] = mapped_column(String(26), ForeignKey("medicines.id"), nullable=False, index=True)
+    mrp_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    seen_on: Mapped[str] = mapped_column(String(10), nullable=False)
+    bill_id: Mapped[str] = mapped_column(String(26), nullable=False, index=True)

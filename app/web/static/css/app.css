@@ -2616,6 +2616,22 @@ html.bc-noscroll {
   background: var(--accent-soft);
 }
 
+.bl-med-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+  width: 100%;
+}
+
+.bl-med-edit .field {
+  flex: 1 1 240px;
+}
+
+.bl-med-body .list:empty {
+  display: none;
+}
+
 .bl-med-body .list {
   width: 100%;
   box-shadow: none;
@@ -2630,12 +2646,6 @@ html.bc-noscroll {
   font-size: var(--fs-xs);
   font-weight: 400;
   overflow-wrap: anywhere;
-}
-
-.sp-sub-inline {
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-weight: 400;
 }
 
 /* Long references, UTRs and bill lists break instead of stretching the table */
@@ -2725,7 +2735,6 @@ html.bc-noscroll {
   content: "\2190";
 }
 
-.sp-toolbar,
 .sp-filters {
   display: flex;
   flex-wrap: wrap;
@@ -2739,27 +2748,14 @@ html.bc-noscroll {
   max-width: 260px;
 }
 
-.sp-filters .sp-search,
-.sp-toolbar .sp-search {
+.sp-filters .sp-search {
   flex: 1 1 240px;
   max-width: 420px;
-}
-
-.sp-toolbar .sp-search input {
-  width: 100%;
-}
-
-.sp-toolbar a.seg-btn {
-  text-decoration: none;
 }
 
 
 .sp-date {
   white-space: nowrap;
-}
-
-.sp-search-empty {
-  padding: var(--s-4) 0;
 }
 
 /* "More filters" / "Discount or extra" */

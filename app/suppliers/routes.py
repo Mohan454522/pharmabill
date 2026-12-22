@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -22,7 +22,6 @@ from app.payments.service import apply_on_account_credit, list_supplier_payments
 from app.payments.settlement import (
     get_bill_settlement_map,
     get_supplier_balance_summary,
-    list_supplier_balance_summaries,
 )
 from app.people.service import get_shop_name
 from app.reports.service import build_dues_aging_report
@@ -30,6 +29,7 @@ from app.suppliers.service import (
     create_supplier,
     format_aliases_csv,
     get_supplier,
+    list_suppliers,
     parse_aliases_csv,
     update_supplier,
 )
@@ -77,14 +77,17 @@ def suppliers_page(
     request: Request,
     supplier_id: str | None = Query(default=None),
     tab: str = Query(default="bills"),
-    sort: str = Query(default="pending"),
+    q: str = Query(default=""),
+    status_filter: str = Query(default="all"),
+    min_amount: str = Query(default=""),
+    sort_by: str = Query(default="pending_desc"),
     banner: str | None = None,
     moved_minor: int = Query(default=0, ge=0),
     error: str | None = None,
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ) -> Response:
-    """No supplier chosen: the table of all suppliers. One chosen: its ledger (supplier_detail.html)."""
+    """No supplier chosen: all suppliers, or who to pay and how late. One chosen: its ledger (supplier_detail.html)."""
     guard = guard_staff(db, staff)
     if guard:
         return guard
@@ -97,23 +100,21 @@ def suppliers_page(
     ctx.update({"banner": banner_text, "error": error})
     sup = get_supplier(db, supplier_id) if supplier_id else None
     if sup is None:
-        summaries = list_supplier_balance_summaries(db)
-        overdue_by_id = {
-            r["supplier"].id: r["overdue_minor"] for r in build_dues_aging_report(db, status_filter="all")["rows"]
-        }
-        sort = sort if sort in {"pending", "overdue", "name"} else "pending"
-        summaries.sort(
-            key=lambda s: s.supplier.name.casefold() if sort == "name"
-            else (-overdue_by_id.get(s.supplier.id, 0), -s.pending_minor) if sort == "overdue"
-            else (-s.pending_minor, s.supplier.name.casefold())
-        )
+        params = {"q": q.strip(), "min_amount": min_amount.strip(), "sort_by": sort_by}
+        try:
+            min_minor = parse_rupees_to_minor(min_amount)
+        except InputError as exc:
+            min_minor, ctx["error"] = None, str(exc)
+        data = build_dues_aging_report(db, status_filter=status_filter or "all", min_amount_minor=min_minor, query=q, sort_by=sort_by)
+        suppliers = list_suppliers(db)
         ctx.update(
             {
-                "summaries": summaries,
-                "overdue_by_id": overdue_by_id,
-                "aliases_by_supplier_id": {s.supplier.id: format_aliases_csv(s.supplier.aliases_json) for s in summaries},
+                "data": data,
+                "params": params,
+                "export_qs": urlencode({"report": "dues", "status_filter": data["status_filter"], **{k: v for k, v in params.items() if v}}),
+                "suppliers_count": len(suppliers),
+                "aliases_by_supplier_id": {s.id: format_aliases_csv(s.aliases_json) for s in suppliers},
                 "default_opening_date": today_iso(),
-                "sort": sort,
             }
         )
         return templates.TemplateResponse(request=request, name="suppliers_list.html", context=ctx)

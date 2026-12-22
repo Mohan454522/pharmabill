@@ -150,6 +150,8 @@ def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document"
 
 # ?banner=key after a redirect -> the toast text (also read by the Payments list, reports/routes.py).
 BANNERS = {
+    "medicine_saved": "medicines.saved_banner",
+    "medicine_hidden": "medicines.hidden_banner",
     "created": "suppliers.saved_supplier_banner",
     "updated": "suppliers.saved_supplier_banner",
     "payment_saved": "suppliers.saved_payment_banner",

@@ -5,6 +5,18 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.26] - 2026-12-22
+
+### Added
+- **Your own medicine list** (Bills, Medicines): every medicine with its MRP and MRP history. Correct a name there, join two spellings of one medicine, or take a line off that is not a medicine. Batch and expiry stay on the bills.
+- **Photos use the list:** a name you corrected once is right on the next photo. A name that only looks close shows a "Did you mean ...?" button; it is never changed by itself, because one letter or number can be another medicine.
+- **MRP changes show while checking a bill:** "was ₹..." under the MRP when the last bill had another one.
+- **Download list** (Medicines): names, MRPs and dates as a CSV file for Excel or Kaggle. No supplier, buying price, batch or bill in it.
+- **Start fresh** (Settings, owner): when testing is over, puts all bills, payments, credit notes and bank entries away, after a full copy is saved on this PC. Suppliers, bank accounts, medicines with their MRP history, staff and settings stay.
+
+### Changed
+- **One Suppliers page:** "All suppliers" and "Dues by age" were the same list twice. Choose All, To pay or Overdue only.
+
 ## [0.1.0-beta.25] - 2026-12-22
 
 ### Added

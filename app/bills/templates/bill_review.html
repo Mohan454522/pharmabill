@@ -234,6 +234,7 @@
       <details class="bc-more" id="line-items-details" {% if lines %}open{% endif %}>
         <summary id="line-items-summary">{{ t("review.line_items_toggle", count=lines | length) }}</summary>
         <div id="line-items-body">{% with editable=True %}{% include "_lines_table.html" %}{% endwith %}</div>
+        <datalist id="medicine-names">{% for name in medicine_names %}<option value="{{ name }}">{% endfor %}</datalist>
       </details>
 
       <details class="bc-more" id="ocr-raw-details" {% if not bill.ocr_raw_text %}hidden{% endif %}>

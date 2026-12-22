@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.bills.drafts import find_already_entered, next_draft
 from app.bills.lines import NEW_LINE, LineInput, list_bill_lines
+from app.bills.medicines import line_notes, medicine_names
 from app.bills.routes.add import _map_upload_error
 from app.bills.service import (
     check_business_key_duplicate,
@@ -188,6 +189,7 @@ def _build_review_context(
     revisions = _format_revisions_view(db, bill.id) if bill.status != "draft" else []
     settlement = get_bill_settlement_map(db, bill_ids=[bill.id]).get(bill.id) if bill.status == "confirmed" else None
 
+    checking = bill.status == "draft" or edit_mode
     default_form = {
         "supplier_id": bill.supplier_id or "",
         "bill_no": bill.bill_no or "",
@@ -219,6 +221,8 @@ def _build_review_context(
             "pages_view": pages_view,
             "active_docs": list_active_documents(db, bill.id),
             "lines": lines,
+            "notes": line_notes(db, bill.id, lines) if checking else {},
+            "medicine_names": medicine_names(db) if checking else [],
             "revisions": revisions,
             "ocr_draft": ocr_draft,
             "field_confidences": ocr_draft.get("field_confidences", {}),
@@ -493,7 +497,8 @@ def bill_ocr_data_json(
                 "ocr_raw_text": bill.ocr_raw_text or "",
             },
             "line_count": len(lines),
-            "lines_html": templates.env.get_template("_lines_table.html").render(lines=lines, editable=True),
+            "lines_html": templates.env.get_template("_lines_table.html").render(
+                lines=lines, editable=True, notes=line_notes(db, bill.id, lines)),
             "warnings": {
                 "total_mismatch": warnings_info["total_mismatch"],
                 "total_mismatch_message": warnings_info["total_mismatch_message"],

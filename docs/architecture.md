@@ -11,9 +11,9 @@ app/
   bank/       bank accounts and passbook entries
   payments/   what settles bills: payments, credit notes, allocations, balances (settlement.py), rebalancing
   suppliers/  supplier master, matching, statement; supplier screens
-  bills/      bills, lines, drafts queue, register, medicines; bill screens (routes/ by screen group)
+  bills/      bills, lines, drafts queue, register, medicine list (medicines.py); bill screens (routes/ by screen group)
   ocr/        reading bills and bank proofs, the OCR worker, putting readings on drafts, eval/learn tools
-  reports/    read-only reports and PDF/CSV export; Payments, GST and Dues list pages
+  reports/    reports and PDF/CSV export; Payments and GST list pages; Start fresh (fresh_start.py)
   web/        the shell: Home, PIN middleware (access.py), deps (templates, current staff, shared helpers), base.html, _ui.html, static
   main.py     app factory: migrations at start-up, routers, PIN middleware
 ```

@@ -8,10 +8,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.bills.medicines import known_medicines
 from app.bills.models import BillLine
 from app.core.audit import record_audit
 from app.core.errors import InputError
 from app.core.ids import new_id, parse_expiry
+from app.core.keys import medicine_key
 from app.core.money import parse_rupees_to_minor
 
 
@@ -130,16 +132,22 @@ def _parse_qty(raw: str | None, desc: str) -> float | None:
 
 
 def replace_ocr_lines(db: Session, *, bill_id: str, lines: list) -> None:
-    """Replace a bill's OCR lines with freshly parsed ones (caller checks no line is staff-edited)."""
+    """Replace a bill's OCR lines with freshly parsed ones (caller checks no line is staff-edited).
+
+    A name the medicine list knows is written the list's way; read_name keeps what the photo gave.
+    """
+    known = known_medicines(db)
     db.query(BillLine).filter(BillLine.bill_id == bill_id).delete()
     for line in lines:
+        med = known.get(medicine_key(line.description))
         db.add(
             BillLine(
                 id=new_id(),
                 bill_id=bill_id,
                 line_no=line.line_no,
                 raw_text=line.raw_text,
-                description=line.description,
+                description=med.name if med and not med.hidden else line.description,
+                read_name=line.description,
                 pack_text=line.pack_text,
                 hsn=line.hsn,
                 batch_no=line.batch_no,

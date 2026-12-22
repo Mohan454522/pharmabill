@@ -14,6 +14,7 @@ from app.bills.service import refresh_automatic_due_dates
 from app.core.audit import record_audit
 from app.core.config import get_settings
 from app.core.db import acquire_write_lock, get_db
+from app.core.errors import InputError
 from app.core.i18n import t
 from app.core.ids import today_iso, utc_now_iso
 from app.core.money import fmt_rupees, to_paise
@@ -35,6 +36,7 @@ from app.people.service import (
     valid_pin_format,
 )
 from app.reports.all_data import export_all_data_zip
+from app.reports.fresh_start import start_fresh
 from app.suppliers.models import Supplier
 from app.web.access import PIN_COOKIE_NAME
 from app.web.deps import (
@@ -151,6 +153,7 @@ def settings_page(
     credit_applied: int = -1,
     bills_moved: int = 0,
     staff_added: int = 0,
+    fresh: int = 0,
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ):
@@ -162,6 +165,8 @@ def settings_page(
         banner = t("settings.staff_added")
     if credit_applied >= 0:
         banner = t("settings.credit_applied", count=credit_applied, bills=bills_moved)
+    if fresh:
+        banner = t("settings.fresh_banner")
     ctx = _settings_ctx(request, db, staff, banner=banner)
     return templates.TemplateResponse(request=request, name="settings.html", context=ctx)
 
@@ -247,6 +252,28 @@ def export_all_data(request: Request, db: Session = Depends(get_db), staff=Depen
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="pharmabill-data-{today_iso()}.zip"'},
     )
+
+
+@router.post("/settings/start-fresh")
+def start_fresh_route(request: Request, word: str = Form(default=""), db: Session = Depends(get_db),
+                      staff=Depends(get_current_staff)) -> Response:
+    """Owner only (OWNER_PATH_RE): test bills and money are put away, the master lists stay."""
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    error = None
+    if " ".join(word.upper().split()) != "START FRESH":
+        error = t("settings.fresh_wrong")
+    else:
+        try:
+            start_fresh(db, staff_id=staff.id, device_label=extract_device_label(request))
+        except InputError as exc:
+            db.rollback()
+            error = str(exc)
+    if error:
+        ctx = _settings_ctx(request, db, staff, error=error)
+        return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
+    return RedirectResponse(url="/settings?fresh=1", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/settings/apply-credit-days")

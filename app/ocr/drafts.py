@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.bills.lines import replace_ocr_lines
+from app.bills.medicines import sync_bill_medicines
 from app.bills.models import Bill, BillLine
 from app.bills.service import get_bill, normalise_bill_no
 from app.core.audit import record_audit
@@ -72,6 +73,7 @@ def apply_ocr_result_to_draft(
         has_lines = db.scalar(select(func.count(BillLine.id)).where(BillLine.bill_id == bill_id))
         if bill.status == "confirmed" and not has_lines:
             replace_ocr_lines(db, bill_id=bill_id, lines=parsed.lines)
+            sync_bill_medicines(db, bill)
         return {}
     bill.ocr_raw_text = raw_text
     bill.ocr_confidence = round(avg_confidence * 100.0, 1)

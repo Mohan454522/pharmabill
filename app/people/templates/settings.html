@@ -116,6 +116,19 @@
   <div><a class="btn btn-secondary" href="/settings/export.zip" download>{{ icon("download") }}{{ t("settings.export_btn") }}</a></div>
 </section>
 
+<section class="card stack" id="start-fresh">
+  <h2 class="card-title">{{ t("settings.fresh_title") }}</h2>
+  <p class="muted">{{ t("settings.fresh_help") }}</p>
+  <p class="muted">{{ t("settings.fresh_keeps") }}</p>
+  <form method="post" action="/settings/start-fresh" class="bk-inline-form">
+    <label class="field">
+      <span>{{ t("settings.fresh_label") }}</span>
+      <input type="text" name="word" required maxlength="20" autocomplete="off" autocapitalize="characters">
+    </label>
+    <button type="submit" class="btn btn-danger" data-confirm="{{ t('settings.fresh_confirm') }}" data-confirm-ok="{{ t('settings.fresh_btn') }}">{{ t("settings.fresh_btn") }}</button>
+  </form>
+</section>
+
 <section class="card stack">
   <h2 class="card-title">{{ t("settings.about_title") }}</h2>
   <dl class="bk-facts">

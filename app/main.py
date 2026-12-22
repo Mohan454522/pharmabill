@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.bank.routes import router as bank_router
+from app.bills.medicines import fill_medicine_list
 from app.bills.routes import router as bills_router
 from app.capture.routes import router as documents_router
 from app.core.backup import BackupScheduler
@@ -74,9 +75,11 @@ async def lifespan(_app: FastAPI):
         db.execute(text("PRAGMA optimize=0x10002"))  # table statistics: SQLite then picks the right index as data grows
     try:
         with db_session() as db:
+            fill_medicine_list(db)
+            db.commit()
             reparse_stored_lines(db)
     except Exception:  # never block start-up; lines can still be edited by hand
-        logger.exception("Re-reading stored medicine lines failed")
+        logger.exception("Filling the medicine list or re-reading stored lines failed")
     _app.state.started_at = format_local_started_at()
     worker = get_ocr_worker()
     worker.start()

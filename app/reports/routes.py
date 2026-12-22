@@ -1,4 +1,5 @@
-"""List pages with filters and PDF / CSV export: Payments (+ credit notes), GST purchase register, Dues.
+"""List pages with filters and PDF / CSV export: Payments (+ credit notes), GST purchase register. The dues
+export belongs to the Suppliers page.
 
 The period summary (Home) and bank passbook (Bank) use the same exports. There is no separate Reports page.
 """
@@ -216,7 +217,6 @@ def _build_filters_desc(db: Session, params: dict[str, str]) -> str:
 REPORT_PAGES: dict[str, tuple[str, tuple[str, ...], str]] = {
     "/payments": ("nav.payments", ("payments", "credit_notes"), "payments_list.html"),
     "/gst": ("reports.tab_bills", ("bills",), "gst.html"),
-    "/dues": ("dues.title", ("dues",), "dues.html"),
 }
 
 
@@ -267,11 +267,10 @@ def gst_register_page(request: Request, filters: ReportFilters = Depends(), db: 
     return _report_page(request, db, staff, filters)
 
 
-@router.get("/dues", response_class=HTMLResponse)
-def dues_page(request: Request, filters: ReportFilters = Depends(), db: Session = Depends(get_db),
-              staff=Depends(get_current_staff)) -> Response:
-    """Dues and aging by supplier (linked from Suppliers)."""
-    return _report_page(request, db, staff, filters)
+@router.get("/dues")
+def old_dues_page(status_filter: str = "open", q: str = "", sort_by: str = "") -> Response:
+    """Old bookmarks: who to pay is a choice on the Suppliers page."""
+    return RedirectResponse(url="/suppliers?" + urlencode({"status_filter": status_filter, "q": q, "sort_by": sort_by}), status_code=301)
 
 
 @router.get("/reports/export.pdf")

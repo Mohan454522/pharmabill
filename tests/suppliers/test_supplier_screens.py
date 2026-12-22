@@ -26,7 +26,9 @@ def test_suppliers_opens_as_a_table_of_all_suppliers_with_overdue(isolated_env) 
     # Both suppliers on one screen, no supplier opened yet (no ledger: no Statement link).
     assert "Late Pharma" in page and "Fresh Agencies" in page and "/statement" not in page
     row = page.split("Late Pharma")[1].split("</tr>")[0]
-    assert row.count("₹1,500.00") == 3  # pending, overdue (bill is long past 10 days), billed
+    assert "₹1,500.00 overdue" in row and "Pay</a>" in row  # the bill is long past 10 days
+    assert "Late Pharma" in client.get("/suppliers", params={"q": "late"}).text
+    assert "Fresh Agencies" not in client.get("/suppliers", params={"q": "late"}).text
 
     detail = client.get("/suppliers", params={"supplier_id": late_id}).text
     assert "All suppliers" in detail and "L1" in detail
@@ -50,7 +52,7 @@ def test_dues_and_statement_pages_render(isolated_env) -> None:
     owner = owner_client()
     sup_id, *_ = _supplier_with_payment_and_credit_note()
     dues = owner.get("/dues").text
-    assert "Next Pharma" in dues and "NX-1" in dues and 'href="/suppliers"' in dues  # tab back to All suppliers
+    assert "Next Pharma" in dues and "NX-1" in dues and 'data-dialog-open="sp-add-supplier"' in dues  # the Suppliers page, "To pay"
     assert owner.get("/dues", params={"status_filter": "overdue"}).status_code == 200
     stmt = owner.get(f"/suppliers/{sup_id}/statement", params={"period": "month"})
     assert stmt.status_code == 200 and "NX-1" in stmt.text and 'aria-pressed="true"' in stmt.text

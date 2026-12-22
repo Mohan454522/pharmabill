@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.bills.lines import line_dict, list_bill_lines, save_bill_lines
+from app.bills.medicines import sync_bill_medicines
 from app.bills.models import Bill, BillRevision
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
@@ -402,6 +403,7 @@ def confirm_bill(
                 return already
         raise DuplicateBillError("duplicate") from exc
 
+    sync_bill_medicines(db, bill)
     record_audit(
         db,
         action="bill.confirm",
@@ -497,6 +499,7 @@ def edit_confirmed_bill(
         db.rollback()
         raise DuplicateBillError("duplicate") from exc
 
+    sync_bill_medicines(db, bill)
     moved_minor = rebalance_allocations_after_bill_change(
         db,
         bill_id=bill.id,
@@ -596,6 +599,7 @@ def void_bill(
     bill.updated_at = utc_now_iso()
     db.flush()
 
+    sync_bill_medicines(db, bill)
     moved_minor = rebalance_allocations_after_bill_change(
         db,
         bill_id=bill.id,
@@ -656,6 +660,7 @@ def reopen_bill_as_draft(
     bill.updated_at = utc_now_iso()
     db.flush()
 
+    sync_bill_medicines(db, bill)
     moved_minor = rebalance_allocations_after_bill_change(
         db,
         bill_id=bill.id,
