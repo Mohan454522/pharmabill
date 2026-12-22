@@ -157,13 +157,14 @@ class MedicineName(Base):
 
 
 class MedicinePrice(Base):
-    """An MRP seen on a confirmed bill. bill_id is no foreign key: the history outlives the bill (Start fresh)."""
+    """An MRP and buying rate seen on a confirmed bill. bill_id is no foreign key: the history outlives the bill (Start fresh)."""
 
     __tablename__ = "medicine_prices"
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
     medicine_id: Mapped[str] = mapped_column(String(26), ForeignKey("medicines.id"), nullable=False, index=True)
     mrp_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    rate_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)
     seen_on: Mapped[str] = mapped_column(String(10), nullable=False)
     # Part of the MRP history? "ask" = it differs from the list and nobody has answered yet.
     in_list: Mapped[str] = mapped_column(String(3), nullable=False, default="yes")

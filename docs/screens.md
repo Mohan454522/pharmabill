@@ -176,8 +176,8 @@ supplier disputes), from the bills (no new table). **Who:** everyone.
 rate, suppliers, bills count. Expand a row: purchases (supplier, bill no + date, batch, expiry, MRP, rate, qty).
 A batch search opens the medicine and shows only that batch's purchases. A search also finds bills still to check (chip).
 **States:** nothing found; no bills yet; first 200 of many, type to find the others.
-**Actions:** Save name (an existing name asks "same medicine?" and joins the two); Not a medicine / Put back; Download list
-(CSV: names, MRPs, dates; never supplier, rate, batch or bill). Confirmed bills are not rewritten. On the bill, "New MRP, update my list" under an MRP that
+**Actions:** Save name (an existing name asks "same medicine?" and joins the two); Not a medicine / Put back; Download data set
+(CSV: medicine, date, MRP, rate, old MRP, old rate; a row per change; also kept as `data/dataset/medicine_prices.csv`). Confirmed bills are not rewritten. On the bill, "New MRP, update my list" under an MRP that
 differs; not ticked, the **MRP changed?** card asks Yes (into the history) or No (another batch, misread; not asked again).
 Home and the tab show how many wait. In the medicine: MRP now, and Remove per MRP in the history.
 **Routes:** `GET /medicines` → `medicines.html`; `GET /medicines/export.csv`; `POST /medicines/{id}/name` (name and MRP now), `/remove-mrp`, `/hidden`; `POST /medicines/mrp/{price_id}`. Context: `query`, `medicines[]`, `found`, `hidden[]`, `questions[]`, `join`. `/batch-search` redirects here.

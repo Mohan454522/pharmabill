@@ -136,6 +136,7 @@ def test_delete_photos_and_suppliers_but_never_medicines_or_an_upload_in_progres
     after = _counts()
     assert after["suppliers"] == after["bank_accounts"] == after["bills"] == 0
     assert after["medicines"] == before["medicines"] == 1 and after["medicine_prices"] == 1
+    assert (isolated_env.data_dir / "dataset" / "medicine_prices.csv").read_bytes().count(b"\n") == 2  # the data set stays
     assert _photos(isolated_env.data_dir) == [uploading.name]
     [folder] = isolated_env.data_dir.glob("before-fresh-start-*")
     assert [p.name for p in folder.iterdir()] == ["pharmabill.db"]

@@ -14,9 +14,9 @@ from app.bills.medicines import (
     SameMedicineError,
     answer_mrp,
     change_mrp,
+    dataset_csv,
     hidden_medicines,
     medicine_list,
-    medicines_csv,
     mrp_questions,
     rename_medicine,
     set_medicine_hidden,
@@ -241,9 +241,9 @@ def medicines_export(db: Session = Depends(get_db), staff=Depends(get_current_st
     if guard:
         return guard
     return Response(
-        content=medicines_csv(db),
+        content=dataset_csv(db),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="medicines-mrp-{today_iso()}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="medicine-prices-{today_iso()}.csv"'},
     )
 
 

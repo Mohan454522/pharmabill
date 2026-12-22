@@ -12,12 +12,14 @@ from app.bills.lines import LineInput, list_bill_lines, replace_ocr_lines, save_
 from app.bills.medicines import (
     SameMedicineError,
     answer_mrp,
+    dataset_csv,
+    dataset_path,
     fill_medicine_list,
     line_notes,
     medicine_list,
-    medicines_csv,
     mrp_questions,
     rename_medicine,
+    save_dataset,
     set_medicine_hidden,
 )
 from app.bills.models import Bill, BillLine, Medicine, MedicineName, MedicinePrice
@@ -40,9 +42,9 @@ def _confirm(client, sup_id, bill_no, bill_date, lines):
         "expected_version": str(version), "request_id": f"req-{bill_no}",
         "line_id": [], "line_desc": [], "line_batch": [], "line_exp": [], "line_mrp": [], "line_rate": [], "line_qty": [],
     }
-    for desc, batch, mrp in lines:
+    for desc, batch, mrp, *rate in lines:
         for k, v in (("line_id", "new"), ("line_desc", desc), ("line_batch", batch), ("line_exp", "5/28"),
-                     ("line_mrp", mrp), ("line_rate", ""), ("line_qty", "1")):
+                     ("line_mrp", mrp), ("line_rate", rate[0] if rate else ""), ("line_qty", "1")):
             data[k].append(v)
     r = client.post(f"/bills/{bill_id}/confirm", data=data, follow_redirects=False)
     assert r.status_code == 303, r.text[:400]
@@ -183,8 +185,8 @@ def test_app_asks_before_an_mrp_changes_and_batches_do_not_flip_it(isolated_env)
     _confirm(client, sup_id, "5", "2026-11-10", [("DOLO 650", "OLD3", "30"), ("DOLO 650", "BAD2", "330")])  # an old batch again
     with db_session() as db:
         assert mrp_questions(db) == [] and _history(db, "dolo") == [(3300, "2026-11-01"), (3000, "2026-10-01")]
-        assert medicines_csv(db).decode("utf-8-sig").splitlines()[1:] == [
-            "DOLO 650,33.00,30.00,2026-11-01,2026-11-02,yes", "DOLO 650,30.00,,2026-10-01,2026-11-01,no"]
+        assert dataset_csv(db).decode("utf-8-sig").splitlines()[1:] == [
+            "DOLO 650,2026-10-01,30.00,,,", "DOLO 650,2026-11-01,33.00,,30.00,"]
 
 
 def test_photo_name_is_corrected_only_when_the_list_knows_that_spelling(isolated_env) -> None:
@@ -268,16 +270,51 @@ def test_rename_join_hide_and_put_back(isolated_env) -> None:
         assert medicine_list(db)[1] == 2
 
 
-def test_download_has_names_and_mrps_and_no_shop_secrets(isolated_env) -> None:
-    client, _ = _shop(("1", "2026-10-01", [("DOLO 650", "BATCH9", "1,030"), ("=EVIL()", "", "")]), ("2", "2026-11-01", [("DOLO 650", "B", "33")]))
-    _say_yes()
-    text = client.get("/medicines/export.csv").content.decode("utf-8-sig")
-    assert text.splitlines() == [
-        "medicine,mrp_rupees,previous_mrp_rupees,first_seen,last_seen,is_latest_mrp",
+def test_data_set_has_a_row_per_mrp_or_rate_change_and_is_a_file_of_its_own(isolated_env) -> None:
+    client, _ = _shop(
+        ("1", "2026-10-01", [("DOLO 650", "BATCH9", "1,030", "800"), ("=EVIL()", "", "")]),
+        ("2", "2026-10-15", [("DOLO 650", "B", "1030", "800")]),  # nothing changed: no row
+        ("3", "2026-10-20", [("DOLO 650", "C", "1030", "")]),  # rate not on the bill: no row
+        ("4", "2026-11-01", [("DOLO 650", "D", "1030", "820.50")]),
+        ("5", "2026-12-01", [("DOLO 650", "E", "1100", "850"), ("DOLO 650", "F", "1030", "700")]))  # new MRP, and an old batch
+    rows = [
+        "medicine,date,mrp,rate,old_mrp,old_rate",
         "'=EVIL(),,,,,",
-        "DOLO 650,33.00,1030.00,2026-11-01,2026-11-01,yes",
-        "DOLO 650,1030.00,,2026-10-01,2026-10-01,no",
+        "DOLO 650,2026-10-01,1030.00,800.00,,",
+        "DOLO 650,2026-11-01,1030.00,820.50,1030.00,800.00",
+        "DOLO 650,2026-12-01,1030.00,700.00,1030.00,820.50",  # 1100 is not answered yet
     ]
+    path = dataset_path()
+    assert path.read_text("utf-8-sig").splitlines() == rows
+    _say_yes()
+    rows[4] = "DOLO 650,2026-12-01,1100.00,850.00,1030.00,820.50"
+    with db_session() as db:
+        evil = next(m["id"] for m in medicine_list(db)[0] if "EVIL" in m["name"])
+    client.post(f"/medicines/{evil}/hidden", data={"hidden": "true"})  # stays in the data set
+    assert path.read_text("utf-8-sig").splitlines() == rows == client.get("/medicines/export.csv").content.decode("utf-8-sig").splitlines()
+
+    with db_session() as db:  # another, empty database: the file is not touched
+        for table in (MedicinePrice, MedicineName, Medicine):
+            db.execute(delete(table))
+    save_dataset()
+    assert path.read_text("utf-8-sig").splitlines() == rows
+    with db_session() as db:  # a database with less in it: the old file stays beside the new one
+        db.add(Medicine(name="AZEE"))
+    save_dataset()
+    [kept] = path.parent.glob("medicine_prices-before-*.csv")
+    assert kept.read_text("utf-8-sig").splitlines() == rows and "AZEE" in path.read_text("utf-8-sig")
+
+
+def test_a_bill_is_saved_even_when_the_data_set_file_is_locked(isolated_env, monkeypatch) -> None:
+    def locked(*_):
+        raise PermissionError("open in Excel")
+    monkeypatch.setattr("app.bills.medicines.os.replace", locked)
+    client, _ = _shop(("1", "2026-10-01", [("DOLO 650", "A", "30", "25")]))
+    with db_session() as db:
+        assert _history(db, "dolo") == [(3000, "2026-10-01")]
+    monkeypatch.undo()
+    save_dataset()
+    assert "DOLO 650,2026-10-01,30.00,25.00,," in dataset_path().read_text("utf-8-sig")
 
 
 def test_first_start_fills_the_list_from_old_bills_once(isolated_env) -> None:
@@ -287,7 +324,7 @@ def test_first_start_fills_the_list_from_old_bills_once(isolated_env) -> None:
             db.execute(delete(table))
         fill_medicine_list(db)
         fill_medicine_list(db)
-        assert _history(db, "dolo") == [(3000, "2026-10-01")] and medicines_csv(db).count(b"DOLO") == 1
+        assert _history(db, "dolo") == [(3000, "2026-10-01")] and dataset_csv(db).count(b"DOLO") == 1
         assert db.query(Bill).count() == 1
 
 

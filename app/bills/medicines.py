@@ -2,25 +2,32 @@
 
 Confirming a bill adds its medicines and MRPs. A medicine is found by its `medicine_key` ("Dolo-650 Tab",
 "DOLO650" and "DOLO 650 TABLET" are one) or by any other spelling that was corrected to it. The list has no
-batch, expiry, supplier or buying price: those stay on the bills, so the list outlives them (Start fresh)
-and can be given to others.
+batch, expiry or supplier: those stay on the bills, so the list outlives them (Start fresh).
+
+The data set (medicine, date, MRP, rate) is a CSV file of its own in `data/dataset`, for research and Kaggle.
+The app rewrites it whenever the list changes and never deletes it.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import logging
+import os
 import re
+import threading
 from collections.abc import Iterable
 from difflib import get_close_matches
+from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.orm import Session
 
 from app.bills.models import Bill, BillLine, Medicine, MedicineName, MedicinePrice
 from app.core.audit import record_audit
-from app.core.db import acquire_write_lock
+from app.core.config import get_settings
+from app.core.db import acquire_write_lock, db_session
 from app.core.errors import InputError
 from app.core.ids import today_iso
 from app.core.keys import batch_no_key, medicine_key
@@ -29,6 +36,9 @@ from app.suppliers.models import Supplier
 
 MAX_SHOWN = 200  # medicines on one page; typing finds the rest
 _WORD_RE = re.compile(r"[A-Z0-9]+")
+_CHANGED = "dataset_changed"  # set in Session.info: write the data set file after the commit
+_file_lock = threading.Lock()
+logger = logging.getLogger(__name__)
 
 
 class SameMedicineError(ValueError):
@@ -66,6 +76,7 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
     confirmed). A name staff corrected on the bill is remembered, so the next photo gets it right.
     An MRP that differs from the list waits for an answer (mrp_questions); it never changes the list by itself.
     """
+    db.info[_CHANGED] = True
     old = db.scalars(select(MedicinePrice).where(MedicinePrice.bill_id == bill.id)).all()
     answers = {(p.medicine_id, p.mrp_minor): p.in_list for p in old}
     before = {med.id: med.mrp_minor for med in db.scalars(select(Medicine).where(Medicine.id.in_({p.medicine_id for p in old})))}
@@ -76,7 +87,7 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
         return
     known = known_medicines(db)
     seen_on = bill.bill_date or bill.received_date or bill.created_at[:10]
-    prices: set[tuple[str, int]] = set()
+    prices: set[tuple[str, int, int | None]] = set()
     for ln in db.scalars(select(BillLine).where(BillLine.bill_id == bill.id).order_by(BillLine.line_no)).all():
         key = medicine_key(ln.description)
         if not key:
@@ -99,11 +110,13 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
                 known[read] = med
                 db.add(MedicineName(key=read, medicine_id=med.id))
         ln.name_changed = False
-        if ln.mrp_minor and (med.id, ln.mrp_minor) not in prices:
-            prices.add((med.id, ln.mrp_minor))
+        rate = ln.rate_minor or None
+        if ln.mrp_minor and (med.id, ln.mrp_minor, rate) not in prices:
+            prices.add((med.id, ln.mrp_minor, rate))
             answer = answers.get((med.id, ln.mrp_minor))
             in_list = answer if answer in ("yes", "no") else _in_list(db, med, ln.mrp_minor)
-            db.add(MedicinePrice(medicine_id=med.id, mrp_minor=ln.mrp_minor, seen_on=seen_on, bill_id=bill.id, in_list=in_list))
+            db.add(MedicinePrice(
+                medicine_id=med.id, mrp_minor=ln.mrp_minor, rate_minor=rate, seen_on=seen_on, bill_id=bill.id, in_list=in_list))
             db.flush()
             if in_list == "yes" and (med.mrp_minor is None or before.get(med.id) == ln.mrp_minor):
                 _set_mrp(db, med, ln.mrp_minor)
@@ -137,8 +150,8 @@ def _refresh_mrp(db: Session, med: Medicine) -> None:
 
 
 def fill_medicine_list(db: Session) -> None:
-    """First start with the medicine list: build it from the bills confirmed before."""
-    if db.scalar(select(Medicine.id).limit(1)) is None:
+    """First start with the medicine list, or with rates in it: build it from the bills confirmed before."""
+    if db.scalar(select(MedicinePrice.id).where(MedicinePrice.rate_minor.is_not(None)).limit(1)) is None:
         for bill in db.scalars(select(Bill).where(Bill.status == "confirmed").order_by(Bill.bill_date)).all():
             sync_bill_medicines(db, bill)
 
@@ -166,6 +179,7 @@ def mrp_questions(db: Session) -> list[dict[str, Any]]:
 def answer_mrp(db: Session, *, price_id: str, update_list: bool, staff_id: str | None = None, device_label: str = "unknown") -> None:
     """Yes: the new MRP enters the history. No (another batch, or misread): the list stays, and it is not asked again."""
     acquire_write_lock(db)
+    db.info[_CHANGED] = True
     price = db.get(MedicinePrice, price_id)
     if price is None or price.in_list != "ask":
         raise InputError("This MRP was already answered, or its bill was changed.")
@@ -188,6 +202,7 @@ def change_mrp(
 ) -> Medicine:
     """Correct the list by hand: this is the MRP now, or (remove) it was never right. Works without any bill."""
     acquire_write_lock(db)
+    db.info[_CHANGED] = True
     med = _get_medicine(db, medicine_id)
     if mrp_minor <= 0:
         raise InputError("Type the MRP.")
@@ -363,6 +378,7 @@ def rename_medicine(
 ) -> Medicine:
     """Correct a name; the old spelling still finds it. If the new name is another medicine, join=True makes them one."""
     acquire_write_lock(db)
+    db.info[_CHANGED] = True
     med = _get_medicine(db, medicine_id)
     clean = " ".join((name or "").split())[:240]
     key = medicine_key(clean)
@@ -400,6 +416,7 @@ def set_medicine_hidden(
 ) -> Medicine:
     """Take a line that is not a medicine ("Adjustments") off the list, or put it back. Bills keep it."""
     acquire_write_lock(db)
+    db.info[_CHANGED] = True
     med = _get_medicine(db, medicine_id)
     if med.hidden != hidden:
         med.hidden = hidden
@@ -409,19 +426,66 @@ def set_medicine_hidden(
     return med
 
 
-def medicines_csv(db: Session) -> bytes:
-    """The list for Excel, Kaggle or another program: one row per MRP. No supplier, buying price, batch or bill."""
-    meds = list(db.scalars(select(Medicine).where(Medicine.hidden.is_(False)).order_by(Medicine.name)))
-    histories = _mrp_history(db, [m.id for m in meds])
+def dataset_csv(db: Session) -> bytes:
+    """The data set: a new row each time the MRP or the buying rate of a medicine changes, the old ones beside it.
+
+    Rates are as printed on the bill (before GST). Items marked "not a medicine" are in it too (the owner's choice);
+    MRPs still waiting for an answer, or answered No, are not.
+
+    shortcut: an MRP that came back after another one counts as an old batch and gets no row; add one if real
+    price cuts back to an old MRP ever matter.
+    """
     out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(["medicine", "mrp_rupees", "previous_mrp_rupees", "first_seen", "last_seen", "is_latest_mrp"])
-    for med in meds:
-        name = f"'{med.name}" if med.name[:1] in "=+-@" else med.name  # Excel would run it as a formula
-        history = histories.get(med.id, [])
-        for n, h in enumerate(history):
-            older = fmt_rupees(history[n + 1]["mrp_minor"]).replace(",", "") if n + 1 < len(history) else ""
-            writer.writerow([name, fmt_rupees(h["mrp_minor"]).replace(",", ""), older, h["since"], h["last"], "yes" if n == 0 else "no"])
-        if not history:
-            writer.writerow([name, "", "", "", "", ""])
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["medicine", "date", "mrp", "rate", "old_mrp", "old_rate"])
+    rows = db.execute(
+        select(Medicine.id, Medicine.name, MedicinePrice.seen_on, MedicinePrice.mrp_minor, MedicinePrice.rate_minor)
+        .outerjoin(MedicinePrice, (MedicinePrice.medicine_id == Medicine.id) & (MedicinePrice.in_list == "yes"))
+        .order_by(Medicine.name, Medicine.id, MedicinePrice.seen_on, MedicinePrice.id)
+    )
+    last_id = mrp = rate = None
+    seen: set[int | None] = set()
+    for med_id, name, seen_on, new_mrp, new_rate in rows:
+        first = med_id != last_id
+        if first:
+            last_id, mrp, rate = med_id, None, None
+            seen = set()
+        if new_mrp in seen and new_mrp != mrp:
+            continue
+        seen.add(new_mrp)
+        new_rate = new_rate or rate  # not on the bill: no change known
+        if first or (new_mrp, new_rate) != (mrp, rate):
+            safe = f"'{name}" if name[:1] in "=+-@" else name  # Excel would run it as a formula
+            writer.writerow([safe, seen_on or "", *(f"{v / 100:.2f}" if v else "" for v in (new_mrp, new_rate, mrp, rate))])
+        mrp, rate = new_mrp, new_rate
     return out.getvalue().encode("utf-8-sig")
+
+
+def dataset_path() -> Path:
+    return get_settings().data_dir / "dataset" / "medicine_prices.csv"
+
+
+def save_dataset() -> None:
+    """Write the data set file. If it would lose rows (a new or older database), the old file stays beside it."""
+    path = dataset_path()
+    try:
+        with _file_lock, db_session() as db:
+            data = dataset_csv(db)
+            old = path.read_bytes() if path.exists() else b""
+            if data == old or data.count(b"\n") == 1:  # nothing new, or an empty list: never write that over the file
+                return
+            path.parent.mkdir(parents=True, exist_ok=True)
+            kept = path.with_name(f"medicine_prices-before-{today_iso()}.csv")
+            if data.count(b"\n") < old.count(b"\n") and not kept.exists():
+                kept.write_bytes(old)
+            temp = path.with_suffix(".tmp")
+            temp.write_bytes(data)
+            os.replace(temp, path)
+    except Exception:  # open in Excel, disk full: the bill is saved already; the next change or start writes it again
+        logger.exception("The data set file could not be written")
+
+
+@event.listens_for(Session, "after_commit")
+def _save_dataset_after_commit(session: Session) -> None:
+    if session.info.pop(_CHANGED, False):
+        save_dataset()

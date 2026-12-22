@@ -682,7 +682,7 @@
     "join_text": "Join \"{name}\" (MRP {mrp}) into \"{other}\" (MRP {other_mrp})? Do this only if they are the same medicine and pack. The list keeps MRP {other_mrp} and both histories. It cannot be undone.",
     "join_btn": "Yes, join them",
     "join_no": "No, keep both",
-    "export_btn": "Download list",
+    "export_btn": "Download data set",
     "bill_count": "{count} bill(s)"
   },
   "bills_tabs": {

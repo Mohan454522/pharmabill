@@ -28,6 +28,6 @@ About 10 suppliers, 10 to 20 or more bills a week, 3 people entering, bills in E
 - Phones reach the app over plain HTTP, so there is no install-as-app, live camera preview or WhatsApp share.
 
 ## Ideas for later
-- Buying price history and supplier comparison (the MRP history exists). Watch for: rate before discounts and free items,
+- Supplier price comparison (the data set has MRP and rate history, without suppliers). Watch for: rate before discounts and free items,
   different pack sizes, rate per box or per strip, GST included or not, misread rates, bills entered late.
 - Stock and expiry alerts, customer billing, GSTR-2B check, Tally/CA export, HTTPS on the shop network.

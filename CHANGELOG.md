@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Photos use the list:** a name you corrected once is right on the next photo. A name that only looks close shows a "Did you mean ...?" button; it is never changed by itself, because one letter or number can be another medicine.
 - **The app asks before an MRP changes:** on the bill, when an MRP differs from your list, tick "New MRP, update my list". Not ticked: Home and Medicines ask "MRP changed?" (Yes / No). A jump of more than 10% gets a warning. A wrong MRP can be corrected or removed in the medicine itself.
 - **"Photo says: ..."** shows beside a name the list corrected, so a wrong correction is seen.
-- **Download list** (Medicines): names, MRP, previous MRP and dates as a CSV file for Excel or Kaggle. No supplier, buying price, batch or bill in it.
+- **Medicine price data set:** a CSV file of its own, `data/dataset/medicine_prices.csv`, with medicine, date, MRP, rate, old MRP and old rate. A new row is added each time the MRP or the rate changes. The app keeps it up to date and never deletes it, also not with Start fresh. **Download data set** (Medicines) gives the same file. No supplier, shop, batch or bill in it.
 - **Start fresh** (Settings, owner): when testing is over, removes all bills, payments, credit notes and bank entries, after a full copy is saved on this PC. You choose: move the photos into that copy or delete them forever, and whether suppliers and bank accounts go too. The medicine list with its MRP history is never removed.
 
 ### Changed
