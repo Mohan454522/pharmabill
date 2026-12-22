@@ -1,4 +1,4 @@
-"""Small CLI helper to pre-fill expected.csv from current OCR output (PRD 5.5).
+"""Small CLI helper to pre-fill expected.csv from current OCR output.
 
 Usage:
     python -m app.ocr.prefill --folder sample

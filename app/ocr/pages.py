@@ -1,4 +1,4 @@
-"""Page-level classification: page markers, copy labels, subtotals and document type (FR-OCR-13..15)."""
+"""Page-level classification: page markers, copy labels, subtotals and document type."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class SerialRange:
 
 @dataclass(frozen=True, slots=True)
 class PageFeatures:
-    """Extracted page-level signals stored inside OcrJob.result_json (FR-OCR-13 & FR-CAP-14)."""
+    """Extracted page-level signals stored inside OcrJob.result_json."""
 
     page_no: int
     page_role: str
@@ -254,7 +254,7 @@ def classify_page(
     rules: list[SupplierRule] | None = None,
     buyer_name: str | None = None,
 ) -> PageFeatures:
-    """Classify one OCR'd page into its PageFeatures contract (FR-OCR-13 / Appendix A.3)."""
+    """Classify one OCR'd page into its PageFeatures contract."""
     single_doc = DocumentOcrResult(
         pages=[page],
         combined_text=page.text,
@@ -279,7 +279,7 @@ def classify_page(
     doc_type = _detect_doc_type(page, parsed.total_minor, parsed.bill_no)
     has_header = bool(parsed.bill_no or (parsed.supplier_name and (parsed.supplier_gstin or parsed.bill_date)))
 
-    # FR-OCR-14: Never treat an intermediate page (x < y, or Contd./subtotal only without grand total) as final.
+    # Never treat an intermediate page (x < y, or Contd./subtotal only without grand total) as final.
     if doc_type != "purchase_bill":
         has_grand_total = False
         is_final_page = False

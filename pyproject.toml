@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pharmabill"
 version = "0.1.0"
-description = "Local-first Indian retail pharmacy purchase bill entry, bank passbook & supplier ledger (Phase 1 / Slices 1A–2B)"
+description = "Local-first Indian retail pharmacy purchase bill entry, bank passbook & supplier ledger"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

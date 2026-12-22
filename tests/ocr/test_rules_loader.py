@@ -1,4 +1,4 @@
-"""Unit tests for YAML supplier rule loader (PRD Rule 6)."""
+"""Unit tests for YAML supplier rule loader."""
 
 from __future__ import annotations
 

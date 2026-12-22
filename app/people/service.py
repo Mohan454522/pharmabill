@@ -167,7 +167,7 @@ def check_record_version(
     updated_at: str,
     expected_version: int | None,
 ) -> None:
-    """Enforce optimistic-lock version check naming who modified first (PRD 4.2 #3)."""
+    """Enforce optimistic-lock version check naming who modified first."""
     if expected_version is None or expected_version == current_version:
         return
     latest_log = db.scalar(

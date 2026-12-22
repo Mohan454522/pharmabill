@@ -78,7 +78,7 @@ def test_worker_processes_pdf_saves_ocr_draft_json_and_respects_touched_fields(i
         # Untouched fields WERE filled
         assert refreshed.bill_date == "2026-11-25"
         assert refreshed.total_minor == 700000
-        # FR-OCR-10: ocr_draft_json captured the pure OCR values
+        # ocr_draft_json captured the pure OCR values
         assert refreshed.ocr_draft_json is not None
         draft = json.loads(refreshed.ocr_draft_json)
         assert draft["bill_no"] == "SIS26-1104"

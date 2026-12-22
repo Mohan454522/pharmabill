@@ -86,7 +86,7 @@ def test_confirm_duplicate_reopen_and_register_search(isolated_env) -> None:
         sup = create_supplier(db, name="Amman Agencies", gstin="33AASFA3290J1Z8", staff_id=staff.id)
 
         bill = create_draft_bill(db, paper_file_no="Nov-05", staff_id=staff.id)
-        # Empty draft save allowed (FR-REV-04)
+        # Empty draft save allowed
         save_draft_bill(db, bill_id=bill.id, form_data=BillUpdateInput(bill_no="SAA 28599"), staff_id=staff.id)
 
         # Confirm fails if required fields missing
@@ -149,7 +149,7 @@ def test_confirm_duplicate_reopen_and_register_search(isolated_env) -> None:
                 staff_id=staff.id,
             )
 
-        # FR-REV-12: Reopen confirmed bill as draft, fix total, re-confirm
+        # Reopen confirmed bill as draft, fix total, re-confirm
         reopened = reopen_bill_as_draft(
             db,
             bill_id=confirmed.id,

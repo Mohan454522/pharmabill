@@ -284,7 +284,7 @@ def update_payment_allocations(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Payment:
-    """FR-LED-02: Re-allocate an existing payment across bills/opening/on_account safely."""
+    """Re-allocate an existing payment across bills/opening/on_account safely."""
     acquire_write_lock(db)
     payment = db.get(Payment, payment_id)
     if payment is None:
@@ -408,7 +408,7 @@ def apply_on_account_credit(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> int:
-    """Apply supplier D23 negative-opening advance and/or unallocated on_account credit onto unpaid bills."""
+    """Apply supplier negative-opening advance and/or unallocated on_account credit onto unpaid bills."""
     acquire_write_lock(db)
     summary = get_supplier_balance_summary(db, supplier_id)
     if summary.on_account_minor <= 0:

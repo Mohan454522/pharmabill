@@ -33,7 +33,7 @@ def create_credit_note(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> CreditNote:
-    """FR-LED-03: Record a header-level credit note or expiry return reducing supplier balance."""
+    """Record a header-level credit note or expiry return reducing supplier balance."""
     acquire_write_lock(db)
     if request_id:
         existing = db.scalar(select(CreditNote).where(CreditNote.request_id == request_id))

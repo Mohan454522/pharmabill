@@ -65,7 +65,7 @@ def test_manual_bill_confirm_reopen_and_register(isolated_env) -> None:
     )
     assert r_conf.status_code == 303
 
-    # Confirmed view shows Reopen as Draft button (FR-REV-12)
+    # Confirmed view shows Reopen as Draft button
     view_resp = client.get(bill_url)
     assert view_resp.status_code == 200
     assert "Reopen as draft" in view_resp.text
@@ -193,7 +193,7 @@ def test_edit_revisions_void_duplicate_override_and_home_totals(isolated_env) ->
 
     this_month_date = f"{today_iso()[:7]}-03"
 
-    # AJAX upload contract (used by FR-CAP-09 browser retry queue)
+    # AJAX upload contract (used by the browser retry queue)
     ajax_bad = client.post(
         "/bills/new",
         headers={"x-pharmabill-ajax": "1"},

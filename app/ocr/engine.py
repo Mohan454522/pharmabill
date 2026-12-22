@@ -71,7 +71,7 @@ class DocumentOcrResult:
 
 
 class OcrEngine(Protocol):
-    """Swappable OCR engine interface (PRD Rule 11)."""
+    """Swappable OCR engine interface."""
 
     name: str
 
@@ -162,7 +162,7 @@ class RapidOcrEngine:
 
 
 class TesseractOcrEngine:
-    """Optional Tesseract CLI fallback used only when tesseract.exe is installed (D18)."""
+    """Optional Tesseract CLI fallback used only when tesseract.exe is installed."""
 
     name = "tesseract"
 
@@ -267,7 +267,7 @@ def _run_image_ocr(
     spans, avg_conf = engine.read_image(prepared.image_bgr)
     used_engine = engine.name
 
-    # Optional Tesseract fallback per D18 if RapidOCR yields empty or weak text
+    # Optional Tesseract fallback if RapidOCR yields empty or weak text
     if (len(spans) < 8 or avg_conf < 0.55) and TesseractOcrEngine.is_available():
         tess = TesseractOcrEngine()
         t_spans, t_conf = tess.read_image(prepared.image_bgr)

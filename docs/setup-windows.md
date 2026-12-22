@@ -1,6 +1,6 @@
-# Shop PC One-Page Setup Checklist (Slice 1A Trial)
+# Shop PC One-Page Setup Checklist
 
-Follow these steps once on the shop Windows PC before running the 1-week trial alongside the paper notebooks.
+Follow these steps once on the shop Windows PC.
 
 ---
 
@@ -13,7 +13,7 @@ Follow these steps once on the shop Windows PC before running the 1-week trial a
    .venv\Scripts\python.exe -m pip install -e ".[dev]"
    ```
    *(Skip this step if `.venv\` is already present and working on the shop PC.)*
-3. Warm up RapidOCR models once while internet is connected so offline OCR (`NFR-02`) works later without internet:
+3. Warm up RapidOCR models once while internet is connected so offline OCR works later without internet:
    ```cmd
    Start-PharmaBill test
    ```
@@ -52,7 +52,6 @@ Follow these steps once on the shop Windows PC before running the 1-week trial a
 
 ---
 
-## Phone First-Test & Trial Reminder
+## First test from the phone
 - Photograph one real bill, upload one WhatsApp PDF, and test one two-page bill from your phone.
 - Add a browser shortcut to the phone home screen (`http://<PC-LAN-IP>:8090`).
-- When collecting ~25 more real bills for evaluation, run `.venv\Scripts\python.exe -m app.ocr.eval --folder <folder>` once (keep `sample/` and real bills out of Git).

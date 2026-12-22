@@ -121,7 +121,7 @@ def rebalance_allocations_after_bill_change(
     device_label: str = "unknown",
     reason: str | None = None,
 ) -> int:
-    """D22: In the same transaction as Void/Edit/Reopen, move excess/invalid allocations to on_account."""
+    """In the same transaction as Void/Edit/Reopen, move excess/invalid allocations to on_account."""
     bill = db.get(Bill, bill_id)
     if bill is None:
         return 0
@@ -245,7 +245,7 @@ def rebalance_allocations_after_bill_change(
             action="allocations.rebalance_on_account",
             staff_id=staff_id,
             device_label=device_label,
-            reason=reason or "D22 rebalance after bill void or edit",
+            reason=reason or "Rebalance after bill void or edit",
         )
         record_audit(
             db,
@@ -255,7 +255,7 @@ def rebalance_allocations_after_bill_change(
             staff_id=staff_id,
             device_label=device_label,
             after={"moved_to_on_account_minor": moved_minor, "bill_status": bill.status},
-            reason=reason or "D22 rebalance after bill void or edit",
+            reason=reason or "Rebalance after bill void or edit",
         )
     return moved_minor
 

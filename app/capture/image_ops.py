@@ -16,7 +16,7 @@ class UnsupportedFileError(ValueError):
 
 
 def detect_mime_from_bytes(content: bytes, filename: str = "") -> str:
-    """Detect file type strictly by magic bytes (NFR-07)."""
+    """Detect file type strictly by magic bytes."""
     if len(content) < 12:
         raise UnsupportedFileError("File is empty or too small.")
 
@@ -29,7 +29,7 @@ def detect_mime_from_bytes(content: bytes, filename: str = "") -> str:
     if content.startswith(b"%PDF-"):
         return "application/pdf"
 
-    # Explicit friendly rejection for HEIC/HEIF ISO BMFF containers (D17)
+    # Explicit friendly rejection for HEIC/HEIF ISO BMFF containers
     if content[4:8] == b"ftyp" and content[8:12] in {
         b"heic",
         b"heix",
@@ -81,7 +81,7 @@ def render_image_preview_png(content: bytes, *, rotation_deg: int = 0) -> tuple[
 
 
 def render_rotated_image_copy_png(content: bytes, rotation_deg: int) -> bytes:
-    """Render full-resolution rotated working PNG copy without modifying original bytes (FR-CAP-03)."""
+    """Render full-resolution rotated working PNG copy without modifying original bytes."""
     with Image.open(io.BytesIO(content)) as img:
         img = ImageOps.exif_transpose(img)
         img = _apply_cw_rotation_pil(img, rotation_deg)

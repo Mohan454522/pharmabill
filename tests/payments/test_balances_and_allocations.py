@@ -42,7 +42,7 @@ def test_ledger_constraints_and_negative_opening_balance(isolated_env) -> None:
         )
         db.commit()
         summary = get_supplier_balance_summary(db, sup_neg.id)
-        # D23 negative opening balance treated as available on_account credit
+        # negative opening balance treated as available on_account credit
         assert summary.opening_balance_minor == -50000
         assert summary.opening_pending_minor == 0
         assert summary.on_account_minor == 50000
@@ -199,7 +199,7 @@ def test_oldest_first_lump_sum_reallocation_credit_note_and_computed_statuses(is
 
 
 def test_rebalance_on_void_edit_and_reopen(isolated_env) -> None:
-    """D22: Voiding, shrinking total, changing supplier, or reopening moves excess allocations to on_account."""
+    """Voiding, shrinking total, changing supplier, or reopening moves excess allocations to on_account."""
     with db_session() as db:
         sup_a = create_supplier(db, name="Supplier A")
         sup_b = create_supplier(db, name="Supplier B")

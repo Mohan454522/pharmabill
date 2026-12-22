@@ -61,7 +61,7 @@ def apply_ocr_result_to_draft(
     matched_supplier_id: str | None,
     engine_name: str,
 ) -> dict[str, Any]:
-    """Save OCR output + ocr_draft_json on bill, filling only untouched fields (PRD 5.2)."""
+    """Save OCR output + ocr_draft_json on bill, filling only untouched fields."""
     bill = get_bill(db, bill_id)
     if bill is None:
         raise ValueError(f"Bill {bill_id} not found.")
@@ -154,7 +154,7 @@ def apply_saved_ocr_draft_fields(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Bill:
-    """Explicitly overwrite user-edited draft fields with latest OCR extraction (PRD 5.2)."""
+    """Explicitly overwrite user-edited draft fields with latest OCR extraction."""
     bill = get_bill(db, bill_id)
     if bill is None:
         raise InputError("Bill not found.")

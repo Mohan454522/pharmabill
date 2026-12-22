@@ -23,7 +23,7 @@ def test_upload_staging_ocr_polling_and_heic_rejection(isolated_env) -> None:
     client = TestClient(app)
     bootstrap(client)
 
-    # HEIC upload gives clear error (D17)
+    # HEIC upload gives clear error
     heic_bytes = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"
     bad_up = client.post(
         "/bills/new",
@@ -85,7 +85,7 @@ def test_upload_staging_ocr_polling_and_heic_rejection(isolated_env) -> None:
     assert client.get(f"/documents/{doc_id}/preview?page=1").content.startswith(b"\x89PNG")
     assert client.get(f"/documents/{doc_id}/preview?page=2").content.startswith(b"\x89PNG")
 
-    # Confirm using inline-created supplier and verify ocr_draft_json remains preserved (FR-OCR-10)
+    # Confirm using inline-created supplier and verify ocr_draft_json remains preserved
     sup_resp = client.post(
         f"/bills/{bill_id}/suppliers/inline",
         headers={"Accept": "application/json"},

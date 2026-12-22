@@ -144,7 +144,7 @@ def _clean_supplier_fields(
     opening_balance_date: str | None = None,
     notes: str | None = None,
 ) -> dict[str, object]:
-    """Validate and normalise shared supplier master fields (FR-LED-01)."""
+    """Validate and normalise shared supplier master fields."""
     clean_name = _SPACE_RE.sub(" ", name.strip())
     if not clean_name:
         raise ValueError("Supplier name cannot be empty.")

@@ -236,7 +236,7 @@ def rotate_document(
     device_label: str = "unknown",
     storage: FileStorage | None = None,
 ) -> Document:
-    """FR-CAP-02 / FR-CAP-03 / FR-CAP-13: Rotate derived preview + copy while keeping original unchanged."""
+    """Rotate derived preview + copy while keeping original unchanged."""
     doc = get_active_document(db, doc_id)
     if doc is None or (bill_id is not None and doc.bill_id != bill_id):
         raise ValueError("Document not found.")
@@ -290,7 +290,7 @@ def rotate_bill_document(
     device_label: str = "unknown",
     storage: FileStorage | None = None,
 ) -> Document:
-    """FR-CAP-02 / FR-CAP-03: Rotate bill document while validating bill ownership."""
+    """Rotate bill document while validating bill ownership."""
     return rotate_document(
         db,
         doc_id=doc_id,
@@ -310,7 +310,7 @@ def reorder_bill_documents(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> list[Document]:
-    """FR-CAP-02: Reorder active pages of a bill sequentially (1..N)."""
+    """Reorder active pages of a bill sequentially (1..N)."""
     docs = list_active_documents(db, bill_id)
     if not docs:
         return []

@@ -1,4 +1,4 @@
-"""Rule-and-layout-based Indian GST pharmacy bill parser (PRD Section 5.1)."""
+"""Rule-and-layout-based Indian GST pharmacy bill parser."""
 
 from __future__ import annotations
 
@@ -644,7 +644,7 @@ _SUBTOTAL_ONLY_HINT_RE = re.compile(
 
 
 def _pick_header_page(pages: list[PageOcrResult]) -> PageOcrResult:
-    """Choose the first genuine invoice header page in multi-page bills (FR-OCR-11)."""
+    """Choose the first genuine invoice header page in multi-page bills."""
     if len(pages) <= 1:
         return pages[0]
     best = pages[0]

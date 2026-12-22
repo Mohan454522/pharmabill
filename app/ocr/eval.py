@@ -1,4 +1,4 @@
-"""Offline OCR evaluation runner (PRD Section 5.4 / FR-OCR-08).
+"""Offline OCR evaluation runner.
 
 Usage:
     python -m app.ocr.eval --folder sample

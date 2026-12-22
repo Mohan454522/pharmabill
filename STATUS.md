@@ -11,7 +11,7 @@ Last pushed: `86c0526` (pre-revamp snapshot). Everything after it is local until
 - Staff: rename and remove.
 - Denser phone filters on All bills and Payments.
 - Supplier opening-balance date rule (no live data affected yet).
-- Line accuracy report (`FR-OCR-12`), per-line "checked" flag (`FR-LINE-01`).
+- Line accuracy report, per-line "checked" flag.
 - Restore from backup; Windows launcher with portable Python.
 
 ## Known gaps

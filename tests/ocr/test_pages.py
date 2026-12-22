@@ -18,7 +18,7 @@ def _span(text: str, x1: float, y1: float, x2: float | None = None, y2: float | 
 
 
 def test_subtotal_vs_grand_total_and_trailing_annexure_guard() -> None:
-    """FR-OCR-14: Page-1 Page Total / C/F never stored as bill total; multi-page picks final page skipping annexure."""
+    """Page-1 Page Total / C/F never stored as bill total; multi-page picks final page skipping annexure."""
     p1_spans = [
         _span("KAVERI PHARMA DISTRIBUTORS", 0.05, 0.05),
         _span("GSTIN: 33AAACK1111A1ZP", 0.05, 0.10),

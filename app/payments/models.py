@@ -55,7 +55,7 @@ class Payment(Base):
 
 
 class AdvanceAllocation(Base):
-    """Applies a supplier's negative opening balance advance credit (D23) onto specific bills."""
+    """Applies a supplier's negative opening balance advance credit onto specific bills."""
 
     __tablename__ = "advance_allocations"
 

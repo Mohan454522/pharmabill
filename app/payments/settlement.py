@@ -104,7 +104,7 @@ def get_bill_settlement_map(
     exclude_payment_id: str | None = None,
     as_of_date: str | None = None,
 ) -> dict[str, BillSettlement]:
-    """Compute per-bill paid/credited/pending amounts & FR-LED-04 computed status efficiently."""
+    """Compute per-bill paid/credited/pending amounts & computed status efficiently."""
     ref_today = as_of_date or today_iso()
     stmt = select(Bill, Supplier).outerjoin(Supplier, Bill.supplier_id == Supplier.id)
     if supplier_id is not None:
@@ -212,7 +212,7 @@ def _opening_settled_minor(
 
 
 def get_supplier_balance_summary(db: Session, supplier_id: str) -> SupplierBalanceSummary:
-    """Compute FR-LED-05 balance summary agreeing exactly with per-bill pending + opening - on_account."""
+    """Compute balance summary agreeing exactly with per-bill pending + opening - on_account."""
     supplier = db.get(Supplier, supplier_id)
     if supplier is None:
         raise InputError("Supplier not found.")
@@ -273,7 +273,7 @@ def get_supplier_balance_summary(db: Session, supplier_id: str) -> SupplierBalan
 
     opening_signed = int(supplier.opening_balance_minor or 0)
     opening_pos = max(0, opening_signed)
-    opening_adv = max(0, -opening_signed)  # D23 negative opening balance is available on-account credit
+    opening_adv = max(0, -opening_signed)  # negative opening balance is available on-account credit
     adv_consumed = int(
         db.scalar(
             select(func.coalesce(func.sum(AdvanceAllocation.amount_minor), 0)).where(

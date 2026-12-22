@@ -1,8 +1,8 @@
 """Analyze confirmed human corrections vs OCR drafts and suggest YAML supplier rules.
 
-Compares Bill.ocr_draft_json against confirmed Bill + Supplier fields (FR-OCR-10),
+Compares Bill.ocr_draft_json against confirmed Bill + Supplier fields,
 prints an accuracy & top-mistakes report, and drafts data-driven supplier YAML rules
-under app/ocr/rules/ without modifying parser code (PRD Rule 6 / D9).
+under app/ocr/rules/ without modifying parser code.
 """
 
 from __future__ import annotations

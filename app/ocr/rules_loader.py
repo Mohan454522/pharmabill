@@ -1,4 +1,4 @@
-"""YAML supplier layout rule loader (PRD Rule 6: rules are data files, never code branches)."""
+"""YAML supplier layout rule loader (rules are data files, never code branches)."""
 
 from __future__ import annotations
 

@@ -33,7 +33,7 @@ def search_bill_register(
     sort_by: str = "date_desc",
     date_field: str = "entered",
 ) -> dict[str, Any]:
-    """FR-VIEW-02 / FR-VIEW-03 / FR-VIEW-09 full register search, totals bar, and groupings.
+    """Full register search, totals bar, and groupings.
 
     Which day a bill belongs to (date_field):
     - "entered" (default): the day it was received in the shop (received_date, else the day it was

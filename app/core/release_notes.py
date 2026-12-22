@@ -92,7 +92,7 @@ def parse_changelog_entry(
         cleaned = _clean_markdown_inline(raw_text)
         next_is_child = idx + 1 < len(raw_bullets) and raw_bullets[idx + 1][0] > indent_len
         if next_is_child and cleaned.rstrip().endswith(":"):
-            # Skip parent group headers like "Slice 1B:" when detailed child bullets follow.
+            # Skip parent group headers (a line ending in ":") when detailed child bullets follow.
             continue
         if cleaned:
             flattened.append(_truncate_bullet(cleaned))

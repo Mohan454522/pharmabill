@@ -162,7 +162,7 @@ def _store_due_date(db: Session, bill: Bill) -> None:
 
 
 def _check_bill_version(db: Session, bill: Bill, expected_version: int | None) -> None:
-    """Enforce optimistic-lock version check before mutating a bill (PRD 4.2 #3)."""
+    """Enforce optimistic-lock version check before mutating a bill."""
     check_record_version(
         db,
         entity="bill",
@@ -174,7 +174,7 @@ def _check_bill_version(db: Session, bill: Bill, expected_version: int | None) -
 
 
 def _validate_confirm_fields(db: Session, form_data: BillUpdateInput) -> None:
-    """Validate the 4 required confirmation fields and optional dates (FR-REV-04)."""
+    """Validate the 4 required confirmation fields and optional dates."""
     if not form_data.supplier_id or db.get(Supplier, form_data.supplier_id) is None:
         raise InputError("Please choose or add a supplier before confirming.")
     if not form_data.bill_no or not form_data.bill_no.strip():
@@ -223,7 +223,7 @@ def _record_bill_revision(
     changed_by: str | None,
     reason: str | None,
 ) -> BillRevision:
-    """Append an immutable BillRevision capturing the pre-change state (FR-REV-06 / D10)."""
+    """Append an immutable BillRevision capturing the pre-change state."""
     max_rev = db.scalar(
         select(func.max(BillRevision.revision_no)).where(BillRevision.bill_id == bill.id)
     )
@@ -261,7 +261,7 @@ def save_draft_bill(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Bill:
-    """Save partial or complete edits on a draft bill (required fields may be empty per FR-REV-04)."""
+    """Save partial or complete edits on a draft bill (required fields may be empty)."""
     bill = get_bill(db, bill_id)
     if bill is None:
         raise InputError("Bill not found.")
@@ -311,7 +311,7 @@ def confirm_bill(
     request_id: str | None = None,
     lines: list[LineInput] | None = None,
 ) -> Bill:
-    """Validate 4 required fields (FR-REV-04), guard duplicates (FR-CAP-04), and confirm atomically.
+    """Validate 4 required fields, guard duplicates, and confirm atomically.
 
     The medicine lines are saved only after the checks: a second press of Confirm (same request_id)
     or an old page on another phone must not add or delete lines on a bill that is already done.
@@ -406,7 +406,7 @@ def edit_confirmed_bill(
     device_label: str = "unknown",
     lines: list[LineInput] | None = None,
 ) -> Bill:
-    """FR-REV-06: Edit a confirmed bill with optimistic version lock & BillRevision.
+    """Edit a confirmed bill with optimistic version lock & BillRevision.
 
     The revision is taken before the medicine lines change, so it holds the old lines too.
     """
@@ -536,7 +536,7 @@ def void_bill(
     staff_id: str | None = None,
     device_label: str = "unknown",
 ) -> Bill:
-    """FR-REV-05 / D20 & D22: Void a bill cleanly moving allocations to on_account."""
+    """Void a bill cleanly moving allocations to on_account."""
     acquire_write_lock(db)
     clean_reason = (reason or "").strip()
     if not clean_reason:
@@ -597,7 +597,7 @@ def reopen_bill_as_draft(
     device_label: str = "unknown",
     reason: str | None = None,
 ) -> Bill:
-    """FR-REV-12 & D22: Reopen a mistakenly confirmed bill to draft, moving allocations to on_account."""
+    """Reopen a mistakenly confirmed bill to draft, moving allocations to on_account."""
     acquire_write_lock(db)
     bill = get_bill(db, bill_id)
     if bill is None:

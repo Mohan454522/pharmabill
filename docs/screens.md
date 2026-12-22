@@ -57,7 +57,7 @@ route already re-renders them).
 **Text.** All UI text in `locales/en.json`, never hard-coded in templates.
 
 **Shell:** version and release notes live in Settings (owner), not on every page; no footer; no
-second "Add bill" button inside screens (the menu has it, AGENTS rule 3).
+second "Add bill" button inside screens (the menu has it).
 
 ---
 

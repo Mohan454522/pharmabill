@@ -29,7 +29,7 @@ def test_suppliers_payments_credit_notes_statement_register_and_home_totals(isol
     client = TestClient(app)
     bootstrap(client)
 
-    # 1. Create two suppliers via /suppliers (one positive opening balance, one negative advance D23)
+    # 1. Create two suppliers via /suppliers (one positive opening balance, one negative advance)
     r_s1 = client.post(
         "/suppliers",
         data={
@@ -180,7 +180,7 @@ def test_suppliers_payments_credit_notes_statement_register_and_home_totals(isol
     assert "Total pending" in home_html
     assert "₹1,600.00" in home_html
 
-    # 7. Check Bill Register filters + Totals Bar + Group By Date / Supplier (FR-VIEW-02/03/09)
+    # 7. Check Bill Register filters + Totals Bar + Group By Date / Supplier
     reg_all = client.get("/bills?group_by=supplier").text
     assert re.search(r'Bills</span>\s*<span class="stat-value">3</span>', reg_all)
     assert "Palepu Pharma Distributors" in reg_all
@@ -195,7 +195,7 @@ def test_suppliers_payments_credit_notes_statement_register_and_home_totals(isol
     assert "AA-201" not in reg_nov
     assert re.search(r'Bills</span>\s*<span class="stat-value">1</span>', reg_nov)
 
-    # 8. Void PP-101 (which has ₹1,000 paid) -> D22 warning shown cleanly
+    # 8. Void PP-101 (which has ₹1,000 paid) -> warning shown cleanly
     b1_html = client.get(f"/bills/{b1_id}").text
     ver_b1 = re.search(r'name="expected_version" value="([^"]+)"', b1_html).group(1)
     v_resp = client.post(
@@ -206,7 +206,7 @@ def test_suppliers_payments_credit_notes_statement_register_and_home_totals(isol
     assert v_resp.status_code == 200
     assert "moved to Supplier On-Account credit" in v_resp.text
 
-    # 9. Printable Supplier Statement HTML & PDF bytes (FR-LED-06)
+    # 9. Printable Supplier Statement HTML & PDF bytes
     stmt_html = client.get(f"/suppliers/{sup1_id}/statement?date_from=2026-11-01").text
     assert "Statement</h1>" in stmt_html
     assert "CN-900" in stmt_html

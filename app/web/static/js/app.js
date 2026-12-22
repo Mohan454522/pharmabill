@@ -631,7 +631,7 @@
   bindSupplierSheet(newSupDialog, "inline-sup-error");
   bindSupplierSheet(editSupDialog, "edit-sup-error");
 
-  // 5. While the bill is being read, poll and fill the fields that nobody has touched (D15 / FR-REV-09).
+  // 5. While the bill is being read, poll and fill the fields that nobody has touched.
   var statusBanner = document.getElementById("ocr-status-banner");
   var moreDetails = document.getElementById("more-header-details");
   document.getElementById("more-header-summary").addEventListener("click", function () {

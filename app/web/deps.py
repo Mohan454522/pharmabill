@@ -32,7 +32,7 @@ STATIC_DIR = WEB_DIR / "static"
 
 
 def format_expiry_mmyy(expiry_date: str | None, expiry_raw: str | None = None) -> str:
-    """Format ISO YYYY-MM-DD expiry date as MM/YY per PRD Rule 6."""
+    """Format ISO YYYY-MM-DD expiry date as MM/YY."""
     if expiry_date and len(expiry_date) >= 7 and expiry_date[4] == "-":
         yyyy = expiry_date[:4]
         mm = expiry_date[5:7]

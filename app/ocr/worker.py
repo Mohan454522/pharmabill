@@ -73,7 +73,7 @@ def enqueue_bill_ocr(
 
 
 def requeue_interrupted_jobs(db: Session) -> int:
-    """Re-queue any OcrJob left in 'running' state after an unclean shutdown (PRD 5.3)."""
+    """Re-queue any OcrJob left in 'running' state after an unclean shutdown."""
     res = db.execute(
         update(OcrJob)
         .where(OcrJob.status == "running")

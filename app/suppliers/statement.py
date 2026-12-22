@@ -25,7 +25,7 @@ def build_supplier_statement(
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> dict[str, Any]:
-    """Build chronological FR-LED-06 Supplier Statement (opening, bills, payments, credit notes, closing)."""
+    """Build chronological Supplier Statement (opening, bills, payments, credit notes, closing)."""
     supplier = db.get(Supplier, supplier_id)
     if supplier is None:
         raise InputError("Supplier not found.")

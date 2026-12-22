@@ -69,7 +69,7 @@ def test_passbook_apply_credit_adjustments_and_register_pdf(isolated_env) -> Non
     )
     assert r_adj.status_code == 303
 
-    # 2. Supplier with D23 advance -Rs 500 and alias "SELVAKUMAR"
+    # 2. Supplier with advance -Rs 500 and alias "SELVAKUMAR"
     r_sup = client.post(
         "/suppliers",
         data={
@@ -193,7 +193,7 @@ def test_bank_passbook_payment_adjustments_aliases_and_apply_credit(isolated_env
         void_bank_transaction(db, tx_id=adj.id, reason="Reversed charge")
         assert get_bank_account_summary(db, bob.id).current_balance_minor == 7300000
 
-        # 2. Supplier with Tally-style Payee Alias + negative D23 advance Rs -500.00
+        # 2. Supplier with Tally-style Payee Alias + negative advance Rs -500.00
         sup = create_supplier(
             db,
             name="Sri Saravana Agencies",
@@ -221,7 +221,7 @@ def test_bank_passbook_payment_adjustments_aliases_and_apply_credit(isolated_env
         )
         assert_supplier_invariant(db, sup.id)
 
-        # Apply D23 negative opening credit onto SA-101 without any cash payment!
+        # Apply negative opening credit onto SA-101 without any cash payment!
         applied = apply_on_account_credit(db, supplier_id=sup.id)
         assert applied == 50000
         assert get_bill_settlement_map(db, supplier_id=sup.id)[b_man.id].computed_status == "paid"

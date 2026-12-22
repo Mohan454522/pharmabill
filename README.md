@@ -9,8 +9,8 @@ Other choices in that menu: Stop, Status and Wi-Fi address, Open in browser, Run
 Phones: open Settings in the app and scan the QR code.
 
 ## Where things are
-- `AGENTS.md`: rules for anyone (person or AI) changing the code. Read it first.
+- `AGENTS.md`: what to know before changing the code.
 - `STATUS.md`: what is being built now and what is next.
 - `CHANGELOG.md`: what changed in each version (the app shows the latest under its version badge).
-- `docs/`: product rules (`prd-phase1.md`, later ideas `prd-later.md`), design system (`design.md`), screens (`screens.md`), Windows setup, decisions (`adr/`).
+- `docs/`: what the app does and why (`product.md`), code layout (`architecture.md`), look (`design.md`), screens (`screens.md`), Windows setup.
 - `app/<module>/README.md`: a map of each module. `data/` holds the live database and bill photos (never in git).
