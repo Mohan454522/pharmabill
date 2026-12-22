@@ -454,50 +454,7 @@ Rules:
 
 ## 11. Engineering rules (for AI assistants and developers)
 
-**Project layout** (annotations show the slice that first needs each part)
-
-```
-pharmabill/
-  AGENTS.md  README.md  CHANGELOG.md  pyproject.toml  Makefile  run.ps1
-  Start-PharmaBill.bat      (the one launcher; Slice 3 adds portable Python)
-  .env.example  .gitignore  (ignores data/, *.db, .env, real bill images)
-  app/
-    main.py                 startup: migrations, OCR worker, LAN IP + QR
-    core/                   shared infrastructure only
-      config.py  db.py  ids.py  i18n.py  storage.py  audit.py
-      diagnostics.py        (Slice 3)
-    capture/                models.py (Document), schemas.py, image_ops.py, service.py
-    ocr/                    models.py (OcrJob), engine.py, preprocess.py, parser.py,
-                            worker.py, eval.py, rules_loader.py (1B), rules/
-    ledger/                 models.py, schemas.py, staff_service.py, supplier_service.py,
-                            bill_service.py, payment_service.py (2), report_service.py (2-3)
-    export/                 exporter.py, importer.py, backup.py          (Slice 3)
-    web/                    deps.py, routes_home.py, routes_bills.py,
-                            routes_suppliers.py (2), routes_ops.py (3),
-                            templates/, static/css/app.css,
-                            static/js/ (capture.js, viewer.js, app.js)
-  locales/en.json
-  migrations/               Alembic
-  docs/                     design.md, screens.md, setup-windows.md, adr/
-  tests/                    unit/, integration/, golden/ (synthetic or redacted bills + expected.csv)
-  data/                     git-ignored: pharmabill.db, bills/, previews/, backups/
-```
-
-There is no `events.py` and no SSE in Phase 1 (`D15`). Every module folder has its own `README.md`.
-
-**Rules**
-1. Modules talk through documented service functions. A module never reads or writes another module's tables directly.
-2. Schema changes only through Alembic migrations. No manual database edits. No SQLite-only raw SQL in app code except where unavoidable (partial index, backup API), and then isolated and commented.
-3. Money in integer paise; dates ISO 8601; IDs ULIDs; expiry stored as the last day of the month and shown as MM/YY.
-4. Confirmed financial records are never overwritten or hard-deleted. Changes create `BillRevision` and `AuditLog` rows.
-5. Totals and balances are computed or updated in the same transaction as the change that affects them.
-6. Supplier layout rules are data files, never `if supplier == ...` code.
-7. **No real shop data in Git.** Tests use synthetic or fully redacted bills only.
-8. Every behaviour change updates the relevant README or docs and `CHANGELOG.md` (Keep a Changelog, Semantic Versioning) in the same commit.
-9. Tests: unit tests, parser golden tests on synthetic bills, the export round trip, and CI running all of them.
-10. Small commits with clear messages. Add a dependency only with a reason in a decision record under `docs/adr/`.
-11. OCR engine and file storage sit behind small interfaces so they can be swapped later.
-12. If a requirement is unclear, stop and add it to section 14; do not guess.
+The rules are in `AGENTS.md`; the code layout and import rules in `docs/architecture.md`. If a requirement is unclear, stop and add it to section 14; do not guess.
 
 **Commands the project must provide:** one Windows launcher, `Start-PharmaBill.bat` (Control Panel; Start migrates, replaces an older running version and opens the browser; also Stop, Status, Open, Test). OCR evaluation runs as `python -m app.ocr.eval --folder FOLDER`.
 

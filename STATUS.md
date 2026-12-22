@@ -19,4 +19,3 @@ Last pushed: `86c0526` (pre-revamp snapshot). Everything after it is local until
 - Some bill layouts give lines without batch or expiry; staff fill them in.
 - The cheque date finder is tuned on one bank's cheque; other banks may leave the date blank (never wrong).
 - A supplier's balance takes about 10 queries; Home, Suppliers, Pay and Dues slow down as suppliers grow.
-- `sample/expected.csv` is named `x_expected.csv`, so `-m app.ocr.eval --folder sample` needs it renamed back.
