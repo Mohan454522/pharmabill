@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
 
 from app.bills.drafts import count_drafts
+from app.bills.medicines import mrp_questions
 from app.capture.models import Document
 from app.capture.service import get_storage, store_uploaded_file
 from app.core.config import get_lan_ip, get_settings
@@ -93,6 +94,9 @@ def get_current_staff(request: Request, db: Session = Depends(get_db)) -> Staff 
     return get_staff_by_id(db, staff_id)
 
 
+BILLS_TABS = ("/drafts", "/bills", "/medicines", "/gst")  # the pages with the Bills tabs
+
+
 def build_base_context(
     request: Request,
     db: Session,
@@ -109,6 +113,7 @@ def build_base_context(
         "is_owner": bool(staff is not None and staff.is_owner),
         "has_staff": has_any_staff(db),
         "drafts_count": drafts_count,
+        "mrp_question_count": len(mrp_questions(db)) if request.url.path in BILLS_TABS else 0,
         "default_credit_days": int(get_setting(db, "default_credit_days", 21) or 0),
         "app_version": settings.app_version,
         "static_version": get_static_version(settings.app_version),
@@ -152,6 +157,7 @@ def store_and_read_proof_file(db: Session, file: UploadFile) -> tuple["Document"
 BANNERS = {
     "medicine_saved": "medicines.saved_banner",
     "medicine_hidden": "medicines.hidden_banner",
+    "medicine_mrp_kept": "medicines.mrp_kept_banner",
     "created": "suppliers.saved_supplier_banner",
     "updated": "suppliers.saved_supplier_banner",
     "payment_saved": "suppliers.saved_payment_banner",

@@ -12,9 +12,11 @@ from sqlalchemy.orm import Session
 from app.bills.drafts import find_already_entered
 from app.bills.medicines import (
     SameMedicineError,
+    answer_mrp,
     hidden_medicines,
     medicine_list,
     medicines_csv,
+    mrp_questions,
     rename_medicine,
     set_medicine_hidden,
 )
@@ -228,7 +230,7 @@ def medicines_page(
 def _medicines_page(request: Request, db: Session, staff, query: str, *, status_code: int = 200, **extra) -> Response:
     medicines, found = medicine_list(db, query)
     ctx = build_base_context(request, db, staff)
-    ctx.update({"query": query, "medicines": medicines, "found": found, "hidden": hidden_medicines(db), **extra})
+    ctx.update({"query": query, "medicines": medicines, "found": found, "hidden": hidden_medicines(db), "questions": mrp_questions(db), **extra})
     return templates.TemplateResponse(request=request, name="medicines.html", context=ctx, status_code=status_code)
 
 
@@ -242,6 +244,26 @@ def medicines_export(db: Session = Depends(get_db), staff=Depends(get_current_st
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="medicines-mrp-{today_iso()}.csv"'},
     )
+
+
+@router.post("/medicines/mrp/{price_id}")
+def medicine_mrp_answer(
+    price_id: str,
+    request: Request,
+    update_list: bool = Form(...),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    try:
+        answer_mrp(db, price_id=price_id, update_list=update_list, staff_id=staff.id, device_label=extract_device_label(request))
+    except InputError as exc:
+        db.rollback()
+        return _medicines_page(request, db, staff, "", status_code=400, error=str(exc))
+    db.commit()
+    return RedirectResponse(url="/medicines?banner=" + ("medicine_saved" if update_list else "medicine_mrp_kept"), status_code=303)
 
 
 @router.post("/medicines/{medicine_id}/name")

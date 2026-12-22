@@ -1,8 +1,9 @@
-"""Start fresh: the ledger is emptied after a checked copy; the master lists and the MRP history stay."""
+"""Start fresh: the ledger is emptied after a checked copy, photos go where the owner chose, the medicine list always stays."""
 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 
 from sqlalchemy import func, select, text
@@ -18,14 +19,14 @@ from app.ocr.worker import enqueue_bill_ocr
 from app.payments.credit_notes import create_credit_note
 from app.payments.service import record_payment
 from app.reports import fresh_start
-from app.reports.fresh_start import CLEARED, KEPT
+from app.reports.fresh_start import CLEARED, KEPT, OPTIONAL
 from app.suppliers.service import create_supplier
 from tests.helpers import owner_client, png, staff_device
 
 
 def _counts() -> dict[str, int]:
     with db_session() as db:
-        return {t: db.scalar(text(f'SELECT count(*) FROM "{t}"')) for t in KEPT | CLEARED}
+        return {t: db.scalar(text(f'SELECT count(*) FROM "{t}"')) for t in KEPT | CLEARED | OPTIONAL}
 
 
 def _full_shop() -> None:
@@ -42,8 +43,14 @@ def _full_shop() -> None:
         db.commit()
 
 
+def _photos(root) -> list[str]:
+    return [p.name for name in ("bills", "derived", "previews") for p in (root / name).rglob("*") if p.is_file()]
+
+
 def test_every_table_is_either_kept_or_cleared() -> None:
-    assert not KEPT & CLEARED and KEPT | CLEARED == set(Base.metadata.tables)
+    assert len(KEPT) + len(CLEARED) + len(OPTIONAL) == len(Base.metadata.tables)
+    assert KEPT | CLEARED | OPTIONAL == set(Base.metadata.tables)
+    assert {"medicines", "medicine_names", "medicine_prices"} <= KEPT  # the owner's rule: never deleted
 
 
 def test_start_fresh_keeps_the_lists_and_copies_everything_first(isolated_env) -> None:
@@ -59,13 +66,18 @@ def test_start_fresh_keeps_the_lists_and_copies_everything_first(isolated_env) -
     assert r.status_code == 303
     after = _counts()
     assert {t: after[t] for t in CLEARED} == dict.fromkeys(CLEARED, 0)
-    assert {t: after[t] for t in KEPT - {"audit_logs"}} == {t: before[t] for t in KEPT - {"audit_logs"}}
+    stays = (KEPT | OPTIONAL) - {"audit_logs"}
+    assert {t: after[t] for t in stays} == {t: before[t] for t in stays}
     assert after["audit_logs"] == before["audit_logs"] + 1
 
     [folder] = isolated_env.data_dir.glob("before-fresh-start-*")
     con = sqlite3.connect(folder / "pharmabill.db")
-    assert {t: con.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in KEPT | CLEARED} == before
+    assert {t: con.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in KEPT | CLEARED | OPTIONAL} == before
     con.close()
+
+    assert _photos(isolated_env.data_dir) == []
+    [photo] = (folder / "bills").rglob("*.png")
+    assert photo.read_bytes() == png()
 
     with db_session() as db:
         [[dolo], _] = medicine_list(db)
@@ -104,3 +116,28 @@ def test_start_fresh_stops_while_a_photo_is_read_or_when_the_copy_is_bad(isolate
     monkeypatch.setattr(fresh_start, "copy_database", half_copy)
     r = client.post("/settings/start-fresh", data={"word": "START FRESH"})
     assert r.status_code == 400 and "not complete" in r.text and _counts() == before
+
+
+def test_delete_photos_and_suppliers_but_never_medicines_or_an_upload_in_progress(isolated_env) -> None:
+    client = owner_client()
+    _full_shop()
+    uploading = isolated_env.bills_dir / "01ZZZZZZZZZZZZZZZZZZZZZZZZ_new.jpg"  # its row is not saved yet
+    leftover = isolated_env.bills_dir / "01AAAAAAAAAAAAAAAAAAAAAAAA_old.jpg"
+    for f in (uploading, leftover):
+        f.write_bytes(b"x")
+    os.utime(leftover, (0, 0))
+    before = _counts()
+    assert client.post("/settings/start-fresh", data={"word": "START FRESH", "also": "medicines"}).status_code == 400
+    assert _counts() == before and len(_photos(isolated_env.data_dir)) == 4
+
+    r = client.post("/settings/start-fresh", follow_redirects=False,
+                    data={"word": "START FRESH", "photos": "delete", "also": ["suppliers", "bank_accounts"]})
+    assert r.status_code == 303 and r.headers["location"].endswith("photos_left=0")
+    after = _counts()
+    assert after["suppliers"] == after["bank_accounts"] == after["bills"] == 0
+    assert after["medicines"] == before["medicines"] == 1 and after["medicine_prices"] == 1
+    assert _photos(isolated_env.data_dir) == [uploading.name]
+    [folder] = isolated_env.data_dir.glob("before-fresh-start-*")
+    assert [p.name for p in folder.iterdir()] == ["pharmabill.db"]
+    for url in ("/", "/suppliers", "/payments", "/bank", "/payments/new", "/medicines", "/settings"):
+        assert client.get(url).status_code == 200, url

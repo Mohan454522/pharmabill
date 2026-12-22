@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from difflib import SequenceMatcher, get_close_matches
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.bills.models import Bill, BillLine, Medicine, MedicineName, MedicinePrice
@@ -58,7 +58,9 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
 
     New medicines are added, and the bill's MRPs replace the ones it gave before (none, once it is not
     confirmed). A name staff corrected on the bill is remembered, so the next photo gets it right.
+    An MRP that differs from the list waits for an answer (mrp_questions); it never changes the list by itself.
     """
+    answers = {(p.medicine_id, p.mrp_minor): p.in_list for p in db.scalars(select(MedicinePrice).where(MedicinePrice.bill_id == bill.id))}
     db.execute(delete(MedicinePrice).where(MedicinePrice.bill_id == bill.id))
     if bill.status != "confirmed":
         return
@@ -85,8 +87,59 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
             db.add(MedicineName(key=read, medicine_id=med.id))
         if ln.mrp_minor and (med.id, ln.mrp_minor) not in prices:
             prices.add((med.id, ln.mrp_minor))
-            db.add(MedicinePrice(medicine_id=med.id, mrp_minor=ln.mrp_minor, seen_on=seen_on, bill_id=bill.id))
+            in_list = answers.get((med.id, ln.mrp_minor)) or _in_list(db, med.id, ln.mrp_minor)
+            db.add(MedicinePrice(medicine_id=med.id, mrp_minor=ln.mrp_minor, seen_on=seen_on, bill_id=bill.id, in_list=in_list))
+            db.flush()
     db.flush()
+
+
+def _in_list(db: Session, medicine_id: str, mrp_minor: int) -> str:
+    """yes: the first MRP, or the same as the list has. no: known already, such as an old batch. ask: a new one.
+
+    shortcut: an MRP that goes back to an earlier value is taken for an old batch; add a "use this MRP" button
+    if that happens in practice.
+    """
+    history = _mrp_history(db, [medicine_id]).get(medicine_id)
+    if not history or history[0]["mrp_minor"] == mrp_minor:
+        return "yes"
+    seen = set(db.scalars(select(MedicinePrice.in_list).where(
+        MedicinePrice.medicine_id == medicine_id, MedicinePrice.mrp_minor == mrp_minor)))
+    return "no" if seen & {"yes", "no"} else "ask"
+
+
+def mrp_questions(db: Session) -> list[dict[str, Any]]:
+    """Changed MRPs waiting for an answer, each once: medicine, MRP in the list, new MRP and the bill to look at."""
+    rows = db.execute(
+        select(MedicinePrice, Medicine, Bill.bill_no)
+        .join(Medicine, MedicinePrice.medicine_id == Medicine.id)
+        .outerjoin(Bill, Bill.id == MedicinePrice.bill_id)
+        .where(MedicinePrice.in_list == "ask", Medicine.hidden.is_(False))
+        .order_by(Medicine.name, MedicinePrice.seen_on, MedicinePrice.id)
+    ).all()
+    current = _mrp_history(db, {med.id for _, med, _ in rows})
+    out: dict[tuple[str, int], dict[str, Any]] = {}
+    for price, med, bill_no in rows:
+        out.setdefault((med.id, price.mrp_minor), {
+            "id": price.id, "name": med.name, "old_minor": current[med.id][0]["mrp_minor"] if med.id in current else None,
+            "new_minor": price.mrp_minor, "seen_on": price.seen_on, "bill_id": price.bill_id, "bill_no": bill_no,
+        })
+    return list(out.values())
+
+
+def answer_mrp(db: Session, *, price_id: str, update_list: bool, staff_id: str | None = None, device_label: str = "unknown") -> None:
+    """Yes: the new MRP enters the history. No (another batch, or misread): the list stays, and it is not asked again."""
+    acquire_write_lock(db)
+    price = db.get(MedicinePrice, price_id)
+    if price is None or price.in_list != "ask":
+        raise InputError("This MRP was already answered, or its bill was changed.")
+    answer = "yes" if update_list else "no"
+    db.execute(
+        update(MedicinePrice)
+        .where(MedicinePrice.medicine_id == price.medicine_id, MedicinePrice.mrp_minor == price.mrp_minor, MedicinePrice.in_list == "ask")
+        .values(in_list=answer)
+    )
+    record_audit(db, action="medicine.mrp", entity="medicine", entity_id=price.medicine_id, staff_id=staff_id,
+                 device_label=device_label, before=None, after={"mrp_minor": price.mrp_minor, "in_list": answer})
 
 
 def fill_medicine_list(db: Session) -> None:
@@ -96,46 +149,38 @@ def fill_medicine_list(db: Session) -> None:
             sync_bill_medicines(db, bill)
 
 
-def _mrp_history(prices: Iterable[tuple[str, int]]) -> list[dict[str, Any]]:
-    """MRP changes, newest first, from (date, mrp) pairs newest first: the same MRP again is one entry."""
-    out: list[dict[str, Any]] = []
-    for day, mrp in prices:
-        if out and out[-1]["mrp_minor"] == mrp:
-            out[-1]["since"] = day
-        else:
-            out.append({"mrp_minor": mrp, "since": day, "last": day})
-    return out
-
-
-def _prices(db: Session, medicine_ids: Iterable[str], *, not_bill: str = "") -> dict[str, list[tuple[str, int]]]:
-    """medicine_id -> [(date, mrp)], newest first."""
-    out: dict[str, list[tuple[str, int]]] = {}
-    for med_id, day, mrp in db.execute(
-        select(MedicinePrice.medicine_id, MedicinePrice.seen_on, MedicinePrice.mrp_minor)
-        .where(MedicinePrice.medicine_id.in_(list(medicine_ids)), MedicinePrice.bill_id != not_bill)
-        .order_by(MedicinePrice.seen_on.desc(), MedicinePrice.id.desc())
+def _mrp_history(db: Session, medicine_ids: Iterable[str], *, not_bill: str = "") -> dict[str, list[dict[str, Any]]]:
+    """medicine_id -> its MRPs, the latest first. Each MRP is one entry with the first and last day it was seen:
+    old and new batches bought in the same weeks do not make it go back and forth."""
+    first_seen = func.min(MedicinePrice.seen_on)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for med_id, mrp, since, last in db.execute(
+        select(MedicinePrice.medicine_id, MedicinePrice.mrp_minor, first_seen, func.max(MedicinePrice.seen_on))
+        .where(MedicinePrice.medicine_id.in_(list(medicine_ids)), MedicinePrice.bill_id != not_bill, MedicinePrice.in_list == "yes")
+        .group_by(MedicinePrice.medicine_id, MedicinePrice.mrp_minor)
+        .order_by(first_seen.desc(), func.min(MedicinePrice.id).desc())
     ):
-        out.setdefault(med_id, []).append((day, mrp))
+        out.setdefault(med_id, []).append({"mrp_minor": mrp, "since": since, "last": last})
     return out
 
 
 def line_notes(db: Session, bill_id: str, lines: list) -> dict[str, dict[str, Any]]:
-    """Hints beside a bill's lines while checking: {line_id: {"suggest": name, "mrp_was": paise}}.
+    """Hints beside a bill's lines while checking: {line_id: {"suggest": name, "list_mrp": paise}}.
 
     A name close to a known one is only suggested, never changed: one letter can be another medicine.
     """
     known = known_medicines(db)
     names = {k: m.name for k, m in known.items() if not m.hidden}
     found = {ln.id: known[k] for ln in lines if (k := medicine_key(ln.description)) in known}
-    prices = _prices(db, {m.id for m in found.values()}, not_bill=bill_id)
+    history = _mrp_history(db, {m.id for m in found.values()}, not_bill=bill_id)
     notes: dict[str, dict[str, Any]] = {}
     for ln in lines:
         key = medicine_key(ln.description)
         if ln.id in found:
-            last = prices.get(found[ln.id].id)
+            known_mrps = history.get(found[ln.id].id)
             mrp = getattr(ln, "mrp_minor", None)
-            if last and mrp and mrp != last[0][1]:
-                notes[ln.id] = {"mrp_was": last[0][1]}
+            if known_mrps and mrp and mrp != known_mrps[0]["mrp_minor"]:
+                notes[ln.id] = {"list_mrp": known_mrps[0]["mrp_minor"]}
         elif key and (close := get_close_matches(key, names, n=1, cutoff=0.8)):
             notes[ln.id] = {"suggest": names[close[0]]}
     return notes
@@ -206,13 +251,13 @@ def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], i
     rows.sort(key=lambda r: (r[1].status == "confirmed", r[1].bill_date or r[1].received_date or "", r[1].created_at), reverse=True)
     by_id = {r[0].id: r for r in rows}
     order = {line_id: n for n, line_id in enumerate(by_id)}
-    prices = _prices(db, [g for g in shown if g in meds])
+    histories = _mrp_history(db, [g for g in shown if g in meds])
     out = []
     for group in shown:
         lines = [by_id[i] for i in sorted(line_ids[group], key=order.__getitem__)]
         med = meds.get(group)
         checked = [r for r in lines if r[1].status == "confirmed"] or lines  # an unchecked price never counts as the latest
-        history = _mrp_history(prices.get(group, []) if med else [("", ln.mrp_minor) for ln, _, _ in lines if ln.mrp_minor])
+        history = histories.get(group, []) if med else [{"mrp_minor": lines[0][0].mrp_minor}]  # not on the list yet
         hits = batch_hits.get(group, set())
         purchases = [
             {"line": ln, "bill": bill, "supplier": sup, "batch_hit": ln.id in hits}
@@ -296,13 +341,13 @@ def set_medicine_hidden(
 def medicines_csv(db: Session) -> bytes:
     """The list for Excel, Kaggle or another program: one row per MRP. No supplier, buying price, batch or bill."""
     meds = list(db.scalars(select(Medicine).where(Medicine.hidden.is_(False)).order_by(Medicine.name)))
-    prices = _prices(db, [m.id for m in meds])
+    histories = _mrp_history(db, [m.id for m in meds])
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["medicine", "mrp_rupees", "first_seen", "last_seen", "is_latest_mrp"])
     for med in meds:
         name = f"'{med.name}" if med.name[:1] in "=+-@" else med.name  # Excel would run it as a formula
-        history = _mrp_history(prices.get(med.id, []))
+        history = histories.get(med.id, [])
         for n, h in enumerate(history):
             writer.writerow([name, fmt_rupees(h["mrp_minor"]).replace(",", ""), h["since"], h["last"], "yes" if n == 0 else "no"])
         if not history:

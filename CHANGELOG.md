@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Your own medicine list** (Bills, Medicines): every medicine with its MRP and MRP history. Correct a name there, join two spellings of one medicine, or take a line off that is not a medicine. Batch and expiry stay on the bills.
 - **Photos use the list:** a name you corrected once is right on the next photo. A name that only looks close shows a "Did you mean ...?" button; it is never changed by itself, because one letter or number can be another medicine.
-- **MRP changes show while checking a bill:** "was ₹..." under the MRP when the last bill had another one.
+- **The app asks before an MRP changes:** while you check a bill, "list: ₹..." shows under an MRP that differs from your list. Afterwards Medicines asks "MRP changed?". Yes puts it into the history; No (another batch, or read wrong) keeps the list and is not asked again.
 - **Download list** (Medicines): names, MRPs and dates as a CSV file for Excel or Kaggle. No supplier, buying price, batch or bill in it.
-- **Start fresh** (Settings, owner): when testing is over, puts all bills, payments, credit notes and bank entries away, after a full copy is saved on this PC. Suppliers, bank accounts, medicines with their MRP history, staff and settings stay.
+- **Start fresh** (Settings, owner): when testing is over, removes all bills, payments, credit notes and bank entries, after a full copy is saved on this PC. You choose: move the photos into that copy or delete them forever, and whether suppliers and bank accounts go too. The medicine list with its MRP history is never removed.
 
 ### Changed
 - **One Suppliers page:** "All suppliers" and "Dues by age" were the same list twice. Choose All, To pay or Overdue only.

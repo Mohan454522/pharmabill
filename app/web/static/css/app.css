@@ -2616,6 +2616,19 @@ html.bc-noscroll {
   background: var(--accent-soft);
 }
 
+.bl-ask {
+  margin-bottom: var(--s-4);
+}
+
+/* Phones: the buttons go under the name, so the name is never cut. */
+.bl-ask .list-row {
+  flex-wrap: wrap;
+}
+
+.bl-ask .list-main {
+  flex: 1 1 240px;
+}
+
 .bl-med-edit {
   display: flex;
   flex-wrap: wrap;

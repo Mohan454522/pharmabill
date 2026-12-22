@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import time
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Form, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -154,6 +155,7 @@ def settings_page(
     bills_moved: int = 0,
     staff_added: int = 0,
     fresh: int = 0,
+    photos_left: int = 0,
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
 ):
@@ -166,7 +168,7 @@ def settings_page(
     if credit_applied >= 0:
         banner = t("settings.credit_applied", count=credit_applied, bills=bills_moved)
     if fresh:
-        banner = t("settings.fresh_banner")
+        banner = t("settings.fresh_photos_left", count=photos_left) if photos_left else t("settings.fresh_banner")
     ctx = _settings_ctx(request, db, staff, banner=banner)
     return templates.TemplateResponse(request=request, name="settings.html", context=ctx)
 
@@ -255,8 +257,14 @@ def export_all_data(request: Request, db: Session = Depends(get_db), staff=Depen
 
 
 @router.post("/settings/start-fresh")
-def start_fresh_route(request: Request, word: str = Form(default=""), db: Session = Depends(get_db),
-                      staff=Depends(get_current_staff)) -> Response:
+def start_fresh_route(
+    request: Request,
+    word: str = Form(default=""),
+    photos: Literal["keep", "delete"] = Form(default="keep"),
+    also: list[str] = Form(default=[]),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
     """Owner only (OWNER_PATH_RE): test bills and money are put away, the master lists stay."""
     guard = guard_staff(db, staff)
     if guard:
@@ -266,14 +274,15 @@ def start_fresh_route(request: Request, word: str = Form(default=""), db: Sessio
         error = t("settings.fresh_wrong")
     else:
         try:
-            start_fresh(db, staff_id=staff.id, device_label=extract_device_label(request))
+            left = start_fresh(db, delete_photos=photos == "delete", also=frozenset(also), staff_id=staff.id,
+                               device_label=extract_device_label(request))
         except InputError as exc:
             db.rollback()
             error = str(exc)
     if error:
         ctx = _settings_ctx(request, db, staff, error=error)
         return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
-    return RedirectResponse(url="/settings?fresh=1", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=f"/settings?fresh=1&photos_left={left}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/settings/apply-credit-days")

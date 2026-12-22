@@ -11,10 +11,12 @@ from sqlalchemy import delete
 from app.bills.lines import LineInput, list_bill_lines, replace_ocr_lines, save_bill_lines
 from app.bills.medicines import (
     SameMedicineError,
+    answer_mrp,
     fill_medicine_list,
     line_notes,
     medicine_list,
     medicines_csv,
+    mrp_questions,
     rename_medicine,
     set_medicine_hidden,
 )
@@ -76,6 +78,7 @@ def test_medicines_found_by_name_or_batch(isolated_env) -> None:
     assert found("d") == {"DOLO 650": ["D650X"]}  # one letter: the start of a word or batch
     assert found("x") == found("zz") == {}  # X is inside D650X, not at the start
 
+    _say_yes()
     with db_session() as db:
         # One row per medicine; latest MRP from the newest bill, the earlier MRP shown as changed.
         [pcm] = medicine_list(db, "paracetamol")[0]
@@ -135,6 +138,14 @@ def _photo_line(name, mrp=None):
     return ParsedLine(line_no=1, raw_text=name, description=name, mrp_minor=mrp)
 
 
+def _say_yes():
+    """Answer "Yes, update list" to every MRP question."""
+    with db_session() as db:
+        for q in mrp_questions(db):
+            answer_mrp(db, price_id=q["id"], update_list=True)
+        db.commit()
+
+
 def _history(db, name):
     [med] = medicine_list(db, name)[0]
     return [(h["mrp_minor"], h["since"]) for h in med["mrp_history"]]
@@ -145,12 +156,35 @@ def test_mrp_history_follows_edit_reopen_and_void(isolated_env) -> None:
         ("1", "2026-10-01", [("DOLO 650", "A", "30")]), ("2", "2026-11-01", [("Dolo-650 Tab", "B", "30")]),
         ("3", "2026-12-01", [("DOLO650", "C", "33")]))
     with db_session() as db:
+        assert _history(db, "dolo") == [(3000, "2026-10-01")]  # a new MRP waits for a yes
+    _say_yes()
+    with db_session() as db:
         assert _history(db, "dolo") == [(3300, "2026-12-01"), (3000, "2026-10-01")]  # the same MRP again is no change
         reopen_bill_as_draft(db, bill_id=third)
         assert _history(db, "dolo") == [(3000, "2026-10-01")]
         void_bill(db, bill_id=second, reason="wrong")
         void_bill(db, bill_id=first, reason="wrong")
         assert medicine_list(db)[0][0]["mrp_history"] == []  # the name stays
+
+
+def test_app_asks_before_an_mrp_changes_and_batches_do_not_flip_it(isolated_env) -> None:
+    client, _ = _shop(("1", "2026-10-01", [("DOLO 650", "OLD1", "30")]), ("2", "2026-11-01", [("DOLO 650", "NEW1", "33"), ("DOLO 650", "OLD2", "30")]),
+                      ("3", "2026-11-02", [("DOLO 650", "NEW2", "33")]), ("4", "2026-11-03", [("DOLO 650", "BAD", "330")]))
+    page = client.get("/medicines").text
+    assert "MRP changed? (2)" in page and "₹30.00 now ₹33.00" in page and "₹30.00 now ₹330.00" in page  # 33 is asked once
+    with db_session() as db:
+        ids = {q["new_minor"]: q["id"] for q in mrp_questions(db)}
+    for mrp, answer in ((3300, "true"), (33000, "false")):  # 330 was read wrong
+        r = client.post(f"/medicines/mrp/{ids[mrp]}", data={"update_list": answer}, follow_redirects=False)
+        assert r.status_code == 303
+    assert client.post(f"/medicines/mrp/{ids[3300]}", data={"update_list": "false"}).status_code == 400  # answered already
+    with db_session() as db:
+        sup_id = db.query(Bill).first().supplier_id
+    _confirm(client, sup_id, "5", "2026-11-10", [("DOLO 650", "OLD3", "30"), ("DOLO 650", "BAD2", "330")])  # an old batch again
+    with db_session() as db:
+        assert mrp_questions(db) == [] and _history(db, "dolo") == [(3300, "2026-11-01"), (3000, "2026-10-01")]
+        assert medicines_csv(db).decode("utf-8-sig").splitlines()[1:] == [
+            "DOLO 650,33.00,2026-11-01,2026-11-02,yes", "DOLO 650,30.00,2026-10-01,2026-11-01,no"]
 
 
 def test_photo_name_is_corrected_only_when_the_list_knows_that_spelling(isolated_env) -> None:
@@ -162,7 +196,7 @@ def test_photo_name_is_corrected_only_when_the_list_knows_that_spelling(isolated
             [ln] = list_bill_lines(db, bill.id)
             return ln.description, line_notes(db, bill.id, [ln]).get(ln.id)
 
-        assert read("D0LO-650", 3300) == ("DOLO 650 TAB", {"mrp_was": 3000})  # letter O read as zero, and the MRP changed
+        assert read("D0LO-650", 3300) == ("DOLO 650 TAB", {"list_mrp": 3000})  # letter O read as zero, and the MRP changed
         # Close is not the same medicine: ask, never change it.
         assert read("BETNOVATE C CREAM") == ("BETNOVATE C CREAM", {"suggest": "BETNOVATE N CREAM"})
         assert read("BETNOVATF N CREAM") == ("BETNOVATF N CREAM", {"suggest": "BETNOVATE N CREAM"})
@@ -234,6 +268,7 @@ def test_rename_join_hide_and_put_back(isolated_env) -> None:
 
 def test_download_has_names_and_mrps_and_no_shop_secrets(isolated_env) -> None:
     client, _ = _shop(("1", "2026-10-01", [("DOLO 650", "BATCH9", "1,030"), ("=EVIL()", "", "")]), ("2", "2026-11-01", [("DOLO 650", "B", "33")]))
+    _say_yes()
     text = client.get("/medicines/export.csv").content.decode("utf-8-sig")
     assert text.splitlines() == [
         "medicine,mrp_rupees,first_seen,last_seen,is_latest_mrp",

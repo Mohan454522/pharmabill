@@ -162,4 +162,6 @@ class MedicinePrice(Base):
     medicine_id: Mapped[str] = mapped_column(String(26), ForeignKey("medicines.id"), nullable=False, index=True)
     mrp_minor: Mapped[int] = mapped_column(Integer, nullable=False)
     seen_on: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Part of the MRP history? "ask" = it differs from the list and nobody has answered yet.
+    in_list: Mapped[str] = mapped_column(String(3), nullable=False, default="yes")
     bill_id: Mapped[str] = mapped_column(String(26), nullable=False, index=True)

@@ -1,11 +1,11 @@
 # STATUS (short: what is now and next; history is in CHANGELOG.md and git)
 
-**Version:** 0.1.0-beta.26 (2026-12-22). Alembic head `20261222_0010` (0001-0008 squashed into one baseline with the 0008 id).
+**Version:** 0.1.0-beta.26 (2026-12-22). Alembic head `20261222_0011` (0001-0008 squashed into one baseline with the 0008 id).
 Last pushed: `abcaa47` (the GitHub repo is private). Everything after it is local until the owner pushes.
 
 ## Now
-- beta.26 ready: medicine list with MRP history that corrects photo names, its CSV download, Start fresh, one Suppliers page.
-- Owner: open the Control Panel and press 1 (migrates the live database to 0010 and fills the medicine list from the confirmed bills), then try it on phone and PC.
+- beta.26 ready: medicine list with MRP history (asks before an MRP changes, corrects photo names), its CSV download, Start fresh with choices, one Suppliers page.
+- Owner: open the Control Panel and press 1 (migrates the live database to 0011 and fills the medicine list from the confirmed bills), then try it on phone and PC.
 
 ## Next
 - Staff: rename and remove.

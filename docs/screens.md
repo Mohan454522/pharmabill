@@ -177,8 +177,9 @@ rate, suppliers, bills count. Expand a row: purchases (supplier, bill no + date,
 A batch search opens the medicine and shows only that batch's purchases. A search also finds bills still to check (chip).
 **States:** nothing found; no bills yet; first 200 of many, type to find the others.
 **Actions:** Save name (an existing name asks "same medicine?" and joins the two); Not a medicine / Put back; Download list
-(CSV: names, MRPs, dates; never supplier, rate, batch or bill). Confirmed bills are not rewritten.
-**Routes:** `GET /medicines` → `medicines.html`; `GET /medicines/export.csv`; `POST /medicines/{id}/name`, `/hidden`. Context: `query`, `medicines[]`, `found`, `hidden[]`, `join`. `/batch-search` redirects here.
+(CSV: names, MRPs, dates; never supplier, rate, batch or bill). Confirmed bills are not rewritten. **MRP changed?** card: an MRP that differs from the
+list waits for Yes (into the history) or No (another batch, misread; not asked again); the tab shows how many wait.
+**Routes:** `GET /medicines` → `medicines.html`; `GET /medicines/export.csv`; `POST /medicines/{id}/name`, `/hidden`; `POST /medicines/mrp/{price_id}`. Context: `query`, `medicines[]`, `found`, `hidden[]`, `questions[]`, `join`. `/batch-search` redirects here.
 
 ### 2.7 GST register
 **Purpose:** purchase register for the accountant: confirmed bills by invoice date. **Who:** everyone.
@@ -330,7 +331,8 @@ bank name, account no, IFSC, opening balance (₹) + date, "Default for UPI/cheq
 3. **People**: list (Owner chip); "Add staff member" (POST `/staff/add`).
 4. **Connect a phone**: QR (`/qr.png`), shop Wi-Fi address (`lan_url`), this PC address (`local_url`).
 5. **Start fresh**: type START FRESH; copies the database to `data/before-fresh-start-<date>/`, then empties bills, payments,
-   credit notes and bank entries (POST `/settings/start-fresh`). Going back: `app/reports/fresh_start.py`.
+   credit notes and bank entries; photos are moved to that folder or deleted, suppliers and bank accounts go if ticked,
+   the medicine list never (POST `/settings/start-fresh`). Going back: `app/reports/fresh_start.py`.
 6. **About**: version, what's new (`release_notes`, moved from the header pill), bill reading status
    (`tesseract_found`), server started (`server_started_at`).
 **Actions:** **Save settings** (one form for sections 1-2, POST `/settings`, sticky on phone); section 3/4 own buttons.

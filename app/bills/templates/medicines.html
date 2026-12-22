@@ -21,6 +21,27 @@
 </div>
 {% endif %}
 
+{% if questions and not query %}
+<section class="card stack no-print bl-ask">
+  <h2 class="card-title">{{ t("medicines.ask_title") }} ({{ questions | length }})</h2>
+  <p class="muted">{{ t("medicines.ask_help") }}</p>
+  <div class="list">
+    {% for q in questions %}
+    <form method="post" action="/medicines/mrp/{{ q.id }}" class="list-row">
+      <span class="list-main">
+        <span class="list-title">{{ q.name }}</span>
+        <span class="list-meta">{{ t("medicines.ask_change", old=rupees(q.old_minor) if q.old_minor is not none else "–", new=rupees(q.new_minor)) }} · <a href="/bills/{{ q.bill_id }}">{{ t("medicines.ask_bill", no=q.bill_no, date=q.seen_on | dmy) }}</a></span>
+      </span>
+      <span class="cluster">
+        <button type="submit" name="update_list" value="true" class="btn btn-primary btn-sm">{{ t("medicines.ask_yes") }}</button>
+        <button type="submit" name="update_list" value="false" class="btn btn-secondary btn-sm">{{ t("medicines.ask_no") }}</button>
+      </span>
+    </form>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <form method="get" action="/medicines" class="bl-filters no-print" role="search" data-live>
   <div class="bl-filter-row">
     <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('medicines.placeholder') }}"
