@@ -94,7 +94,7 @@ def get_current_staff(request: Request, db: Session = Depends(get_db)) -> Staff 
     return get_staff_by_id(db, staff_id)
 
 
-BILLS_TABS = ("/drafts", "/bills", "/medicines", "/gst")  # the pages with the Bills tabs
+MRP_QUESTION_PAGES = ("/", "/drafts", "/bills", "/medicines", "/gst")  # Home and the pages with the Bills tabs
 
 
 def build_base_context(
@@ -113,7 +113,7 @@ def build_base_context(
         "is_owner": bool(staff is not None and staff.is_owner),
         "has_staff": has_any_staff(db),
         "drafts_count": drafts_count,
-        "mrp_question_count": len(mrp_questions(db)) if request.url.path in BILLS_TABS else 0,
+        "mrp_question_count": len(mrp_questions(db)) if request.url.path in MRP_QUESTION_PAGES else 0,
         "default_credit_days": int(get_setting(db, "default_credit_days", 21) or 0),
         "app_version": settings.app_version,
         "static_version": get_static_version(settings.app_version),

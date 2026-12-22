@@ -20,7 +20,7 @@ from app.bills.medicines import (
     rename_medicine,
     set_medicine_hidden,
 )
-from app.bills.models import Bill, Medicine, MedicineName, MedicinePrice
+from app.bills.models import Bill, BillLine, Medicine, MedicineName, MedicinePrice
 from app.bills.service import create_draft_bill, reopen_bill_as_draft, void_bill
 from app.core.db import db_session
 from app.core.keys import medicine_key
@@ -184,7 +184,7 @@ def test_app_asks_before_an_mrp_changes_and_batches_do_not_flip_it(isolated_env)
     with db_session() as db:
         assert mrp_questions(db) == [] and _history(db, "dolo") == [(3300, "2026-11-01"), (3000, "2026-10-01")]
         assert medicines_csv(db).decode("utf-8-sig").splitlines()[1:] == [
-            "DOLO 650,33.00,2026-11-01,2026-11-02,yes", "DOLO 650,30.00,2026-10-01,2026-11-01,no"]
+            "DOLO 650,33.00,30.00,2026-11-01,2026-11-02,yes", "DOLO 650,30.00,,2026-10-01,2026-11-01,no"]
 
 
 def test_photo_name_is_corrected_only_when_the_list_knows_that_spelling(isolated_env) -> None:
@@ -194,13 +194,13 @@ def test_photo_name_is_corrected_only_when_the_list_knows_that_spelling(isolated
             bill = create_draft_bill(db)
             replace_ocr_lines(db, bill_id=bill.id, lines=[_photo_line(name, mrp)])
             [ln] = list_bill_lines(db, bill.id)
-            return ln.description, line_notes(db, bill.id, [ln]).get(ln.id)
+            return ln.description, line_notes(db, [ln])[ln.id]
 
         assert read("D0LO-650", 3300) == ("DOLO 650 TAB", {"list_mrp": 3000})  # letter O read as zero, and the MRP changed
         # Close is not the same medicine: ask, never change it.
         assert read("BETNOVATE C CREAM") == ("BETNOVATE C CREAM", {"suggest": "BETNOVATE N CREAM"})
         assert read("BETNOVATF N CREAM") == ("BETNOVATF N CREAM", {"suggest": "BETNOVATE N CREAM"})
-        assert read("SOMETHING ELSE") == ("SOMETHING ELSE", None)
+        assert read("SOMETHING ELSE") == ("SOMETHING ELSE", {})
 
 
 def test_a_name_corrected_on_a_bill_is_right_on_the_next_photo(isolated_env) -> None:
@@ -229,17 +229,19 @@ def test_a_name_corrected_on_a_bill_is_right_on_the_next_photo(isolated_env) -> 
     confirm_photo("2", "DOLO 660", "DOLO 650")  # another strength, letter or word is another medicine: never learned
     confirm_photo("3", "BETNOVATE C", "BETNOVATE N")
     confirm_photo("4", "AZEE PLUS", "AZEE")
+    confirm_photo("4b", "PREDNISONE 5", "PREDNISOLONE 5")
+    confirm_photo("4c", "CLOPILET 75", "CLOPIVAS 75")
     assert names("GUTLVTE GS POWDER") == ["GUTLYTE GS POWDER"]
-    for other in ("DOLO 660", "BETNOVATE C", "AZEE PLUS"):
+    for other in ("DOLO 660", "BETNOVATE C", "AZEE PLUS", "AZEE+", "PREDNISONE 5", "CLOPILET 75"):
         assert names(other) == [other]
 
     # Learned wrongly: putting the photo's name back once makes it a medicine of its own.
-    confirm_photo("5", "AMLONG 5", "AMLODAC 5")
-    assert names("AMLONG 5") == ["AMLODAC 5"]
-    confirm_photo("6", "AMLONG 5", "AMLONG 5")
-    assert names("AMLONG 5") == ["AMLONG 5"]
+    confirm_photo("5", "LOSAR 50", "LOSAT 50")
+    assert names("LOSAR 50") == ["LOSAT 50"]
+    confirm_photo("6", "LOSAR 50", "LOSAR 50")
+    assert names("LOSAR 50") == ["LOSAR 50"]
     with db_session() as db:
-        assert {"AMLONG 5", "AMLODAC 5"} <= {m["name"] for m in medicine_list(db, "aml")[0]}
+        assert {"LOSAR 50", "LOSAT 50"} <= {m["name"] for m in medicine_list(db, "los")[0]}
 
 
 def test_rename_join_hide_and_put_back(isolated_env) -> None:
@@ -271,10 +273,10 @@ def test_download_has_names_and_mrps_and_no_shop_secrets(isolated_env) -> None:
     _say_yes()
     text = client.get("/medicines/export.csv").content.decode("utf-8-sig")
     assert text.splitlines() == [
-        "medicine,mrp_rupees,first_seen,last_seen,is_latest_mrp",
-        "'=EVIL(),,,,",
-        "DOLO 650,33.00,2026-11-01,2026-11-01,yes",
-        "DOLO 650,1030.00,2026-10-01,2026-10-01,no",
+        "medicine,mrp_rupees,previous_mrp_rupees,first_seen,last_seen,is_latest_mrp",
+        "'=EVIL(),,,,,",
+        "DOLO 650,33.00,1030.00,2026-11-01,2026-11-01,yes",
+        "DOLO 650,1030.00,,2026-10-01,2026-10-01,no",
     ]
 
 
@@ -287,3 +289,85 @@ def test_first_start_fills_the_list_from_old_bills_once(isolated_env) -> None:
         fill_medicine_list(db)
         assert _history(db, "dolo") == [(3000, "2026-10-01")] and medicines_csv(db).count(b"DOLO") == 1
         assert db.query(Bill).count() == 1
+
+
+def _photo_bill(read, mrp):
+    """A draft read from a photo: (bill id, version, line id)."""
+    with db_session() as db:
+        bill = create_draft_bill(db)
+        replace_ocr_lines(db, bill_id=bill.id, lines=[_photo_line(read, mrp)])
+        db.commit()
+        return bill.id, bill.version, list_bill_lines(db, bill.id)[0].id
+
+
+def _send(client, action, bill_id, version, line_id, sup_id, no, name, mrp, **more):
+    r = client.post(f"/bills/{bill_id}/{action}", follow_redirects=False, data={
+        "supplier_id": sup_id, "bill_no": no, "bill_date": "2026-11-01", "total_rupees": "1", "expected_version": str(version),
+        "line_id": line_id, "line_desc": name, "line_batch": "B9", "line_exp": "", "line_mrp": mrp, "line_rate": "", "line_qty": "", **more})
+    assert r.status_code == 303, r.text[:300]
+
+
+def test_a_corrected_name_survives_a_later_edit_of_the_bill(isolated_env) -> None:
+    client, _ = _shop()
+    with db_session() as db:
+        sup_id = create_supplier(db, name="Beta").id
+        db.commit()
+    bill_id, version, line_id = _photo_bill("DOLQ 650", 3000)
+    _send(client, "confirm", bill_id, version, line_id, sup_id, "1", "DOLQ 650", "30")  # only the batch was typed
+    with db_session() as db:
+        med_id = medicine_list(db)[0][0]["id"]
+    client.post(f"/medicines/{med_id}/name", data={"name": "DOLO 650", "mrp": "30"})
+    with db_session() as db:
+        version = db.get(Bill, bill_id).version
+    _send(client, "edit", bill_id, version, line_id, sup_id, "1-corrected", "DOLQ 650", "30")
+    with db_session() as db:
+        assert [m["name"] for m in medicine_list(db)[0]] == ["DOLO 650"] and _history(db, "dolo") == [(3000, "2026-11-01")]
+    # A spelling learned with a typing mistake is learned again when the bill is put right.
+    bill_id, version, line_id = _photo_bill("GUTLVTE GS", None)
+    _send(client, "confirm", bill_id, version, line_id, sup_id, "2", "GUTLXTE GS", "")
+    with db_session() as db:
+        version = db.get(Bill, bill_id).version
+    _send(client, "edit", bill_id, version, line_id, sup_id, "2", "GUTLYTE GS", "")
+    _, _, line_id = _photo_bill("GUTLVTE GS", None)
+    with db_session() as db:
+        ln = db.get(BillLine, line_id)
+        assert ln.description == "GUTLYTE GS" and line_notes(db, [ln])[ln.id] == {"read": "GUTLVTE GS"}  # what the photo said is shown
+
+
+def test_new_mrp_ticked_on_the_bill_and_a_wrong_answer_put_right(isolated_env) -> None:
+    client, _ = _shop(("1", "2026-10-01", [("DOLO 650", "A", "30")]))
+    with db_session() as db:
+        sup_id = db.query(Bill).first().supplier_id
+    bill_id, version, line_id = _photo_bill("DOLO 650", 33000)
+    page = client.get(f"/bills/{bill_id}").text
+    assert "MRP in list: ₹30.00" in page and f'name="mrp_new" value="{line_id}"' in page
+    _send(client, "confirm", bill_id, version, line_id, sup_id, "2", "DOLO 650", "330", mrp_new=line_id)  # ticked, but misread
+    with db_session() as db:
+        [med] = medicine_list(db)[0]
+        assert med["mrp_minor"] == 33000 and mrp_questions(db) == []
+    client.post(f"/medicines/{med['id']}/name", data={"name": "DOLO 650", "mrp": "33"})
+    client.post(f"/medicines/{med['id']}/remove-mrp", data={"mrp_minor": "33000"})
+    with db_session() as db:
+        assert [h["mrp_minor"] for h in medicine_list(db)[0][0]["mrp_history"]] == [3300, 3000]
+    _confirm(client, sup_id, "3", "2026-09-01", [("DOLO 650", "C", "33")])  # an older-dated bill does not turn the list back
+    _confirm(client, sup_id, "4", "2026-12-01", [("DOLO 650", "D", "40")])
+    assert "MRP changed on 1 medicine(s)" in client.get("/").text
+    assert "Big change" in client.get("/medicines").text
+    with db_session() as db:
+        assert medicine_list(db)[0][0]["mrp_minor"] == 3300
+
+
+def test_joining_keeps_the_mrp_and_fixing_the_only_bill_asks_nothing(isolated_env) -> None:
+    client, (first, _) = _shop(("1", "2026-10-01", [("CILACAR 10", "A", "241")]), ("2", "2026-11-01", [("CILACOR 10", "B", "260")]))
+    with db_session() as db:
+        ids = {m["name"]: m["id"] for m in medicine_list(db)[0]}
+        sup_id = db.get(Bill, first).supplier_id
+        version, line_id = db.get(Bill, first).version, list_bill_lines(db, first)[0].id
+    _send(client, "edit", first, version, line_id, sup_id, "1", "CILACAR 10", "240")  # its only MRP was misread
+    with db_session() as db:
+        assert mrp_questions(db) == [] and _history(db, "cilacar") == [(24000, "2026-11-01")]
+    page = client.post(f"/medicines/{ids['CILACOR 10']}/name", data={"name": "CILACAR 10"}).text
+    assert "CILACOR 10" in page and "₹260.00" in page and "₹240.00" in page
+    client.post(f"/medicines/{ids['CILACOR 10']}/name", data={"name": "CILACAR 10", "join": "true"})
+    with db_session() as db:
+        assert medicine_list(db)[0][0]["mrp_minor"] == 24000 and mrp_questions(db) == []

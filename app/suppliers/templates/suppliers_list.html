@@ -24,7 +24,7 @@
   <div class="sp-filters">
     <label class="field sp-search"><span>{{ t("dues.search") }}</span>
       <input type="search" name="q" value="{{ params.q }}" placeholder="{{ t('dues.search_ph') }}"></label>
-    {{ filters_button([params.min_amount, data.sort_by != "pending_desc"] | select | list | length) }}
+    {{ filters_button([params.min_amount, data.sort_by != "overdue_desc"] | select | list | length) }}
     <label class="field fold"><span>{{ t("dues.min_amount") }}</span>
       <input type="text" inputmode="decimal" name="min_amount" value="{{ params.min_amount }}" placeholder="0.00"></label>
     <label class="field fold"><span>{{ t("dues.sort") }}</span>
@@ -34,7 +34,7 @@
         {% endfor %}
       </select></label>
     <button type="submit" class="btn btn-secondary fold">{{ t("period.apply") }}</button>
-    {% if params.q or params.min_amount or status != "all" or data.sort_by != "pending_desc" %}<a class="btn btn-ghost" href="/suppliers">{{ t("ui.clear") }}</a>{% endif %}
+    {% if params.q or params.min_amount or status != "all" or data.sort_by != "overdue_desc" %}<a class="btn btn-ghost" href="/suppliers">{{ t("ui.clear") }}</a>{% endif %}
   </div>
 </form>
 

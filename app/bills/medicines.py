@@ -12,7 +12,7 @@ import csv
 import io
 import re
 from collections.abc import Iterable
-from difflib import SequenceMatcher, get_close_matches
+from difflib import get_close_matches
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
@@ -22,6 +22,7 @@ from app.bills.models import Bill, BillLine, Medicine, MedicineName, MedicinePri
 from app.core.audit import record_audit
 from app.core.db import acquire_write_lock
 from app.core.errors import InputError
+from app.core.ids import today_iso
 from app.core.keys import batch_no_key, medicine_key
 from app.core.money import fmt_rupees
 from app.suppliers.models import Supplier
@@ -31,7 +32,11 @@ _WORD_RE = re.compile(r"[A-Z0-9]+")
 
 
 class SameMedicineError(ValueError):
-    """The new name is already another medicine: the two can be joined. The message is that one's name."""
+    """The new name is already another medicine: the two can be joined."""
+
+    def __init__(self, med: Medicine, other: Medicine) -> None:
+        super().__init__(other.name)
+        self.med, self.other = med, other
 
 
 def known_medicines(db: Session) -> dict[str, Medicine]:
@@ -41,16 +46,17 @@ def known_medicines(db: Session) -> dict[str, Medicine]:
 
 
 def _is_misreading(read: str, right: str) -> bool:
-    """The same medicine read badly, not another one: only longer words may differ.
+    """The same medicine read badly, not another one: one or two wrong letters inside longer words.
 
-    Another number ("DOLO 500"), short word ("BETNOVATE C" and "N") or extra word ("PLUS") is another medicine.
+    Another number ("DOLO 500"), short word ("BETNOVATE C" and "N"), extra word ("PLUS") or longer word
+    ("PREDNISONE" and "PREDNISOLONE") can be another medicine, so those are never learned.
     """
     a, b = read.split(), right.split()
-    return (
-        len(a) == len(b)
-        and all(x == y or (min(len(x), len(y)) > 2 and x.isalpha() and y.isalpha()) for x, y in zip(a, b, strict=True))
-        and SequenceMatcher(None, read, right).ratio() >= 0.6
-    )
+    if [len(w) for w in a] != [len(w) for w in b]:
+        return False
+    wrong = [(x, y) for x, y in zip(a, b, strict=True) if x != y]
+    return all(len(x) > 4 and x.isalpha() and y.isalpha() for x, y in wrong) and (
+        sum(p != q for x, y in wrong for p, q in zip(x, y, strict=True)) <= 2)
 
 
 def sync_bill_medicines(db: Session, bill: Bill) -> None:
@@ -60,20 +66,24 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
     confirmed). A name staff corrected on the bill is remembered, so the next photo gets it right.
     An MRP that differs from the list waits for an answer (mrp_questions); it never changes the list by itself.
     """
-    answers = {(p.medicine_id, p.mrp_minor): p.in_list for p in db.scalars(select(MedicinePrice).where(MedicinePrice.bill_id == bill.id))}
+    old = db.scalars(select(MedicinePrice).where(MedicinePrice.bill_id == bill.id)).all()
+    answers = {(p.medicine_id, p.mrp_minor): p.in_list for p in old}
+    before = {med.id: med.mrp_minor for med in db.scalars(select(Medicine).where(Medicine.id.in_({p.medicine_id for p in old})))}
     db.execute(delete(MedicinePrice).where(MedicinePrice.bill_id == bill.id))
+    for med_id in before:
+        _refresh_mrp(db, db.get(Medicine, med_id))
     if bill.status != "confirmed":
         return
     known = known_medicines(db)
     seen_on = bill.bill_date or bill.received_date or bill.created_at[:10]
     prices: set[tuple[str, int]] = set()
-    for ln in db.scalars(select(BillLine).where(BillLine.bill_id == bill.id).order_by(BillLine.line_no)):
+    for ln in db.scalars(select(BillLine).where(BillLine.bill_id == bill.id).order_by(BillLine.line_no)).all():
         key = medicine_key(ln.description)
         if not key:
             continue
         read = medicine_key(ln.read_name)
         med = known.get(key)
-        if med and ln.is_user_edited and key == read != medicine_key(med.name):
+        if med and ln.name_changed and key == read != medicine_key(med.name):
             # Staff put the photo's name back: it is a medicine of its own, not a misreading.
             db.execute(delete(MedicineName).where(MedicineName.key == key))
             med = None
@@ -82,29 +92,55 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
             db.add(med)
             db.flush()
             db.add(MedicineName(key=key, medicine_id=med.id))
-        if read and read not in known and _is_misreading(read, key):
-            known[read] = med
-            db.add(MedicineName(key=read, medicine_id=med.id))
+        if ln.name_changed and read and read != key and _is_misreading(read, key):
+            owner = known.get(read)
+            if owner is None or medicine_key(owner.name) != read:  # not another medicine's own name
+                db.execute(delete(MedicineName).where(MedicineName.key == read))
+                known[read] = med
+                db.add(MedicineName(key=read, medicine_id=med.id))
+        ln.name_changed = False
         if ln.mrp_minor and (med.id, ln.mrp_minor) not in prices:
             prices.add((med.id, ln.mrp_minor))
-            in_list = answers.get((med.id, ln.mrp_minor)) or _in_list(db, med.id, ln.mrp_minor)
+            answer = answers.get((med.id, ln.mrp_minor))
+            in_list = answer if answer in ("yes", "no") else _in_list(db, med, ln.mrp_minor)
             db.add(MedicinePrice(medicine_id=med.id, mrp_minor=ln.mrp_minor, seen_on=seen_on, bill_id=bill.id, in_list=in_list))
             db.flush()
+            if in_list == "yes" and (med.mrp_minor is None or before.get(med.id) == ln.mrp_minor):
+                _set_mrp(db, med, ln.mrp_minor)
     db.flush()
 
 
-def _in_list(db: Session, medicine_id: str, mrp_minor: int) -> str:
-    """yes: the first MRP, or the same as the list has. no: known already, such as an old batch. ask: a new one.
-
-    shortcut: an MRP that goes back to an earlier value is taken for an old batch; add a "use this MRP" button
-    if that happens in practice.
-    """
-    history = _mrp_history(db, [medicine_id]).get(medicine_id)
-    if not history or history[0]["mrp_minor"] == mrp_minor:
+def _in_list(db: Session, med: Medicine, mrp_minor: int) -> str:
+    """yes: the first MRP, or the MRP now. no: known already, such as an old batch. ask: a new one."""
+    if med.mrp_minor == mrp_minor:
         return "yes"
     seen = set(db.scalars(select(MedicinePrice.in_list).where(
-        MedicinePrice.medicine_id == medicine_id, MedicinePrice.mrp_minor == mrp_minor)))
+        MedicinePrice.medicine_id == med.id, MedicinePrice.mrp_minor == mrp_minor)))
+    if med.mrp_minor is None:
+        return "ask" if "no" in seen else "yes"
     return "no" if seen & {"yes", "no"} else "ask"
+
+
+def _set_mrp(db: Session, med: Medicine, mrp_minor: int | None) -> None:
+    """Make this the MRP now. A question about the same MRP is answered by that."""
+    med.mrp_minor = mrp_minor
+    db.execute(update(MedicinePrice).where(
+        MedicinePrice.medicine_id == med.id, MedicinePrice.mrp_minor == mrp_minor, MedicinePrice.in_list == "ask").values(in_list="yes"))
+    db.flush()
+
+
+def _refresh_mrp(db: Session, med: Medicine) -> None:
+    """After MRPs were taken out: if the MRP now is gone from the history, the newest one left takes its place."""
+    history = _mrp_history(db, [med.id]).get(med.id, [])
+    if med.mrp_minor not in {h["mrp_minor"] for h in history}:
+        _set_mrp(db, med, history[0]["mrp_minor"] if history else None)
+
+
+def fill_medicine_list(db: Session) -> None:
+    """First start with the medicine list: build it from the bills confirmed before."""
+    if db.scalar(select(Medicine.id).limit(1)) is None:
+        for bill in db.scalars(select(Bill).where(Bill.status == "confirmed").order_by(Bill.bill_date)).all():
+            sync_bill_medicines(db, bill)
 
 
 def mrp_questions(db: Session) -> list[dict[str, Any]]:
@@ -116,12 +152,13 @@ def mrp_questions(db: Session) -> list[dict[str, Any]]:
         .where(MedicinePrice.in_list == "ask", Medicine.hidden.is_(False))
         .order_by(Medicine.name, MedicinePrice.seen_on, MedicinePrice.id)
     ).all()
-    current = _mrp_history(db, {med.id for _, med, _ in rows})
     out: dict[tuple[str, int], dict[str, Any]] = {}
     for price, med, bill_no in rows:
         out.setdefault((med.id, price.mrp_minor), {
-            "id": price.id, "name": med.name, "old_minor": current[med.id][0]["mrp_minor"] if med.id in current else None,
-            "new_minor": price.mrp_minor, "seen_on": price.seen_on, "bill_id": price.bill_id, "bill_no": bill_no,
+            "id": price.id, "name": med.name, "old_minor": med.mrp_minor, "new_minor": price.mrp_minor,
+            # Most medicines may rise 10% a year at most, so more is likely a misreading or another pack.
+            "big_jump": bool(med.mrp_minor and price.mrp_minor > med.mrp_minor * 1.1),
+            "seen_on": price.seen_on, "bill_id": price.bill_id, "bill_no": bill_no,
         })
     return list(out.values())
 
@@ -133,56 +170,89 @@ def answer_mrp(db: Session, *, price_id: str, update_list: bool, staff_id: str |
     if price is None or price.in_list != "ask":
         raise InputError("This MRP was already answered, or its bill was changed.")
     answer = "yes" if update_list else "no"
+    med = _get_medicine(db, price.medicine_id)
+    before = {"mrp_minor": med.mrp_minor}
     db.execute(
         update(MedicinePrice)
         .where(MedicinePrice.medicine_id == price.medicine_id, MedicinePrice.mrp_minor == price.mrp_minor, MedicinePrice.in_list == "ask")
         .values(in_list=answer)
     )
+    if update_list:
+        _set_mrp(db, med, price.mrp_minor)
     record_audit(db, action="medicine.mrp", entity="medicine", entity_id=price.medicine_id, staff_id=staff_id,
-                 device_label=device_label, before=None, after={"mrp_minor": price.mrp_minor, "in_list": answer})
+                 device_label=device_label, before=before, after={"mrp_minor": price.mrp_minor, "in_list": answer})
 
 
-def fill_medicine_list(db: Session) -> None:
-    """First start with the medicine list: build it from the bills confirmed before."""
-    if db.scalar(select(Medicine.id).limit(1)) is None:
-        for bill in db.scalars(select(Bill).where(Bill.status == "confirmed").order_by(Bill.bill_date)).all():
-            sync_bill_medicines(db, bill)
+def change_mrp(
+    db: Session, *, medicine_id: str, mrp_minor: int, remove: bool = False, staff_id: str | None = None, device_label: str = "unknown"
+) -> Medicine:
+    """Correct the list by hand: this is the MRP now, or (remove) it was never right. Works without any bill."""
+    acquire_write_lock(db)
+    med = _get_medicine(db, medicine_id)
+    if mrp_minor <= 0:
+        raise InputError("Type the MRP.")
+    before = {"mrp_minor": med.mrp_minor}
+    rows = update(MedicinePrice).where(MedicinePrice.medicine_id == med.id, MedicinePrice.mrp_minor == mrp_minor)
+    if remove:
+        db.execute(rows.values(in_list="no"))
+        _refresh_mrp(db, med)
+    else:
+        if not db.execute(rows.values(in_list="yes")).rowcount:
+            db.add(MedicinePrice(medicine_id=med.id, mrp_minor=mrp_minor, seen_on=today_iso(), bill_id=""))  # typed, no bill
+        _set_mrp(db, med, mrp_minor)
+    record_audit(db, action="medicine.mrp", entity="medicine", entity_id=med.id, staff_id=staff_id, device_label=device_label,
+                 before=before, after={"mrp_minor": med.mrp_minor, **({"removed_minor": mrp_minor} if remove else {})})
+    return med
 
 
-def _mrp_history(db: Session, medicine_ids: Iterable[str], *, not_bill: str = "") -> dict[str, list[dict[str, Any]]]:
-    """medicine_id -> its MRPs, the latest first. Each MRP is one entry with the first and last day it was seen:
-    old and new batches bought in the same weeks do not make it go back and forth."""
+def accept_line_mrps(db: Session, *, line_ids: list[str], staff_id: str | None = None, device_label: str = "unknown") -> None:
+    """The lines of a confirmed bill where staff ticked "New MRP": the list takes the MRP of that line."""
+    if not line_ids:
+        return
+    known = known_medicines(db)
+    for ln in db.scalars(select(BillLine).where(BillLine.id.in_(line_ids))).all():
+        med = known.get(medicine_key(ln.description))
+        if med and ln.mrp_minor and ln.mrp_minor != med.mrp_minor:
+            change_mrp(db, medicine_id=med.id, mrp_minor=ln.mrp_minor, staff_id=staff_id, device_label=device_label)
+
+
+def _mrp_history(db: Session, medicine_ids: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
+    """medicine_id -> its MRPs: the MRP now, then the newest first. Each MRP is one entry with the first and last day
+    it was seen: old and new batches bought in the same weeks do not make it go back and forth."""
     first_seen = func.min(MedicinePrice.seen_on)
     out: dict[str, list[dict[str, Any]]] = {}
     for med_id, mrp, since, last in db.execute(
         select(MedicinePrice.medicine_id, MedicinePrice.mrp_minor, first_seen, func.max(MedicinePrice.seen_on))
-        .where(MedicinePrice.medicine_id.in_(list(medicine_ids)), MedicinePrice.bill_id != not_bill, MedicinePrice.in_list == "yes")
+        .where(MedicinePrice.medicine_id.in_(list(medicine_ids)), MedicinePrice.in_list == "yes")
+        .join(Medicine, Medicine.id == MedicinePrice.medicine_id)
         .group_by(MedicinePrice.medicine_id, MedicinePrice.mrp_minor)
-        .order_by(first_seen.desc(), func.min(MedicinePrice.id).desc())
+        .order_by(func.coalesce(Medicine.mrp_minor == MedicinePrice.mrp_minor, False).desc(), first_seen.desc(), func.min(MedicinePrice.id).desc())
     ):
         out.setdefault(med_id, []).append({"mrp_minor": mrp, "since": since, "last": last})
     return out
 
 
-def line_notes(db: Session, bill_id: str, lines: list) -> dict[str, dict[str, Any]]:
-    """Hints beside a bill's lines while checking: {line_id: {"suggest": name, "list_mrp": paise}}.
+def line_notes(db: Session, lines: list) -> dict[str, dict[str, Any]]:
+    """Hints beside a bill's lines while checking: {line_id: {"suggest": name, "list_mrp": paise, "read": name}}.
 
     A name close to a known one is only suggested, never changed: one letter can be another medicine.
+    A name the list did replace shows what the photo said, so a wrong replacement is seen.
     """
     known = known_medicines(db)
     names = {k: m.name for k, m in known.items() if not m.hidden}
-    found = {ln.id: known[k] for ln in lines if (k := medicine_key(ln.description)) in known}
-    history = _mrp_history(db, {m.id for m in found.values()}, not_bill=bill_id)
     notes: dict[str, dict[str, Any]] = {}
     for ln in lines:
-        key = medicine_key(ln.description)
-        if ln.id in found:
-            known_mrps = history.get(found[ln.id].id)
+        note = notes[ln.id] = {}
+        key, read = medicine_key(ln.description), medicine_key(getattr(ln, "read_name", None))
+        med = known.get(key)
+        if med:
             mrp = getattr(ln, "mrp_minor", None)
-            if known_mrps and mrp and mrp != known_mrps[0]["mrp_minor"]:
-                notes[ln.id] = {"list_mrp": known_mrps[0]["mrp_minor"]}
+            if med.mrp_minor and mrp and mrp != med.mrp_minor:
+                note["list_mrp"] = med.mrp_minor
+            if read and read != key and not ln.name_changed:
+                note["read"] = ln.read_name
         elif key and (close := get_close_matches(key, names, n=1, cutoff=0.8)):
-            notes[ln.id] = {"suggest": names[close[0]]}
+            note["suggest"] = names[close[0]]
     return notes
 
 
@@ -305,7 +375,7 @@ def rename_medicine(
     elif owner.medicine_id != med.id:
         other = _get_medicine(db, owner.medicine_id)
         if not join:
-            raise SameMedicineError(other.name)
+            raise SameMedicineError(med, other)
         before |= {
             "joined_into": other.id,
             "names": list(db.scalars(select(MedicineName.key).where(MedicineName.medicine_id == med.id))),
@@ -315,8 +385,9 @@ def rename_medicine(
             db.execute(update(table).where(table.medicine_id == med.id).values(medicine_id=other.id))
         db.execute(delete(Medicine).where(Medicine.id == med.id))
         db.expire_all()
-        med = other
+        lost_mrp, med = med.mrp_minor, other
         med.hidden = False
+        _set_mrp(db, med, med.mrp_minor or lost_mrp)
     med.name = clean
     db.flush()
     record_audit(db, action="medicine.rename", entity="medicine", entity_id=medicine_id, staff_id=staff_id,
@@ -344,12 +415,13 @@ def medicines_csv(db: Session) -> bytes:
     histories = _mrp_history(db, [m.id for m in meds])
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["medicine", "mrp_rupees", "first_seen", "last_seen", "is_latest_mrp"])
+    writer.writerow(["medicine", "mrp_rupees", "previous_mrp_rupees", "first_seen", "last_seen", "is_latest_mrp"])
     for med in meds:
         name = f"'{med.name}" if med.name[:1] in "=+-@" else med.name  # Excel would run it as a formula
         history = histories.get(med.id, [])
         for n, h in enumerate(history):
-            writer.writerow([name, fmt_rupees(h["mrp_minor"]).replace(",", ""), h["since"], h["last"], "yes" if n == 0 else "no"])
+            older = fmt_rupees(history[n + 1]["mrp_minor"]).replace(",", "") if n + 1 < len(history) else ""
+            writer.writerow([name, fmt_rupees(h["mrp_minor"]).replace(",", ""), older, h["since"], h["last"], "yes" if n == 0 else "no"])
         if not history:
-            writer.writerow([name, "", "", "", ""])
+            writer.writerow([name, "", "", "", "", ""])
     return out.getvalue().encode("utf-8-sig")

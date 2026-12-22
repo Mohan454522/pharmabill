@@ -134,7 +134,7 @@
     <div class="bk-inline-form">
     <label class="field">
       <span>{{ t("settings.fresh_label") }}</span>
-      <input type="text" name="word" required maxlength="20" autocomplete="off" autocapitalize="characters">
+      <input type="text" name="word" required maxlength="20" pattern="\s*[Ss][Tt][Aa][Rr][Tt]\s+[Ff][Rr][Ee][Ss][Hh]\s*" title="START FRESH" autocomplete="off" autocapitalize="characters">
     </label>
     <button type="submit" class="btn btn-danger" data-confirm="{{ t('settings.fresh_confirm') }}" data-confirm-ok="{{ t('settings.fresh_btn') }}">{{ t("settings.fresh_btn") }}</button>
     </div>

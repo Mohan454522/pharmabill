@@ -99,6 +99,8 @@ def save_bill_lines(
         )
         if same_expiry:
             values.pop("expiry_raw")  # keep the OCR's original text when the date did not change
+        if ln.description != desc:
+            ln.name_changed = True
         if any(getattr(ln, k) != v for k, v in values.items()):
             for k, v in values.items():
                 setattr(ln, k, v)

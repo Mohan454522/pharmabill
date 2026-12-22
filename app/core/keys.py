@@ -27,7 +27,7 @@ _FORM_WORDS = {"TAB", "TABS", "TABLET", "TABLETS", "CAP", "CAPS", "CAPSULE", "CA
 
 def medicine_key(name: str | None) -> str:
     """One key per medicine: "Dolo-650 Tab", "DOLO650", "D0LO 650" and "DOLO 650 TABLET" all give "DOLO 650"."""
-    text = _ZERO_IN_WORD_RE.sub("O", (name or "").upper())
+    text = _ZERO_IN_WORD_RE.sub("O", (name or "").upper()).replace("+", " PLUS ")  # "CALPOL+" is not "CALPOL"
     return " ".join(w for w in _WORD_RE.findall(text) if w not in _FORM_WORDS)
 
 

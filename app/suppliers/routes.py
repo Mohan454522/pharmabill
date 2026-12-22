@@ -80,7 +80,7 @@ def suppliers_page(
     q: str = Query(default=""),
     status_filter: str = Query(default="all"),
     min_amount: str = Query(default=""),
-    sort_by: str = Query(default="pending_desc"),
+    sort_by: str = Query(default="overdue_desc"),
     banner: str | None = None,
     moved_minor: int = Query(default=0, ge=0),
     error: str | None = None,

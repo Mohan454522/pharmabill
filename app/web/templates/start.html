@@ -13,6 +13,14 @@
 </div>
 {% endif %}
 
+{% if mrp_question_count %}
+<div class="alert alert-warn">
+  <strong class="alert-title">{{ t("start.mrp_ask_title", count=mrp_question_count) }}</strong>
+  {{ t("start.mrp_ask_text") }}
+  <div class="alert-actions"><a class="btn btn-secondary btn-sm" href="/medicines">{{ t("start.mrp_ask_btn") }}</a></div>
+</div>
+{% endif %}
+
 <section class="section" aria-label="{{ t('start.today_title') }}">
   <div class="grid grid-stats">
     {{ stat_tile(t("start.drafts_waiting"), summary.drafts_waiting, href="/drafts",

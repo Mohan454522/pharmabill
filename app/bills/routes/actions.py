@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.bills.drafts import next_draft
 from app.bills.lines import LineInput, save_bill_lines
+from app.bills.medicines import accept_line_mrps
 from app.bills.routes.review import _build_review_context
 from app.bills.service import (
     AlreadyConfirmedError,
@@ -212,6 +213,7 @@ def confirm_bill_route(
     line_mrp: list[str] = Form(default=[]),
     line_rate: list[str] = Form(default=[]),
     line_qty: list[str] = Form(default=[]),
+    mrp_new: list[str] = Form(default=[]),
     is_duplicate_override: bool = Form(default=False),
     duplicate_override_reason: str | None = Form(default=None),
     db: Session = Depends(get_db),
@@ -254,6 +256,7 @@ def confirm_bill_route(
             request_id=request_id,
             lines=typed_lines,
         )
+        accept_line_mrps(db, line_ids=mrp_new, staff_id=staff.id, device_label=extract_device_label(request))
         db.commit()
     except AlreadyConfirmedError:
         db.rollback()
@@ -322,6 +325,7 @@ def edit_confirmed_bill_route(
     line_mrp: list[str] = Form(default=[]),
     line_rate: list[str] = Form(default=[]),
     line_qty: list[str] = Form(default=[]),
+    mrp_new: list[str] = Form(default=[]),
     is_duplicate_override: bool = Form(default=False),
     duplicate_override_reason: str | None = Form(default=None),
     db: Session = Depends(get_db),
@@ -369,6 +373,7 @@ def edit_confirmed_bill_route(
             lines=typed_lines,
         )
         moved_minor = int(getattr(edited, "_rebalanced_on_account_minor", 0) or 0)
+        accept_line_mrps(db, line_ids=mrp_new, staff_id=staff.id, device_label=extract_device_label(request))
         db.commit()
     except VersionConflictError as exc:
         db.rollback()

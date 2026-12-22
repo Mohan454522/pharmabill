@@ -129,6 +129,8 @@ class BillLine(Base):
     parse_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     # The name as the photo gave it, before the medicine list or staff corrected it.
     read_name: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    # Staff changed the name and the medicine list has not learned from it yet (sync_bill_medicines does).
+    name_changed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # True once staff corrected this line; a later OCR re-run never overwrites it.
     is_user_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
@@ -141,6 +143,7 @@ class Medicine(Base):
     id: Mapped[str] = mapped_column(String(26), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(240), nullable=False)
     hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # "not a medicine"
+    mrp_minor: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the MRP now
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
 

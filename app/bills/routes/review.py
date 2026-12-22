@@ -221,7 +221,7 @@ def _build_review_context(
             "pages_view": pages_view,
             "active_docs": list_active_documents(db, bill.id),
             "lines": lines,
-            "notes": line_notes(db, bill.id, lines) if checking else {},
+            "notes": line_notes(db, lines) if checking else {},
             "medicine_names": medicine_names(db) if checking else [],
             "revisions": revisions,
             "ocr_draft": ocr_draft,
@@ -498,7 +498,7 @@ def bill_ocr_data_json(
             },
             "line_count": len(lines),
             "lines_html": templates.env.get_template("_lines_table.html").render(
-                lines=lines, editable=True, notes=line_notes(db, bill.id, lines)),
+                lines=lines, editable=True, notes=line_notes(db, lines)),
             "warnings": {
                 "total_mismatch": warnings_info["total_mismatch"],
                 "total_mismatch_message": warnings_info["total_mismatch_message"],

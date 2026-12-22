@@ -11,7 +11,7 @@
 {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 {% if join %}
 <div class="alert alert-warn" role="alert">
-  {{ t("medicines.join_text", name=join.name, other=join.other) }}
+  {{ t("medicines.join_text", name=join.med.name, mrp=rupees(join.med.mrp_minor) if join.med.mrp_minor else "–", other=join.other.name, other_mrp=rupees(join.other.mrp_minor) if join.other.mrp_minor else "–") }}
   <form method="post" action="/medicines/{{ join.id }}/name" class="alert-actions">
     <input type="hidden" name="name" value="{{ join.name }}">
     <input type="hidden" name="join" value="true">
@@ -30,7 +30,8 @@
     <form method="post" action="/medicines/mrp/{{ q.id }}" class="list-row">
       <span class="list-main">
         <span class="list-title">{{ q.name }}</span>
-        <span class="list-meta">{{ t("medicines.ask_change", old=rupees(q.old_minor) if q.old_minor is not none else "–", new=rupees(q.new_minor)) }} · <a href="/bills/{{ q.bill_id }}">{{ t("medicines.ask_bill", no=q.bill_no, date=q.seen_on | dmy) }}</a></span>
+        <span class="list-meta">{{ t("medicines.ask_change", old=rupees(q.old_minor) if q.old_minor is not none else "–", new=rupees(q.new_minor)) }} · {% if q.bill_no %}<a href="/bills/{{ q.bill_id }}">{{ t("medicines.ask_bill", no=q.bill_no, date=q.seen_on | dmy) }}</a>{% else %}{{ q.seen_on | dmy }}{% endif %}</span>
+        {% if q.big_jump %}<span class="badge badge-warn">{{ t("medicines.big_jump") }}</span>{% endif %}
       </span>
       <span class="cluster">
         <button type="submit" name="update_list" value="true" class="btn btn-primary btn-sm">{{ t("medicines.ask_yes") }}</button>
@@ -89,13 +90,20 @@
         {% endfor %}
       </div>
       {% if m.mrp_history | length > 1 and m.id %}
-      <p class="list-meta">{{ t("medicines.history") }}
-        {% for h in m.mrp_history %}<strong>{{ rupees(h.mrp_minor) }}</strong> {{ t("medicines.since", date=h.since | dmy) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+      <form method="post" action="/medicines/{{ m.id }}/remove-mrp" class="cluster">
+        <span class="list-meta">{{ t("medicines.history") }}</span>
+        {% for h in m.mrp_history %}
+        <span class="cluster"><strong>{{ rupees(h.mrp_minor) }}</strong> <span class="list-meta">{{ t("medicines.since", date=h.since | dmy) }}</span>
+          <button type="submit" name="mrp_minor" value="{{ h.mrp_minor }}" class="btn btn-ghost btn-sm no-print" data-confirm="{{ t('medicines.remove_confirm', mrp=rupees(h.mrp_minor)) }}" data-confirm-ok="{{ t('medicines.remove_btn') }}">{{ t("medicines.remove_btn") }}</button></span>
+        {% endfor %}
+      </form>
       {% endif %}
       {% if m.id %}
       <form method="post" action="/medicines/{{ m.id }}/name" class="bl-med-edit no-print">
         <label class="field"><span>{{ t("medicines.name_label") }}</span>
           <input type="text" name="name" value="{{ m.name }}" required maxlength="240" autocomplete="off"></label>
+        <label class="field bl-med-mrp"><span>{{ t("medicines.mrp_label") }}</span>
+          <input type="text" inputmode="decimal" name="mrp" value="{{ format_minor(m.mrp_minor) if m.mrp_minor else '' }}" class="num" autocomplete="off"></label>
         <button type="submit" class="btn btn-secondary">{{ t("medicines.save_btn") }}</button>
         <button type="submit" class="btn btn-ghost" formaction="/medicines/{{ m.id }}/hidden" name="hidden" value="true" formnovalidate
                 data-confirm="{{ t('medicines.hide_confirm', name=m.name) }}" data-confirm-ok="{{ t('medicines.hide_btn') }}">{{ t("medicines.hide_btn") }}</button>

@@ -2342,6 +2342,11 @@ html.bc-noscroll {
   padding: var(--s-1) var(--s-2);
 }
 
+.bc-lines input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+}
+
 .bc-lines input.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -2639,6 +2644,10 @@ html.bc-noscroll {
 
 .bl-med-edit .field {
   flex: 1 1 240px;
+}
+
+.bl-med-edit .bl-med-mrp {
+  flex: 0 1 120px;
 }
 
 .bl-med-body .list:empty {

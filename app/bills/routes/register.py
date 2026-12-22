@@ -13,6 +13,7 @@ from app.bills.drafts import find_already_entered
 from app.bills.medicines import (
     SameMedicineError,
     answer_mrp,
+    change_mrp,
     hidden_medicines,
     medicine_list,
     medicines_csv,
@@ -271,6 +272,7 @@ def medicine_rename(
     medicine_id: str,
     request: Request,
     name: str = Form(default=""),
+    mrp: str = Form(default=""),
     join: bool = Form(default=False),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
@@ -281,10 +283,33 @@ def medicine_rename(
     try:
         med = rename_medicine(db, medicine_id=medicine_id, name=name, join=join, staff_id=staff.id,
                               device_label=extract_device_label(request))
+        mrp_minor = parse_rupees_to_minor(mrp)
+        if mrp_minor is not None and mrp_minor != med.mrp_minor:
+            change_mrp(db, medicine_id=med.id, mrp_minor=mrp_minor, staff_id=staff.id, device_label=extract_device_label(request))
     except SameMedicineError as exc:  # ask first: joining cannot be undone on the screen
-        db.rollback()
         return _medicines_page(request, db, staff, name.strip(), status_code=409,
-                               join={"id": medicine_id, "name": name, "other": str(exc)})
+                               join={"id": medicine_id, "name": name, "med": exc.med, "other": exc.other})
+    except InputError as exc:
+        db.rollback()
+        return _medicines_page(request, db, staff, "", status_code=400, error=str(exc))
+    db.commit()
+    return RedirectResponse(url="/medicines?" + urlencode({"q": med.name, "banner": "medicine_saved"}), status_code=303)
+
+
+@router.post("/medicines/{medicine_id}/remove-mrp")
+def medicine_remove_mrp(
+    medicine_id: str,
+    request: Request,
+    mrp_minor: int = Form(...),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    try:
+        med = change_mrp(db, medicine_id=medicine_id, mrp_minor=mrp_minor, remove=True, staff_id=staff.id,
+                         device_label=extract_device_label(request))
     except InputError as exc:
         db.rollback()
         return _medicines_page(request, db, staff, "", status_code=400, error=str(exc))
