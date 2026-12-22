@@ -642,7 +642,10 @@
     "add_staff_label": "Add a staff member",
     "add_staff_btn": "Add staff",
     "staff_added": "Staff member added. They can now pick their name on any phone.",
-    "about_title": "About"
+    "about_title": "About",
+    "export_title": "Your data",
+    "export_help": "Download everything in one ZIP: a spreadsheet (CSV) for each list, which opens in Excel, and a copy of the database. Bill photos are not included. The PIN is never included.",
+    "export_btn": "Export all data"
   },
   "owner_only": {
     "title": "Only the owner can do this",

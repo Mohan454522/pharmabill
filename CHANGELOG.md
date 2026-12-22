@@ -5,6 +5,23 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.24] - 2026-12-22
+
+### Added
+- **Export all data** (Settings, owner only): one ZIP with a spreadsheet for every list (opens in Excel, money in rupees) and a copy of the database. The PIN is never in it.
+
+### Fixed
+- **Cheque photos:** the amount comes from the rupee box and the date from the handwritten date boxes, never the printer's date in the corner.
+- **Supplier and report numbers:** one meaning of Paid, Credit notes and Settled everywhere; cash vs bank decided the same way in every report; GST totals count the same bills; the all-banks report follows the chosen dates.
+- Due dates are stored on each bill (old bills filled in when you start this version).
+- Bank entries dated before the opening balance no longer break the Bank page; they show "In opening balance".
+- Changing a confirmed bill's lines, or how a payment is split, keeps the before and after in the history.
+- Amounts typed as 500/-, Rs.500/- or INR 500 are read right; a third decimal is refused.
+- Old Reports bookmarks open the matching page instead of "not found".
+
+### Changed
+- The code is organised by feature (bills, suppliers, payments, bank, reports, people, OCR), with a test that keeps the parts apart. Nothing changes on screen.
+
 ## [0.1.0-beta.23] - 2026-12-20
 
 ### Changed

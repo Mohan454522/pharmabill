@@ -24,7 +24,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 }
 
 
-_SECRET_KEYS = {"pin_hash", "pin_secret"}
+SECRET_SETTING_KEYS = {"pin_hash", "pin_secret"}
 
 
 def ensure_default_settings(db: Session) -> None:
@@ -72,8 +72,8 @@ def set_setting(
         entity_id=key,
         staff_id=staff_id,
         device_label=device_label,
-        before="(hidden)" if key in _SECRET_KEYS else before,
-        after="(hidden)" if key in _SECRET_KEYS else value,
+        before="(hidden)" if key in SECRET_SETTING_KEYS else before,
+        after="(hidden)" if key in SECRET_SETTING_KEYS else value,
     )
 
 

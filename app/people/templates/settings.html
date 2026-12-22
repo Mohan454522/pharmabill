@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ui.html" import page_header, release_notes_card, toast with context %}
+{% from "_ui.html" import icon, page_header, release_notes_card, toast with context %}
 {% block title %}{{ t("settings.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
 
 {% block content %}
@@ -98,6 +98,12 @@
       <dt>{{ t("start.local_url_label") }}</dt><dd><code>{{ local_url }}</code></dd>
     </dl>
   </div>
+</section>
+
+<section class="card stack">
+  <h2 class="card-title">{{ t("settings.export_title") }}</h2>
+  <p class="muted">{{ t("settings.export_help") }}</p>
+  <div><a class="btn btn-secondary" href="/settings/export.zip" download>{{ icon("download") }}{{ t("settings.export_btn") }}</a></div>
 </section>
 
 <section class="card stack">

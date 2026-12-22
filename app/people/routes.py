@@ -14,7 +14,7 @@ from app.core.audit import record_audit
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.i18n import t
-from app.core.ids import utc_now_iso
+from app.core.ids import today_iso, utc_now_iso
 from app.people.models import Staff
 from app.people.service import (
     PIN_UNLOCK_MINUTES,
@@ -32,6 +32,7 @@ from app.people.service import (
     set_setting,
     valid_pin_format,
 )
+from app.reports.all_data import export_all_data_zip
 from app.suppliers.models import Supplier
 from app.web.access import PIN_COOKIE_NAME
 from app.web.deps import (
@@ -210,6 +211,23 @@ def settings_save(
         set_pin(db, None, staff_id=staff.id, device_label=device)
     db.commit()
     return resp
+
+
+@router.get("/settings/export.zip")
+def export_all_data(request: Request, db: Session = Depends(get_db), staff=Depends(get_current_staff)) -> Response:
+    """Owner only (OWNER_PATH_RE): every table as CSV plus a database copy, in one ZIP."""
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    content = export_all_data_zip()
+    record_audit(db, action="export_all", entity="database", entity_id="all", staff_id=staff.id,
+                 device_label=extract_device_label(request))
+    db.commit()
+    return Response(
+        content=content,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="pharmabill-data-{today_iso()}.zip"'},
+    )
 
 
 @router.post("/settings/apply-credit-days")

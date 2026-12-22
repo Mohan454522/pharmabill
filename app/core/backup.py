@@ -43,6 +43,17 @@ def last_backup_at() -> datetime | None:
     return datetime.fromtimestamp(copies[0].stat().st_mtime, tz=shop_tz())
 
 
+def copy_database(target: Path) -> None:
+    """Copy the live database to target with SQLite's online backup: consistent even while staff are saving."""
+    src = sqlite3.connect(str(get_settings().db_path))
+    dst = sqlite3.connect(str(target))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+
+
 def backup_now() -> Path:
     """Copy the database now (and photos to the second place, if set). Returns the new copy."""
     settings = get_settings()
@@ -50,13 +61,7 @@ def backup_now() -> Path:
         settings.backups_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(shop_tz()).strftime("%Y%m%d-%H%M%S")
         target = settings.backups_dir / f"{_PREFIX}{stamp}.db"
-        src = sqlite3.connect(str(settings.db_path))
-        dst = sqlite3.connect(str(target))
-        try:
-            src.backup(dst)  # consistent copy even while staff are saving
-        finally:
-            dst.close()
-            src.close()
+        copy_database(target)
         for old in list_backups()[KEEP_COPIES:]:
             old.unlink(missing_ok=True)
 

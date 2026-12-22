@@ -7,4 +7,4 @@
 - `errors.py` `InputError` (bad input, shown to the user), `VersionConflictError` (page out of date).
 - `periods.py` the date filter rule of every page (`resolve_period_choice`, `PERIOD_KEYS`).
 - `audit.py` `AuditLog`, `record_audit`. `pdf.py` A4 table PDF (`render_table_pdf`). `i18n.py` `t()` over `locales/en.json`.
-- `storage.py` files kept by SHA-256, atomic writes. `backup.py` daily copies. `ctl.py` start/stop/status (Control Panel). `release_notes.py` CHANGELOG for the version badge.
+- `storage.py` files kept by SHA-256, atomic writes. `backup.py` daily copies (`copy_database` is the one online-backup copy). `ctl.py` start/stop/status (Control Panel). `release_notes.py` CHANGELOG for the version badge.
