@@ -139,7 +139,8 @@ def detect_upright_rotation(
         rotated = rotate_90_steps(thumb, deg)
         spans = probe_fn(rotated)
         score, upside_down, kw_hits = _score_probe_spans(spans)
-        if score > best_score:
+        # Without bill words (a UPI screenshot) both ways score the same but for noise: then it is upright.
+        if score > best_score + 1.0:
             best_score = score
             best_deg = deg
         # Early exit on first orientation if clearly right-side up with strong keywords

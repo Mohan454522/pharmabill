@@ -55,6 +55,16 @@ def known_medicines(db: Session) -> dict[str, Medicine]:
         select(MedicineName.key, Medicine).join(Medicine, MedicineName.medicine_id == Medicine.id)).all()}
 
 
+def _joined(key: str) -> str:
+    """Without the spaces between letters. Spaces beside digits stay: "2 5" (2.5 mg) is not "25"."""
+    return re.sub(r"(?<=[A-Z]) (?=[A-Z])", "", key)
+
+
+def find_medicine(known: dict[str, Medicine], key: str) -> Medicine | None:
+    """The medicine with this spelling; a photo often loses the space between two words."""
+    return known.get(key) or next((med for k, med in known.items() if _joined(k) == _joined(key)), None)
+
+
 def _is_misreading(read: str, right: str) -> bool:
     """The same medicine read badly, not another one: one or two wrong letters inside longer words.
 
@@ -93,8 +103,11 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
         if not key:
             continue
         read = medicine_key(ln.read_name)
-        med = known.get(key)
-        if med and ln.name_changed and key == read != medicine_key(med.name):
+        med = find_medicine(known, key)
+        if med and key not in known:
+            known[key] = med
+            db.add(MedicineName(key=key, medicine_id=med.id))
+        if med and ln.name_changed and key == read and _joined(key) != _joined(medicine_key(med.name)):
             # Staff put the photo's name back: it is a medicine of its own, not a misreading.
             db.execute(delete(MedicineName).where(MedicineName.key == key))
             med = None

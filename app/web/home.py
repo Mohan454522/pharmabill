@@ -126,9 +126,9 @@ def get_dashboard_summary(db: Session) -> DashboardSummary:
         )
         or 0
     )
-    # Same numbers as the Suppliers page: one balance formula, summed over the same suppliers.
+    # What the shop owes. An advance with one supplier does not pay another (Suppliers shows both and the net).
     summaries = list_supplier_balance_summaries(db)
-    total_pending = sum(s.pending_minor for s in summaries)
+    total_pending = sum(max(s.pending_minor, 0) for s in summaries)
 
     return DashboardSummary(
         drafts_waiting=drafts_waiting,

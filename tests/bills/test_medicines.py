@@ -205,6 +205,16 @@ def test_photo_name_is_corrected_only_when_the_list_knows_that_spelling(isolated
         assert read("SOMETHING ELSE") == ("SOMETHING ELSE", {})
 
 
+def test_a_space_the_photo_lost_does_not_make_a_second_medicine(isolated_env) -> None:
+    _shop(("1", "2026-10-01", [("PAGEONECREAM 15GM", "A", "45"), ("LISINO 2.5", "B", "20")]),
+          ("2", "2026-11-01", [("PAGEONE CREAM 15GM", "C", "45"), ("LISINO 25", "D", "60")]))
+    with db_session() as db:
+        assert [m["name"] for m in medicine_list(db)[0]] == ["LISINO 2.5", "LISINO 25", "PAGEONECREAM 15GM"]  # 2.5 is never 25
+        bill = create_draft_bill(db)
+        replace_ocr_lines(db, bill_id=bill.id, lines=[_photo_line("PAGE ONE CREAM 15GM")])
+        assert list_bill_lines(db, bill.id)[0].description == "PAGEONECREAM 15GM"
+
+
 def test_a_name_corrected_on_a_bill_is_right_on_the_next_photo(isolated_env) -> None:
     client, _ = _shop(("0", "2026-10-01", [("DOLO 500", "Z", "20")]))
 

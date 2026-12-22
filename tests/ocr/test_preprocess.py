@@ -46,3 +46,12 @@ def test_detect_upright_rotation_with_mock_probe() -> None:
 
     deg = detect_upright_rotation(img, mock_probe, det_boxes_fn=mock_det_boxes)
     assert deg in (90, 270)
+
+
+def test_a_screenshot_without_bill_words_stays_upright() -> None:
+    reads = iter((0.90, 0.92, 0.91, 0.91))  # upside down reads a hair better, by chance
+
+    def probe(_img: np.ndarray):
+        return [("Completed", (0.1, 0.4, 0.5, 0.45), next(reads))]
+
+    assert detect_upright_rotation(np.zeros((1280, 720, 3), dtype=np.uint8), probe) == 0

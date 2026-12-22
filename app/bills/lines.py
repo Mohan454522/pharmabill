@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.bills.medicines import known_medicines
+from app.bills.medicines import find_medicine, known_medicines
 from app.bills.models import BillLine
 from app.core.audit import record_audit
 from app.core.errors import InputError
@@ -141,7 +141,7 @@ def replace_ocr_lines(db: Session, *, bill_id: str, lines: list) -> None:
     known = known_medicines(db)
     db.query(BillLine).filter(BillLine.bill_id == bill_id).delete()
     for line in lines:
-        med = known.get(medicine_key(line.description))
+        med = find_medicine(known, medicine_key(line.description))
         db.add(
             BillLine(
                 id=new_id(),

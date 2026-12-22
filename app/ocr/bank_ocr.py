@@ -291,7 +291,8 @@ def _parse_deposit_slip(lines: list[str], full_text: str) -> ParsedBankProof:
         # An account number (9+ digits, even when OCR splits it with spaces) is never the amount.
         if "ACCOUNT NO" in up or "1800" in ln or "F. NO" in up or re.search(r"\d{9,}", ln.replace(" ", "")):
             continue
-        for m in re.findall(r"\b(\d{3,7}(?:\.\d{1,2})?)\b", ln):
+        ln = _DATE_NUM_RE.sub(" ", _DATE_TEXT_RE.sub(" ", ln))  # the year is not an amount
+        for m in re.findall(r"(?<![\d,.])(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{3,7}(?:\.\d{1,2})?)(?![\d,])", ln):
             val = _parse_rupee_token_to_minor(m)
             if val and 10000 <= val <= 100000000:
                 cands.append(val)

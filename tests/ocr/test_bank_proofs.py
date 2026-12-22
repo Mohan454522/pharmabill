@@ -44,6 +44,12 @@ def test_parse_bank_proof_text_variants() -> None:
     assert cheque_res.bank_name_hint == "Bank of Baroda"
     assert cheque_res.account_number_hint == "11112222333344"
 
+    slip = parse_bank_proof_text(
+        "CASH DEPOSIT SLIP  Date:15/12/2026\nAccount No. :11112222333344\nTotal Rs. 7,500.00\nRupees Seven Thousand Five Hundred Only"
+    )
+    assert (slip.amount_minor, slip.tx_date) == (750000, "2026-12-15")  # not the year 2026
+    assert parse_bank_proof_text("DEPOSIT SLIP\n4 Dec 2026\nTOTAL 500").amount_minor == 50000
+
 
 @pytest.mark.skipif(
     not (GPAY_IMG.exists() and CHEQUE_IMG.exists() and SLIP_IMG.exists()),

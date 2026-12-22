@@ -102,6 +102,12 @@ def test_owner_can_change_the_defaults(isolated_env) -> None:
     assert ok.status_code == 303
     with db_session() as db:
         assert get_setting(db, "payment_modes") == ["UPI", "Cash", "PhonePe"]
+    client.post("/settings", data={**base, "payment_modes": "UPI, Cash, PhonePe", "default_mode": "Cash"})  # the drop-down
+    with db_session() as db:
+        assert get_setting(db, "payment_modes") == ["Cash", "UPI", "PhonePe"]
+    client.post("/settings", data={**base, "payment_modes": "UPI, Cash, PhonePe", "default_mode": "Cash"})  # typed in another order
+    with db_session() as db:
+        assert get_setting(db, "payment_modes") == ["UPI", "Cash", "PhonePe"]
         assert (get_setting(db, "total_tolerance_minor"), get_setting(db, "default_credit_days")) == (500, 30)
     assert '<option value="PhonePe"' in client.get("/payments/new").text
     for bad in ({"payment_modes": " , "}, {"total_tolerance_rupees": "-1"}, {"total_tolerance_rupees": "abc"}):

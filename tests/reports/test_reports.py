@@ -175,8 +175,11 @@ def test_home_totals_match_supplier_pages_even_with_inactive_supplier(isolated_e
         dash = get_dashboard_summary(db)
         from app.payments.settlement import list_supplier_balance_summaries
 
-        assert dash.total_pending_minor == sum(s.pending_minor for s in list_supplier_balance_summaries(db))
+        assert dash.total_pending_minor == sum(max(s.pending_minor, 0) for s in list_supplier_balance_summaries(db))
         assert dash.total_pending_minor == 40000  # Active Co only: 100 opening + 300 bill
+        create_supplier(db, name="Advance Co", opening_balance_minor=-90000)  # its advance does not pay Active Co
+        db.flush()
+        assert get_dashboard_summary(db).total_pending_minor == 40000
 
 
 def test_all_banks_report_opening_and_closing_follow_the_date_range(isolated_env) -> None:

@@ -13,10 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The app asks before an MRP changes:** on the bill, when an MRP differs from your list, tick "New MRP, update my list". Not ticked: Home and Medicines ask "MRP changed?" (Yes / No). A jump of more than 10% gets a warning. A wrong MRP can be corrected or removed in the medicine itself.
 - **"Photo says: ..."** shows beside a name the list corrected, so a wrong correction is seen.
 - **Medicine price data set:** a CSV file of its own, `data/dataset/medicine_prices.csv`, with medicine, date, MRP, rate, old MRP and old rate. A new row is added each time the MRP or the rate changes. The app keeps it up to date and never deletes it, also not with Start fresh. **Download data set** (Medicines) gives the same file. No supplier, shop, batch or bill in it.
+- **Pay with (chosen first)** (Settings): pick Cash, UPI or another way from a list; new payments start with it.
 - **Start fresh** (Settings, owner): when testing is over, removes all bills, payments, credit notes and bank entries, after a full copy is saved on this PC. You choose: move the photos into that copy or delete them forever, and whether suppliers and bank accounts go too. The medicine list with its MRP history is never removed.
 
 ### Changed
 - **One Suppliers page:** "All suppliers" and "Dues by age" were the same list twice. Choose All, To pay or Overdue only. The most overdue comes first.
+
+### Fixed
+- **Home: Total pending** is what you owe. An advance with one supplier no longer makes the dues to another look smaller.
+- **Deposit slip:** the year in the date is no longer read as the amount, and amounts with a comma (7,500.00) are read.
+- **UPI screenshot:** no longer sometimes read upside down, which lost the amount and the UPI number.
+- A space the photo lost between two words (PAGEONECREAM) no longer makes a second medicine.
 
 ## [0.1.0-beta.25] - 2026-12-22
 

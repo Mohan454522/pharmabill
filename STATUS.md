@@ -1,7 +1,7 @@
 # STATUS (short: what is now and next; history is in CHANGELOG.md and git)
 
 **Version:** 0.1.0-beta.26 (2026-12-22). Alembic head `20261222_0013` (0001-0008 squashed into one baseline with the 0008 id).
-Last pushed: `abcaa47` (the GitHub repo is private). Everything after it is local until the owner pushes.
+Last pushed: `43e2525` (the GitHub repo is public since 2026-12-22, the owner's choice).
 
 ## Now
 - beta.26 ready: medicine list with MRP history (asks before an MRP changes, corrects photo names), the medicine price data set file, Start fresh with choices, one Suppliers page.

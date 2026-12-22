@@ -130,6 +130,7 @@ def _settings_ctx(request: Request, db: Session, staff, **extra) -> dict:
             "shop_name_value": get_shop_name(db),
             "credit_days_value": int(get_setting(db, "default_credit_days", 21) or 0),
             "payment_modes_value": ", ".join(get_setting(db, "payment_modes")),
+            "payment_modes": get_setting(db, "payment_modes"),
             "tolerance_value": fmt_rupees(int(get_setting(db, "total_tolerance_minor"))),
             "pin_set": pin_is_set(db),
             "pin_for_staff_money": bool(get_setting(db, "pin_for_staff_money", True)),
@@ -179,6 +180,7 @@ def settings_save(
     shop_name: str = Form(default=""),
     default_credit_days: str = Form(default=""),
     payment_modes: str | None = Form(default=None),
+    default_mode: str = Form(default=""),
     total_tolerance_rupees: str | None = Form(default=None),
     new_pin: str = Form(default=""),
     new_pin_again: str = Form(default=""),
@@ -195,6 +197,8 @@ def settings_save(
     pin_txt, pin_again = new_pin.strip(), new_pin_again.strip()
     # Not sent = not changed.
     modes = list(dict.fromkeys(" ".join(m.split()) for m in (payment_modes or "").split(",") if m.strip()))
+    if default_mode in modes and default_mode != get_setting(db, "payment_modes")[0]:  # chosen in the drop-down
+        modes = [default_mode, *(m for m in modes if m != default_mode)]
     tolerance = to_paise(total_tolerance_rupees, allow_negative=False, max_rupees=1000, strict=True)
     error = None
     if not clean_shop:
