@@ -7,7 +7,7 @@
   <td class="cell-main"><span data-f="label">{{ label }}</span>{% if latest %} <span class="badge badge-info" data-f="latest">{{ t("payments.latest_badge") }}</span>{% endif %}</td>
   <td data-label="{{ t('payments.col_date') }}" data-f="date">{{ date | dmy if date else "–" }}</td>
   <td data-label="{{ t('payments.col_due') }}" data-f="due">{{ due | dmy if due else "–" }}</td>
-  <td class="num" data-label="{{ t('payments.col_pending') }}" data-f="pending">{{ rupees(pending_minor) }}</td>
+  <td class="num ph-amt" data-f="pending">{{ rupees(pending_minor) }}</td>
   <td class="num" data-label="{{ t('payments.col_apply') }}">
     <input type="text" inputmode="decimal" class="sp-alloc-input" placeholder="0.00" autocomplete="off"
            name="{{ 'opening_alloc_rupees' if kind == 'opening' else 'bill_alloc_' ~ bill_id }}"

@@ -40,7 +40,7 @@
   document.addEventListener("click", function (e) {
     var target = e.target;
     document.querySelectorAll("details.menu[open]").forEach(function (m) {
-      if (!m.contains(target) || target.closest(".menu-item")) m.open = false;
+      if (!m.contains(target) || target.closest(".menu-item, .row-menu a")) m.open = false;
     });
     var opener = target.closest("[data-dialog-open]");
     if (opener) {
@@ -76,6 +76,11 @@
     var tClose = target.closest("[data-toast-close]");
     if (tClose) dismissToast(tClose.closest(".toast"));
   });
+  // A row's menu stays open under its own dialog (a closed one would hide it) and closes with it.
+  document.addEventListener("close", function (e) {
+    var menu = e.target.closest("details.menu");
+    if (menu) menu.open = false;
+  }, true);
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     document.querySelectorAll("details.menu[open]").forEach(function (m) {
@@ -394,7 +399,10 @@
     var rotDeg = 0;
     // Zoom sets the width (not a scale transform), so the canvas can scroll to every corner.
     var applyView = function () {
-      previewImg.style.width = Math.round(zoomScale * 100) + "%";
+      // Turned sideways: keep the width of the box, and the margins give the photo the height it then needs.
+      var ratio = rotDeg % 180 ? previewImg.naturalWidth / previewImg.naturalHeight || 1 : 1;
+      previewImg.style.width = Math.round(zoomScale * ratio * 100) + "%";
+      previewImg.style.margin = ratio === 1 ? "" : zoomScale * (ratio - 1) * 50 + "% " + zoomScale * (1 - ratio) * 50 + "%";
       previewImg.style.transform = rotDeg ? "rotate(" + rotDeg + "deg)" : "";
     };
     var setZoom = function (z) { zoomScale = Math.max(0.5, Math.min(4, z)); applyView(); };

@@ -144,23 +144,26 @@
         {% set sup_link = sup_by_tx_id.get(tx.id) %}
         {% set is_void = tx.status == "void" %}
         <tr {% if is_void %}class="bk-void-row"{% endif %}>
-          <td class="bk-date" data-label="{{ t('bank.col_date') }}">{{ tx.tx_date | dmy(short=True) }}</td>
+          <td class="bk-date pc-only">{{ tx.tx_date | dmy(short=True) }}</td>
           <td class="cell-main">
             <div>
               {{ t("bank.kind_" ~ tx.kind) }}
               {% if sup_link %}<a class="bk-meta" href="/suppliers?supplier_id={{ sup_link[0] }}">{{ sup_link[1] }}</a>{% endif %}
-              {% if tx.notes %}<span class="bk-meta">{{ tx.notes }}</span>{% endif %}
+              {% if tx.notes %}<span class="bk-meta{% if sup_link %} pc-only{% endif %}">{{ tx.notes }}</span>{% endif %}
+              <span class="ph-sub">{{ tx.tx_date | dmy(short=True) }}{% if tx.reference %} · {{ tx.reference }}{% endif %}</span>
             </div>
           </td>
-          <td data-label="{{ t('bank.col_ref') }}" class="bk-ref">{{ tx.reference or "–" }}</td>
-          <td class="num" data-label="{{ t('bank.col_in') }}">{{ money(tx.signed_amount_minor) if tx.signed_amount_minor > 0 else "–" }}</td>
-          <td class="num" data-label="{{ t('bank.col_out') }}">{{ money(-tx.signed_amount_minor) if tx.signed_amount_minor < 0 else "–" }}</td>
-          <td class="num" data-label="{{ t('bank.col_balance') }}">
+          <td class="bk-ref pc-only">{{ tx.reference or "–" }}</td>
+          <td class="num ph-amt bk-amt-phone">{{ money(tx.signed_amount_minor, "text-ok" if tx.signed_amount_minor > 0 else "") }}
+            <span class="ph-sub">{% if is_void %}{{ status_chip("void") }}{% elif row.running_minor is none %}{{ t("bank.in_opening") }}{% else %}{{ t("bank.col_balance") }} {{ money(row.running_minor, "text-bad" if row.running_minor < 0 else "") }}{% endif %}</span></td>
+          <td class="num pc-only">{{ money(tx.signed_amount_minor) if tx.signed_amount_minor > 0 else "–" }}</td>
+          <td class="num pc-only">{{ money(-tx.signed_amount_minor) if tx.signed_amount_minor < 0 else "–" }}</td>
+          <td class="num pc-only">
             {% if is_void %}{{ status_chip("void") }}{% elif row.running_minor is none %}<span class="muted">{{ t("bank.in_opening") }}</span>{% else %}<strong>{{ money(row.running_minor, "text-bad" if row.running_minor < 0 else "") }}</strong>{% endif %}
           </td>
-          <td class="no-print bk-row-end">
-            {% if tx.document_id %}<a class="btn btn-ghost btn-sm" href="/documents/{{ tx.document_id }}/preview?page=1" target="_blank" rel="noopener">{{ t("bank.view_proof") }}</a>{% endif %}
-            {% if tx.kind in ("supplier_payment", "supplier_refund") %}<span class="muted">{{ t("bank.from_payment") }}</span>
+          <td class="no-print bk-row-end row-end">
+            {%- if tx.document_id %}<a class="btn btn-ghost btn-sm" href="/documents/{{ tx.document_id }}/preview?page=1" target="_blank" rel="noopener">{{ t("bank.view_proof") }}</a>{% endif %}
+            {% if tx.kind in ("supplier_payment", "supplier_refund") %}<span class="muted pc-only">{{ t("bank.from_payment") }}</span>
             {% elif is_owner and not is_void %}<button type="button" class="btn btn-ghost btn-sm" data-dialog-open="bk-void" data-bk-void="/bank/tx/{{ tx.id }}/void">{{ t("bank.void_btn") }}</button>{% endif %}
           </td>
         </tr>

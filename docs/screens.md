@@ -48,7 +48,7 @@ search box + the 1-2 most used filters visible; everything else behind "More fil
 (sheet on phone, inline row on PC). Period chips use the existing `_period.html` macro (keeps
 `preset`/`period`/`date_from`/`date_to` semantics). Show a "Clear" chip only when a filter is active.
 
-**Lists.** One markup for phone and PC: table on PC, card rows on phone (`.cards-on-phone` idea).
+**Lists.** One markup for phone and PC: table on PC, rows of two or three lines on phone and tablet (`.cards-on-phone`, see design.md).
 The whole row is the link (no separate "View" button). Totals sit above the list, not as footers
 that scroll away.
 
@@ -113,7 +113,7 @@ card menu: Discard (dialog).
 
 ### 2.3 Check a bill (draft review)
 **Purpose:** compare the photo with what was read, fix, confirm. The most used screen. **Who:** everyone.
-**Layout:** PC: photo left (≈55%), form right, both full height. Phone: photo on top at ~40% height
+**Layout:** PC: photo left (≈55%), form right, both full height. Phone: photo on top, as high as the photo, 40% of the screen at most
 (tap to expand full screen with pinch-zoom), form below, **action bar fixed at the bottom**.
 **Photo viewer:** page chips 1..n, zoom −/fit/+, rotate view. Draft-only "Page ⋯" menu: Add page
 (`POST /bills/{id}/pages`), Rotate and save (`.../rotate`), Move left/right (`.../move`, only if >1 page),
@@ -178,7 +178,7 @@ rate, and in grey: suppliers, bills count, batch of the newest bill (or the batc
 bill. Right half: opens every purchase (supplier, bill no + date, batch, expiry, MRP, rate, qty; the batch searched for in
 another colour) and the form for name and MRP. A tax code (HSN) in front of a name is not part of it. A search also finds bills still to check (chip).
 **States:** nothing found; no bills yet; first 200 of many, type to find the others.
-**Actions:** Save name (an existing name asks "same medicine?" and joins the two); Not a medicine / Put back; Download data set
+**Actions:** Save name (an existing name asks "same medicine?" and joins the two); Remove from list / Put back; Download data set
 (CSV: medicine, date, MRP, rate, old MRP, old rate; a row per change; also kept as `data/dataset/medicine_prices.csv`). Confirmed bills are not rewritten. On the bill, "New MRP, update my list" under an MRP that
 differs; not ticked, the **MRP changed?** card asks Yes (into the history) or No (another batch, misread; not asked again).
 Home and the menu button show how many wait. In the medicine: MRP now, and Remove per MRP in the history.

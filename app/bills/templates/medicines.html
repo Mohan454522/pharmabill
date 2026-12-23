@@ -67,7 +67,7 @@
     <summary>
       <{{ "a" if m.main else "span" }} class="list-main"{% if m.main %} href="/bills/{{ m.main.bill.id }}"{% endif %}>
         <span class="list-title">{{ m.name or t("medicines.no_name") }}</span>
-        <span class="list-meta">{% if m.bill_count %}{{ m.supplier_names | join(", ") if m.supplier_names else "–" }} · {{ t("medicines.bill_count", count=m.bill_count) }}{% if m.main.line.batch_no %} · {{ t("lines.batch") }} {{ m.main.line.batch_no }}{% endif %}{% else %}{{ t("medicines.no_bills") }}{% endif %}</span>
+        <span class="list-meta">{% if m.bill_count %}<span class="bl-med-who">{{ m.supplier_names | join(", ") if m.supplier_names else "–" }}</span><span class="pc-only"> · </span>{{ t("medicines.bill_count", count=m.bill_count) }}{% if m.main.line.batch_no %} · {{ t("lines.batch") }} {{ m.main.line.batch_no }}{% endif %}{% else %}{{ t("medicines.no_bills") }}{% endif %}</span>
       </{{ "a" if m.main else "span" }}>
       <span class="bl-med-more">
       <span class="list-end">

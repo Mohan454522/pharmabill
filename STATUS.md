@@ -1,10 +1,11 @@
 # STATUS (short: what is now and next; history is in CHANGELOG.md and git)
 
-**Version:** 0.1.0-beta.27 (2026-12-23). Alembic head `20261223_0014` (0001-0008 squashed into one baseline with the 0008 id).
-Last pushed: `43e2525` (the GitHub repo is public since 2026-12-22, the owner's choice).
+**Version:** 0.1.0-beta.28 (2026-12-23). Alembic head `20261223_0014` (0001-0008 squashed into one baseline with the 0008 id).
+Last pushed: `0b42116` (the GitHub repo is public since 2026-12-22, the owner's choice).
 
 ## Now
-- beta.27 ready: menus per staff member (bank off until ticked), read-only database page, Medicines in the main menu with closed rows in two halves, HSN code out of the names, short Settings.
+- beta.28 ready: short list rows on phone and tablet, top bar and menu move together, fluid sizes; a medicine name corrected on a bill leaves the list.
+- beta.27: menus per staff member (bank off until ticked), read-only database page, Medicines in the main menu with closed rows in two halves, HSN code out of the names, short Settings.
 - Owner: close and start `Start-PharmaBill.bat` once (migrates the live database to 0014 and cleans the names), then set the owner PIN and tick the menus.
 
 ## Next

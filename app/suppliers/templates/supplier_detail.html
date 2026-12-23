@@ -86,17 +86,19 @@
           {% for row in bills_rows %}
           {% set b = row.bill %}{% set st = row.settlement %}
           <tr class="sp-row">
-            <td class="cell-main"><a class="sp-rowlink" href="/bills/{{ b.id }}">{{ b.bill_no or t("suppliers.untitled_bill") }}</a></td>
-            <td class="sp-date" data-label="{{ t('suppliers.col_date') }}">{{ (b.bill_date or b.created_at[:10]) | dmy }}</td>
-            <td class="sp-date" data-label="{{ t('suppliers.col_due') }}">{{ st.effective_due_date | dmy if st and st.effective_due_date else "–" }}</td>
-            <td class="num" data-label="{{ t('suppliers.col_total') }}">{{ money(b.total_minor) }}</td>
-            <td class="num" data-label="{{ t('suppliers.col_paid') }}">{{ money(st.settled_minor if st else None) }}</td>
-            <td class="num" data-label="{{ t('suppliers.col_pending') }}">{{ money(st.pending_minor if st else None) }}</td>
-            <td data-label="{{ t('suppliers.col_status') }}">{{ bill_chip(b, st) }}</td>
-            <td class="sp-actions">
-              {% if st and st.pending_minor > 0 and b.status == "confirmed" %}
+            <td class="cell-main"><a class="sp-rowlink" href="/bills/{{ b.id }}">{{ b.bill_no or t("suppliers.untitled_bill") }}</a>
+              <span class="ph-sub">{{ (b.bill_date or b.created_at[:10]) | dmy }}{% if st and st.effective_due_date and st.pending_minor > 0 %} · {{ t("suppliers.col_due") }} {{ st.effective_due_date | dmy(short=True) }}{% endif %}</span>
+              {% if st and 0 < st.pending_minor < (b.total_minor or 0) %}<span class="ph-sub">{{ t("suppliers.col_pending") }} {{ money(st.pending_minor) }}</span>{% endif %}</td>
+            <td class="sp-date pc-only">{{ (b.bill_date or b.created_at[:10]) | dmy }}</td>
+            <td class="sp-date pc-only">{{ st.effective_due_date | dmy if st and st.effective_due_date else "–" }}</td>
+            <td class="num ph-amt">{{ money(b.total_minor) }}<span class="ph-only">{{ bill_chip(b, st) }}</span></td>
+            <td class="num pc-only">{{ money(st.settled_minor if st else None) }}</td>
+            <td class="num pc-only">{{ money(st.pending_minor if st else None) }}</td>
+            <td class="pc-only">{{ bill_chip(b, st) }}</td>
+            <td class="sp-actions row-end">
+              {%- if st and st.pending_minor > 0 and b.status == "confirmed" %}
               <a class="btn btn-secondary btn-sm" href="/payments/new?supplier_id={{ s.id }}&amp;bill_id={{ b.id }}">{{ t("suppliers.pay_bill_btn") }}</a>
-              {% endif %}
+              {%- endif -%}
             </td>
           </tr>
           {% endfor %}
@@ -123,10 +125,10 @@
           {% for row in payments_rows %}
           {% set p = row.payment %}
           <tr{% if p.status == "void" %} class="sp-void"{% endif %}>
-            <td class="cell-main sp-date">{{ p.payment_date | dmy }}</td>
-            <td data-label="{{ t('suppliers.col_mode') }}">{{ p.mode }}{% if bank_name_by_id.get(p.bank_account_id) %}<span class="sp-sub">{{ bank_name_by_id[p.bank_account_id] }}</span>{% endif %}</td>
-            <td data-label="{{ t('suppliers.col_reference') }}" class="sp-wrap">{{ p.reference or "–" }}</td>
-            <td class="num" data-label="{{ t('suppliers.col_amount') }}">
+            <td class="cell-main sp-date">{{ p.payment_date | dmy }}<span class="ph-sub">{{ p.mode }}{% if p.reference %} · {{ p.reference }}{% endif %}</span></td>
+            <td class="pc-only">{{ p.mode }}{% if bank_name_by_id.get(p.bank_account_id) %}<span class="sp-sub">{{ bank_name_by_id[p.bank_account_id] }}</span>{% endif %}</td>
+            <td class="sp-wrap pc-only">{{ p.reference or "–" }}</td>
+            <td class="num ph-amt">
               {{ money(p.amount_minor) }}
               {% if p.adjustment_minor %}<span class="sp-sub">{{ t("suppliers.adjustment_short", amount=rupees(p.adjustment_minor)) }}</span>{% endif %}
             </td>
@@ -134,7 +136,9 @@
               {% if p.status == "void" %}{{ status_chip("void") }}<span class="sp-sub">{{ p.void_reason }}</span>
               {% else %}{{ alloc_chips(row.allocs) }}{% endif %}
             </td>
-            <td class="sp-actions">
+            <td class="sp-actions row-end">
+              {%- if p.document_id or (is_owner and p.status != "void") -%}
+              <details class="menu row-menu"><summary class="btn btn-ghost btn-icon btn-sm" aria-label="{{ t('suppliers.more_actions') }}"><span aria-hidden="true">⋯</span></summary><div class="menu-panel">
               {% if p.document_id %}<a class="btn btn-ghost btn-sm" href="/documents/{{ p.document_id }}/preview?page=1" target="_blank" rel="noopener">{{ t("payments_list.proof") }}</a>{% endif %}
               {% if is_owner and p.status != "void" %}
               <a class="btn btn-ghost btn-sm" href="/payments/{{ p.id }}/edit">{{ t("payments_list.change_split") }}</a>
@@ -142,6 +146,8 @@
                                 t("payments_list.void_payment_text"), reason=True, fields={"expected_version": p.version},
                                 trigger_class="btn btn-ghost btn-sm") }}
               {% endif %}
+              </div></details>
+              {%- endif -%}
             </td>
           </tr>
           {% endfor %}
@@ -168,20 +174,20 @@
           {% for row in credit_notes_rows %}
           {% set cn = row.credit_note %}
           <tr{% if cn.status == "void" %} class="sp-void"{% endif %}>
-            <td class="cell-main sp-date">{{ cn.note_date | dmy }}</td>
-            <td data-label="{{ t('suppliers.col_type') }}">{{ t("credit_notes.kind_" ~ cn.kind) }}{% if cn.reason %}<span class="sp-sub">{{ cn.reason }}</span>{% endif %}</td>
-            <td data-label="{{ t('suppliers.col_number') }}" class="sp-wrap">{{ cn.number or "–" }}</td>
-            <td class="num" data-label="{{ t('suppliers.col_amount') }}">{{ money(cn.amount_minor) }}</td>
+            <td class="cell-main sp-date">{{ cn.note_date | dmy }}<span class="ph-sub">{{ t("credit_notes.kind_" ~ cn.kind) }}{% if cn.number %} · {{ cn.number }}{% endif %}</span></td>
+            <td class="pc-only">{{ t("credit_notes.kind_" ~ cn.kind) }}{% if cn.reason %}<span class="sp-sub">{{ cn.reason }}</span>{% endif %}</td>
+            <td class="sp-wrap pc-only">{{ cn.number or "–" }}</td>
+            <td class="num ph-amt">{{ money(cn.amount_minor) }}</td>
             <td data-label="{{ t('suppliers.col_went_to') }}">
               {% if cn.status == "void" %}{{ status_chip("void") }}
               {% else %}{{ alloc_chips(row.allocs) }}{% endif %}
             </td>
-            <td class="sp-actions">
-              {% if is_owner and cn.status != "void" %}
+            <td class="sp-actions row-end">
+              {%- if is_owner and cn.status != "void" %}
               {{ confirm_button(t("payments_list.void_cn"), "/credit-notes/" ~ cn.id ~ "/void", t("payments_list.void_cn_title"),
                                 t("payments_list.void_cn_text"), reason=True, fields={"supplier_id": s.id},
                                 trigger_class="btn btn-ghost btn-sm") }}
-              {% endif %}
+              {%- endif -%}
             </td>
           </tr>
           {% endfor %}

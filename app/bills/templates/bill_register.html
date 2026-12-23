@@ -90,7 +90,7 @@
         <tr>
           <td class="cell-main bl-wrap">{{ grp.label | dmy if group_by == "date" else grp.label }}</td>
           <td class="num" data-label="{{ t('register.col_bills') }}">{{ grp.count }}</td>
-          <td class="num" data-label="{{ t('register.col_total') }}">{{ money(grp.billed_minor) }}</td>
+          <td class="num ph-amt">{{ money(grp.billed_minor) }}</td>
           <td class="num" data-label="{{ t('register.col_paid') }}">{{ money(grp.paid_minor) }}</td>
           <td class="num" data-label="{{ t('register.col_pending') }}">{{ money(grp.pending_minor) }}</td>
         </tr>
@@ -112,31 +112,30 @@
   <table class="table cards-on-phone bl-rows">
     <thead><tr>
       <th>{{ t("register.col_supplier_bill") }}</th>
-      <th class="bl-pc">{{ t("register.col_entered") }}</th>
+      <th class="pc-only">{{ t("register.col_entered") }}</th>
       <th>{{ t("register.col_date") }}</th>
-      <th class="bl-pc">{{ t("register.col_file_no") }}</th>
+      <th class="pc-only">{{ t("register.col_file_no") }}</th>
       <th class="num">{{ t("register.col_total") }}</th>
-      <th class="num bl-pc">{{ t("register.col_paid") }}</th>
+      <th class="num pc-only">{{ t("register.col_paid") }}</th>
       <th class="num">{{ t("register.col_pending") }}</th>
       <th>{{ t("register.col_status") }}</th>
     </tr></thead>
     <tbody>
       {% for item in entries %}
       {% set confirmed = item.bill.status == "confirmed" %}
+      {% set chips %}<span class="bl-chips">{{ bill_chip(item.bill, item.settlement) }}{% if item.entered_as %}<a class="badge badge-warn bl-above" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>{% endif %}</span>{% endset %}
       <tr>
         <td class="cell-main">
           <a class="bl-row-link" href="/bills/{{ item.bill.id }}">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</a>
-          <span class="bl-sub">{{ item.bill.bill_no or t("drafts.untitled") }}</span>
+          <span class="bl-sub">{{ item.bill.bill_no or t("drafts.untitled") }}<span class="ph-inline"> · {{ item.bill.bill_date | dmy(short=True) }}{% if confirmed and 0 < item.settlement.pending_minor < (item.bill.total_minor or 0) %} · {{ t("register.col_pending") }} {{ money(item.settlement.pending_minor) }}{% endif %}</span></span>
         </td>
-        <td class="bl-pc" data-label="{{ t('register.col_entered') }}">{{ item.entered_on | dmy(short=True) }}</td>
-        <td data-label="{{ t('register.col_date') }}">{{ item.bill.bill_date | dmy(short=True) }}</td>
-        <td class="bl-pc" data-label="{{ t('register.col_file_no') }}">{{ item.bill.paper_file_no or "–" }}</td>
-        <td class="num" data-label="{{ t('register.col_total') }}">{{ money(item.bill.total_minor) }}</td>
-        <td class="num bl-pc" data-label="{{ t('register.col_paid') }}">{{ money(item.settlement.settled_minor if confirmed else none) }}</td>
-        <td class="num" data-label="{{ t('register.col_pending') }}">{{ money(item.settlement.pending_minor if confirmed else none) }}</td>
-        <td data-label="{{ t('register.col_status') }}">
-          <span class="bl-chips">{{ bill_chip(item.bill, item.settlement) }}{% if item.entered_as %}<a class="badge badge-warn bl-above" href="/bills/{{ item.entered_as.id }}">{{ t("drafts.already_entered_badge") }}</a>{% endif %}</span>
-        </td>
+        <td class="pc-only">{{ item.entered_on | dmy(short=True) }}</td>
+        <td class="pc-only">{{ item.bill.bill_date | dmy(short=True) }}</td>
+        <td class="pc-only">{{ item.bill.paper_file_no or "–" }}</td>
+        <td class="num ph-amt">{{ money(item.bill.total_minor) }}<span class="ph-only">{{ chips }}</span></td>
+        <td class="num pc-only">{{ money(item.settlement.settled_minor if confirmed else none) }}</td>
+        <td class="num pc-only">{{ money(item.settlement.pending_minor if confirmed else none) }}</td>
+        <td class="pc-only">{{ chips }}</td>
       </tr>
       {% endfor %}
     </tbody>

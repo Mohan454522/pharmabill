@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 import os
 import re
@@ -24,7 +25,7 @@ from typing import Any
 from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.orm import Session
 
-from app.bills.models import Bill, BillLine, Medicine, MedicineName, MedicinePrice
+from app.bills.models import Bill, BillLine, BillRevision, Medicine, MedicineName, MedicinePrice
 from app.core.audit import record_audit
 from app.core.config import get_settings
 from app.core.db import acquire_write_lock, db_session
@@ -95,6 +96,7 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
         _refresh_mrp(db, db.get(Medicine, med_id))
     if bill.status != "confirmed":
         return
+    _drop_corrected_names(db, bill)
     known = known_medicines(db)
     seen_on = bill.bill_date or bill.received_date or bill.created_at[:10]
     prices: set[tuple[str, int, int | None]] = set()
@@ -136,6 +138,30 @@ def sync_bill_medicines(db: Session, bill: Bill) -> None:
     db.flush()
 
 
+def _drop_corrected_names(db: Session, bill: Bill) -> None:
+    """Names that only an older version of this bill had, corrected since, leave the list.
+
+    A name stays if another bill has it, if it has any MRP, or if staff renamed or hid it in the list.
+    """
+    versions = db.scalars(select(BillRevision.snapshot_json).where(BillRevision.bill_id == bill.id)).all()
+    old_keys = {medicine_key(ln.get("description")) for v in versions for ln in json.loads(v).get("lines", [])}
+    if not old_keys:
+        return
+    known = known_medicines(db)
+    used = {medicine_key(name) for name in db.scalars(
+        select(BillLine.description).join(Bill, BillLine.bill_id == Bill.id).where(Bill.status.in_(("confirmed", "draft"))))}
+    keep = {med.id for key in used if (med := find_medicine(known, key))} | set(db.scalars(select(MedicinePrice.medicine_id)))
+    for med in {known[key] for key in old_keys if key in known}:
+        if med.id in keep or med.hidden or medicine_key(med.name) not in old_keys:
+            continue
+        db.info[_CHANGED] = True
+        db.execute(delete(MedicineName).where(MedicineName.medicine_id == med.id))
+        record_audit(db, action="medicine.remove", entity="medicine", entity_id=med.id, device_label="bill",
+                     before={"name": med.name}, after={"corrected_on_bill": bill.id})
+        db.delete(med)
+    db.flush()
+
+
 def _in_list(db: Session, med: Medicine, mrp_minor: int) -> str:
     """yes: the first MRP, or the MRP now. no: known already, such as an old batch. ask: a new one."""
     if med.mrp_minor == mrp_minor:
@@ -167,6 +193,9 @@ def fill_medicine_list(db: Session) -> None:
     if db.scalar(select(MedicinePrice.id).where(MedicinePrice.rate_minor.is_not(None)).limit(1)) is None:
         for bill in db.scalars(select(Bill).where(Bill.status == "confirmed").order_by(Bill.bill_date)).all():
             sync_bill_medicines(db, bill)
+    # Wrong names left from bills corrected before beta.28.
+    for bill in db.scalars(select(Bill).where(Bill.status == "confirmed", Bill.id.in_(select(BillRevision.bill_id)))).all():
+        _drop_corrected_names(db, bill)
     # Names read before the HSN fix ("17023020 W BOLT"). The bills keep their text; the old spelling still finds it.
     for med in db.scalars(select(Medicine)).all():
         hsn, name = split_front_hsn(med.name)

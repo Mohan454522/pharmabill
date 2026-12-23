@@ -35,9 +35,10 @@
   --s-2: 0.5rem;
   --s-3: 0.75rem;
   --s-4: 1rem;
-  --s-5: 1.5rem;
-  --s-6: 2rem;
-  --s-7: 3rem;
+  /* the big steps grow with the screen: 18-24, 22-32, 32-48px */
+  --s-5: clamp(1.125rem, 0.95rem + 0.75vw, 1.5rem);
+  --s-6: clamp(1.375rem, 1.1rem + 1.2vw, 2rem);
+  --s-7: clamp(2rem, 1.6rem + 1.8vw, 3rem);
 
   /* Radius */
   --r-sm: 8px;
@@ -56,7 +57,7 @@
   --fs-md: 1rem;
   --fs-lg: 1.125rem;
   --fs-xl: 1.375rem;
-  --fs-2xl: 1.75rem;
+  --fs-2xl: clamp(1.5rem, 1.35rem + 0.65vw, 1.875rem);
   --fs-money: clamp(1.5rem, 1.2rem + 1vw, 2rem);
 
   /* Motion */
@@ -66,7 +67,7 @@
   --dur-base: 220ms;
 
   /* Shell */
-  --page-max: 1200px;
+  --page-max: 1440px;
   --tabbar-h: 64px;
   --rail-w: 96px;
   --appbar-h: 64px;
@@ -87,11 +88,23 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  interpolate-size: allow-keywords;  /* details can open smoothly to their own height */
+}
+
+/* Going to another page is a short cross-fade instead of a white flash */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 120ms;
 }
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--font-sans);
   font-size: var(--fs-md);
   line-height: 1.5;
@@ -447,6 +460,11 @@ body.has-nav {
 }
 
 @media (min-width: 900px) {
+  /* no bounce past the top or bottom of the page */
+  html {
+    overscroll-behavior-y: none;
+  }
+
   body.has-nav {
     padding-bottom: 0;
     padding-left: var(--rail-w);
@@ -469,11 +487,16 @@ body.has-nav {
     padding: var(--s-2) var(--s-5);
   }
 
+  /* hangs on the top bar, not on the window: the two can never slide apart */
   .mainnav {
-    top: var(--appbar-h);
+    position: absolute;
+    top: calc(100% + 1px); /* below the bar's border */
     right: auto;
+    bottom: auto;
     width: var(--rail-w);
-    height: auto;
+    height: calc(100dvh - var(--appbar-h));
+    overflow-y: auto;
+    scrollbar-width: none;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -635,6 +658,22 @@ body.has-nav {
   font-size: var(--fs-sm);
 }
 
+/* Settings sections and medicine rows open smoothly */
+.bk-section::details-content,
+.bl-med::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition: block-size 200ms var(--ease-out), opacity var(--dur-fast) ease, content-visibility 200ms allow-discrete;
+}
+
+.bk-section[open]::details-content,
+.bl-med[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
 /* ---------- 5. Page header and sections ---------- */
 .page-head {
   display: flex;
@@ -658,6 +697,18 @@ body.has-nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
+}
+
+/* Phone: the title shares its line with one button; three or more buttons get small enough for one line */
+@media (max-width: 599px) {
+  .page-head > div:first-child {
+    flex: 1 1 auto;
+  }
+
+  .page-actions:has(> :nth-child(4)) .btn {
+    padding-inline: var(--s-3);
+    font-size: var(--fs-sm);
+  }
 }
 
 .section {
@@ -951,17 +1002,40 @@ a.list-row:active {
   }
 }
 
-/* Phone: table rows become cards, so phone and PC share one markup (td needs data-label). */
-@media (max-width: 759px) {
+/* What only one of the two layouts shows */
+.ph-only,
+.ph-inline,
+.ph-sub {
+  display: none;
+}
+
+/* Phone: one list, one short row per entry, from the same markup as the PC table.
+   First line: .cell-main (name, .ph-sub under it), .ph-amt (amount, chip or balance under it), .row-end (button or menu).
+   Any other td that is not .pc-only goes below as "label value" pairs, so it needs a data-label. */
+@media (max-width: 1023px) {
+  .pc-only,
   .cards-on-phone thead {
-    display: none;
+    display: none !important;
+  }
+
+  .ph-only {
+    display: block;
+  }
+
+  .ph-inline {
+    display: inline;
+  }
+
+  .ph-sub {
+    display: block;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
 
   .table-wrap:has(.cards-on-phone) {
-    background: none;
-    border: 0;
-    box-shadow: none;
-    overflow: visible;
+    overflow: visible;  /* a row's menu may hang out of the list */
   }
 
   .cards-on-phone,
@@ -971,35 +1045,126 @@ a.list-row:active {
   }
 
   .cards-on-phone tr {
-    display: block;
-    margin-bottom: var(--s-3);
-    padding: var(--s-3) var(--s-4);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    box-shadow: var(--shadow-1);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--s-3);
+    padding: 0.625rem var(--s-4);
+    border-top: 1px solid var(--border);
+  }
+
+  .cards-on-phone tbody:first-of-type tr:first-child {
+    border-top: 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+
+  .cards-on-phone > :last-child > tr:last-child {
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+  }
+
+  /* everything after the first line starts on a new one */
+  .cards-on-phone tr::after {
+    content: "";
+    order: 2;
+    flex-basis: 100%;
   }
 
   .cards-on-phone td {
+    order: 3;
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--s-3);
-    padding: var(--s-1) 0;
+    column-gap: var(--s-1);
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 0 0;
     border: 0;
-    text-align: right;
+    background: none;
+    text-align: left;
   }
 
   .cards-on-phone td[data-label]::before {
     content: attr(data-label);
+    flex-shrink: 0;
     color: var(--text-2);
-    text-align: left;
     font-weight: 500;
   }
 
+  .cards-on-phone td.cell-main,
+  .cards-on-phone td.ph-amt,
+  .cards-on-phone td.row-end {
+    order: 0;
+    display: block;
+    padding: 0;
+  }
+
   .cards-on-phone td.cell-main {
+    flex: 1 1 0;
+    min-width: 0;
     font-size: var(--fs-md);
-    text-align: left;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .cards-on-phone td.ph-amt {
+    font-size: var(--fs-md);
+    font-weight: 650;
+    line-height: 1.35;
+    text-align: right;
+  }
+
+  .cards-on-phone td.ph-amt::before {
+    content: none;
+  }
+
+  .cards-on-phone tfoot {
+    background: var(--surface-2);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+  }
+
+  .cards-on-phone tfoot td {
+    background: none;
+  }
+
+  .cards-on-phone td.row-end:empty {
+    display: none;
+  }
+
+  /* an open menu lies over the rows below it */
+  .cards-on-phone td.row-end:has(.menu[open]) {
+    z-index: 5;
+  }
+}
+
+/* The actions of one row: a "⋯" menu on phones, plain buttons on the PC, where the table would cut a menu off */
+.row-menu .menu-panel {
+  display: grid;
+}
+
+.row-menu .btn {
+  min-height: 44px;
+  justify-content: flex-start;
+}
+
+@media (min-width: 1024px) {
+  @supports selector(::details-content) {
+    .row-menu > summary {
+      display: none;
+    }
+
+    .row-menu::details-content {
+      content-visibility: visible;
+    }
+
+    .row-menu .menu-panel {
+      display: flex;
+      position: static;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
   }
 }
 
@@ -1526,7 +1691,7 @@ input[type="file"]::file-selector-button {
 /* ---------- 15. Dialog (native <dialog>) ---------- */
 .dialog {
   width: min(440px, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
   padding: var(--s-5);
   border: 0;
   border-radius: var(--r-lg);
@@ -1737,6 +1902,16 @@ body:not(.has-nav) .toast-region {
   *::after {
     transition-property: opacity, color, background-color, border-color !important;
     scroll-behavior: auto !important;
+  }
+
+  ::details-content {
+    transition: none !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 
   /* The spinner keeps turning: it is the only sign that work is going on */
@@ -1995,7 +2170,9 @@ body:not(.has-nav) .toast-region {
 }
 
 .bc-canvas {
-  height: 40vh;
+  /* as tall as the photo, up to this */
+  min-height: 7rem;
+  max-height: 40svh;
   overflow: auto;
   border-radius: var(--r-md);
   background: var(--surface-2);
@@ -2041,7 +2218,7 @@ body:not(.has-nav) .toast-region {
 
 .bc-viewer.is-full .bc-canvas {
   flex: 1;
-  height: auto;
+  max-height: none;
 }
 
 /* Phone: tapping the photo opens full screen, so the button only shows there (as Close) */
@@ -2057,7 +2234,7 @@ html.bc-noscroll {
 
 @media (min-width: 1000px) {
   .bc-canvas {
-    height: calc(100vh - 200px);
+    max-height: calc(100dvh - 200px);
   }
 
   /* A typed bill has no photo: the form takes the full width */
@@ -2211,6 +2388,13 @@ html.bc-noscroll {
   flex: 1 1 auto;
 }
 
+/* Phone: short fields (date, amount) sit two in a row */
+@media (max-width: 759px) {
+  .bc-form-col .form-grid {
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  }
+}
+
 /* Phone: the card has no side padding to pull the sticky bar out to */
 @media (max-width: 899px) {
   .card > .bc-bar {
@@ -2241,8 +2425,8 @@ html.bc-noscroll {
   .bc-sheet {
     margin: 0 0 0 auto;
     width: 420px;
-    height: 100vh;
-    max-height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     border-radius: var(--r-lg) 0 0 var(--r-lg);
   }
 
@@ -2562,27 +2746,6 @@ html.bc-noscroll {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 759px) {
-  .bl-pc {
-    display: none !important;
-  }
-
-  .bl-rows td.cell-main {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-  }
-
-  .bl-chips {
-    justify-content: flex-end;
-  }
-
-  /* A long value wraps; its label never gets squeezed into "Sup plie r" */
-  .bl-rows td[data-label]::before {
-    flex-shrink: 0;
-  }
-}
-
 /* Medicines: one row per medicine; open it to see each purchase */
 .bl-med + .bl-med {
   border-top: 1px solid var(--border);
@@ -2637,6 +2800,20 @@ html.bc-noscroll {
 
 .bl-med .list-main {
   overflow-wrap: anywhere;
+}
+
+/* Phone: the suppliers on one line, bills and batch on the next */
+@media (max-width: 1023px) {
+  .bl-med-who {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bl-med > summary > * {
+    padding-block: 0.625rem;
+  }
 }
 
 .bl-med-more > .icon {
@@ -2805,6 +2982,14 @@ html.bc-noscroll {
   margin-bottom: var(--s-4);
 }
 
+.fold-form .sp-filters {
+  margin-bottom: 0;
+}
+
+.fold-form.section {
+  margin-bottom: var(--s-4);
+}
+
 .sp-filters .field {
   flex: 1 1 160px;
   max-width: 260px;
@@ -2911,6 +3096,24 @@ html.bc-noscroll {
   text-align: right;
 }
 
+/* Phone: two figures in a row, so the bills below are nearer */
+@media (max-width: 599px) {
+  .sp-figures {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--s-4);
+  }
+
+  .sp-figures > div {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .sp-figures dd {
+    text-align: left;
+  }
+}
+
 .sp-advance {
   margin: var(--s-4) 0 0;
 }
@@ -2934,7 +3137,7 @@ html.bc-noscroll {
   min-width: 0;
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1024px) {
   .sp-chips {
     justify-content: flex-start;
   }
@@ -2950,23 +3153,19 @@ html.bc-noscroll {
   white-space: nowrap;
 }
 
-/* Phone shows fewer columns (cards); PC shows them all */
-@media (max-width: 759px) {
-  .sp-pc-only {
-    display: none !important;
+/* Statement, phone: the amount, the balance after it in grey below */
+@media (max-width: 1023px) {
+  .stmt-bal {
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    font-weight: 400;
   }
+}
 
-  .cards-on-phone td.sp-actions {
-    justify-content: flex-end;
-    padding-top: var(--s-2);
-  }
-
-  .cards-on-phone td.sp-actions:empty {
-    display: none;
-  }
-
-  .cards-on-phone td.sp-wrap {
-    max-width: none;
+/* Phone, "Which bills": pending on the right, the box to fill and Pay full on their own line */
+@media (max-width: 1023px) {
+  .cards-on-phone .sp-chips {
+    justify-content: flex-start;
   }
 
   .cards-on-phone .sp-chip {
@@ -2974,19 +3173,9 @@ html.bc-noscroll {
     overflow-wrap: anywhere;
   }
 
-  .cards-on-phone td.sp-wrap::before,
-  .cards-on-phone td:has(> .sp-chips)::before {
-    flex-shrink: 0;
-  }
-
-  /* A value with a small line under it: the line goes below, not beside */
-  .cards-on-phone td:has(> .sp-sub, > .sp-agebar) {
-    flex-wrap: wrap;
-  }
-
-  .cards-on-phone td > .sp-sub,
-  .cards-on-phone td > .sp-agebar {
-    flex-basis: 100%;
+  .cards-on-phone.sp-alloc td.sp-actions {
+    order: 4;
+    margin-left: auto;
   }
 }
 
@@ -3010,7 +3199,7 @@ html.bc-noscroll {
 .sp-agebar-d30 { background: var(--due); }
 .sp-agebar-d31 { background: var(--bad); }
 
-@media (min-width: 760px) {
+@media (min-width: 1024px) {
   .sp-agebar {
     display: none;
   }
@@ -3351,7 +3540,7 @@ a.bk-meta {
   overflow-wrap: anywhere;
 }
 
-@media (min-width: 760px) {
+@media (min-width: 1024px) {
   .bk-ref {
     max-width: 14rem;
   }
@@ -3362,22 +3551,19 @@ a.bk-meta {
   white-space: nowrap;
 }
 
+/* Phone: one signed amount instead of the In and Out columns */
+@media (min-width: 1024px) {
+  .table .bk-amt-phone {
+    display: none;
+  }
+}
+
 .bk-void-row td {
   color: var(--text-2);
 }
 
 .bk-void-row .money {
   text-decoration: line-through;
-}
-
-@media (max-width: 759px) {
-  .bk-passbook td::before {
-    flex-shrink: 0;
-  }
-
-  .bk-passbook td.bk-row-end {
-    justify-content: flex-end;
-  }
 }
 
 /* Bank entry / account dialogs: a panel on PC, a bottom sheet on phones */

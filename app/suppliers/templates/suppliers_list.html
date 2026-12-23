@@ -56,11 +56,11 @@
     <table class="table cards-on-phone">
       <thead><tr>
         <th>{{ t("dues.col_supplier") }}</th>
-        <th class="num sp-pc-only">{{ t("dues.col_not_due") }}</th>
-        <th class="num sp-pc-only">{{ t("dues.col_1_15") }}</th>
-        <th class="num sp-pc-only">{{ t("dues.col_16_30") }}</th>
-        <th class="num sp-pc-only">{{ t("dues.col_31") }}</th>
-        <th class="num sp-pc-only">{{ t("dues.col_advance") }}</th>
+        <th class="num pc-only">{{ t("dues.col_not_due") }}</th>
+        <th class="num pc-only">{{ t("dues.col_1_15") }}</th>
+        <th class="num pc-only">{{ t("dues.col_16_30") }}</th>
+        <th class="num pc-only">{{ t("dues.col_31") }}</th>
+        <th class="num pc-only">{{ t("dues.col_advance") }}</th>
         <th class="num">{{ t("dues.col_net") }}</th>
         <th><span class="visually-hidden">{{ t("dues.col_actions") }}</span></th>
       </tr></thead>
@@ -81,14 +81,14 @@
             </span>
             {% endif %}
           </td>
-          <td class="num sp-pc-only" data-label="{{ t('dues.col_not_due') }}">{{ money(not_due) }}</td>
-          <td class="num sp-pc-only" data-label="{{ t('dues.col_1_15') }}">{{ money(r.bucket_1_15_minor) if r.bucket_1_15_minor else "–" }}</td>
-          <td class="num sp-pc-only" data-label="{{ t('dues.col_16_30') }}">{{ money(r.bucket_16_30_minor) if r.bucket_16_30_minor else "–" }}</td>
-          <td class="num sp-pc-only" data-label="{{ t('dues.col_31') }}">{{ money(over_31, "text-bad") if over_31 else "–" }}</td>
-          <td class="num sp-pc-only" data-label="{{ t('dues.col_advance') }}">{{ money(r.on_account_minor) if r.on_account_minor else "–" }}</td>
-          <td class="num" data-label="{{ t('dues.col_net') }}">{{ money(r.net_pending_minor) }}</td>
-          <td class="sp-actions no-print">
-            {% if r.net_pending_minor > 0 %}<a class="btn btn-secondary btn-sm" href="/payments/new?supplier_id={{ r.supplier.id }}">{{ t("dues.pay_btn") }}</a>{% endif %}
+          <td class="num pc-only" data-label="{{ t('dues.col_not_due') }}">{{ money(not_due) }}</td>
+          <td class="num pc-only" data-label="{{ t('dues.col_1_15') }}">{{ money(r.bucket_1_15_minor) if r.bucket_1_15_minor else "–" }}</td>
+          <td class="num pc-only" data-label="{{ t('dues.col_16_30') }}">{{ money(r.bucket_16_30_minor) if r.bucket_16_30_minor else "–" }}</td>
+          <td class="num pc-only" data-label="{{ t('dues.col_31') }}">{{ money(over_31, "text-bad") if over_31 else "–" }}</td>
+          <td class="num pc-only" data-label="{{ t('dues.col_advance') }}">{{ money(r.on_account_minor) if r.on_account_minor else "–" }}</td>
+          <td class="num ph-amt">{{ money(r.net_pending_minor) }}</td>
+          <td class="sp-actions row-end no-print">
+            {%- if r.net_pending_minor > 0 %}<a class="btn btn-secondary btn-sm" href="/payments/new?supplier_id={{ r.supplier.id }}">{{ t("dues.pay_btn") }}</a>{% endif -%}
           </td>
         </tr>
         {% endfor %}
@@ -115,14 +115,16 @@
       <tbody>
         {% for br in data.open_bill_rows %}
         <tr class="sp-row">
-          <td class="cell-main"><a class="sp-rowlink" href="/bills/{{ br.bill.id }}">{{ br.bill.bill_no or br.bill.id[:8] }}</a></td>
-          <td data-label="{{ t('dues.col_supplier') }}">{{ br.supplier.name }}</td>
-          <td class="sp-date" data-label="{{ t('dues.col_bill_date') }}">{{ br.bill.bill_date | dmy if br.bill.bill_date else "–" }}</td>
-          <td class="sp-date" data-label="{{ t('dues.col_due_date') }}">{{ br.settlement.effective_due_date | dmy if br.settlement.effective_due_date else "–" }}</td>
-          <td class="num" data-label="{{ t('dues.col_days') }}">{% if br.overdue_days > 0 %}<span class="text-bad">{{ t("dues.days", count=br.overdue_days) }}</span>{% else %}–{% endif %}</td>
-          <td class="num" data-label="{{ t('dues.col_total') }}">{{ money(br.bill.total_minor) }}</td>
-          <td class="num" data-label="{{ t('dues.col_pending') }}">{{ money(br.settlement.pending_minor) }}</td>
-          <td class="sp-actions no-print"><a class="btn btn-secondary btn-sm" href="/payments/new?supplier_id={{ br.supplier.id }}&amp;bill_id={{ br.bill.id }}">{{ t("dues.pay_btn") }}</a></td>
+          <td class="cell-main"><a class="sp-rowlink" href="/bills/{{ br.bill.id }}">{{ br.bill.bill_no or br.bill.id[:8] }}</a>
+            <span class="ph-sub">{{ br.supplier.name }}</span>
+            <span class="ph-sub">{% if br.settlement.effective_due_date %}{{ t("dues.col_due_date") }} {{ br.settlement.effective_due_date | dmy }}{% endif %}{% if br.overdue_days > 0 %} · <span class="text-bad">{{ t("dues.days", count=br.overdue_days) }}</span>{% endif %}</span></td>
+          <td class="pc-only">{{ br.supplier.name }}</td>
+          <td class="sp-date pc-only">{{ br.bill.bill_date | dmy if br.bill.bill_date else "–" }}</td>
+          <td class="sp-date pc-only">{{ br.settlement.effective_due_date | dmy if br.settlement.effective_due_date else "–" }}</td>
+          <td class="num pc-only">{% if br.overdue_days > 0 %}<span class="text-bad">{{ t("dues.days", count=br.overdue_days) }}</span>{% else %}–{% endif %}</td>
+          <td class="num pc-only">{{ money(br.bill.total_minor) }}</td>
+          <td class="num ph-amt">{{ money(br.settlement.pending_minor) }}</td>
+          <td class="sp-actions row-end no-print"><a class="btn btn-secondary btn-sm" href="/payments/new?supplier_id={{ br.supplier.id }}&amp;bill_id={{ br.bill.id }}">{{ t("dues.pay_btn") }}</a></td>
         </tr>
         {% endfor %}
       </tbody>

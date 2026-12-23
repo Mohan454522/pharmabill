@@ -385,6 +385,56 @@ def test_a_corrected_name_survives_a_later_edit_of_the_bill(isolated_env) -> Non
         assert ln.description == "GUTLYTE GS" and line_notes(db, [ln])[ln.id] == {"read": "GUTLVTE GS"}  # what the photo said is shown
 
 
+def test_a_wrong_name_corrected_on_the_bill_leaves_the_list(isolated_env) -> None:
+    client, _ = _shop()
+    with db_session() as db:
+        sup_id = create_supplier(db, name="Beta").id
+        db.commit()
+
+    def bill(no, name, mrp=""):
+        bill_id, version, line_id = _photo_bill(name, None)
+        _send(client, "confirm", bill_id, version, line_id, sup_id, no, name, mrp)
+        return bill_id, line_id
+
+    def correct(bill_id, line_id, no, name, mrp=""):
+        with db_session() as db:
+            version = db.get(Bill, bill_id).version
+        _send(client, "edit", bill_id, version, line_id, sup_id, no, name, mrp)
+
+    def names():
+        with db_session() as db:
+            return [m["name"] for m in medicine_list(db)[0]]
+
+    size, priced = bill("1", "7.5CM*3M"), bill("2", "10CM*3M", "50")
+    correct(*size, "1", "GAUZE 7.5CM*3M")
+    correct(*priced, "2", "GAUZE 10CM*3M", "50")  # its MRP came from this bill only, so it goes too
+    assert names() == ["GAUZE 10CM*3M", "GAUZE 7.5CM*3M"]
+
+    first, _second = bill("3", "ROLL 5CM"), bill("4", "ROLL 5CM")
+    correct(*first, "3", "GAUZE ROLL 5CM")
+    assert "ROLL 5CM" in names()  # another bill has it
+
+    typed = bill("5", "BAND 6")
+    with db_session() as db:
+        med_id = next(m["id"] for m in medicine_list(db)[0] if m["name"] == "BAND 6")
+    client.post(f"/medicines/{med_id}/name", data={"name": "BAND 6", "mrp": "12"})
+    correct(*typed, "5", "CREPE BAND 6")
+    assert "BAND 6" in names()  # staff typed an MRP for it
+
+    # Left over from before this rule: gone at the next start, the others stay.
+    before = names()
+    with db_session() as db:
+        db.add(med := Medicine(name="7.5CM*3M"))
+        db.flush()
+        db.add(MedicineName(key=medicine_key(med.name), medicine_id=med.id))
+        db.commit()
+    assert "7.5CM*3M" in names()
+    with db_session() as db:
+        fill_medicine_list(db)
+        db.commit()
+    assert names() == before
+
+
 def test_new_mrp_ticked_on_the_bill_and_a_wrong_answer_put_right(isolated_env) -> None:
     client, _ = _shop(("1", "2026-10-01", [("DOLO 650", "A", "30")]))
     with db_session() as db:

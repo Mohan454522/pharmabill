@@ -14,22 +14,21 @@ Reference page: `start.html` (Home) uses only what is below.
 | Text | `--text` #111827, `--text-2` #546070 (secondary; 5.9:1 on white) |
 | Accent | `--accent` #0f766e, `--accent-hover` #0b5f58, `--accent-soft` #e5f3f1, `--accent-ring` focus ring |
 | Status | paid `--ok`/`--ok-soft` green, due `--due`/`--due-soft` amber, overdue `--bad`/`--bad-soft` red, draft `--draft`/`--draft-soft` grey |
-| Space | `--s-1` 4px, `--s-2` 8, `--s-3` 12, `--s-4` 16, `--s-5` 24, `--s-6` 32, `--s-7` 48 |
+| Space | `--s-1` 4px, `--s-2` 8, `--s-3` 12, `--s-4` 16, `--s-5` 24, `--s-6` 32, `--s-7` 48 (the last three shrink on small screens, `clamp()`) |
 | Radius | `--r-sm` 8px (inputs, buttons), `--r-md` 12 (rows, alerts, menus), `--r-lg` 16 (cards, tiles, dialogs), `--r-pill` |
 | Shadow | `--shadow-1` resting card, `--shadow-2` hovered card, `--shadow-3` floating (menu, dialog, toast) |
-| Type | system font (`--font-sans`, no downloads). `--fs-xs` 12, `--fs-sm` 14, `--fs-md` 16, `--fs-lg` 18, `--fs-xl` 22, `--fs-2xl` 28, `--fs-money` 24-32 fluid. Headings 650 weight with negative tracking; figures `tabular-nums` |
+| Type | system font (`--font-sans`, no downloads). `--fs-xs` 12, `--fs-sm` 14, `--fs-md` 16, `--fs-lg` 18, `--fs-xl` 22, `--fs-2xl` up to 28 fluid, `--fs-money` 24-32 fluid. Headings 650 weight with negative tracking; figures `tabular-nums` |
 | Motion | `--ease-out` cubic-bezier(0.23,1,0.32,1); `--dur-press` 120ms, `--dur-fast` 160ms, `--dur-base` 220ms |
-| Shell | `--page-max` 1200px, `--tabbar-h` 64px, `--rail-w` 96px |
+| Shell | `--page-max` 1440px, `--tabbar-h` 64px, `--rail-w` 96px |
 
 Rules: use tokens, never raw colours. Only one accent; status colours only for status.
-Breakpoints: 600px (small tablet), 760px (tables stop being cards), 900px (rail instead of tab bar), 1000px (two-column layouts).
+Breakpoints: 600px (small tablet), 760px (bill line inputs in one row), 900px (rail instead of tab bar), 1000px (two-column layouts), 1024px (lists become tables).
 
 ## 2. Motion rules
 
-Only `transform` and `opacity` move. Press: buttons/tiles `scale(0.97-0.985)` in 120ms. Hover effects
+Only `transform` and `opacity` move; the one exception is a `<details>` section opening its height (`::details-content`). Press: buttons/tiles `scale(0.97-0.985)` in 120ms. Hover effects
 only under `(hover: hover) and (pointer: fine)`. Enter: menus, dialogs and toasts use `@starting-style`
-(fade + slight scale/slide, 160-360ms). Exits faster than entries. No page-load animation (pages open many
-times a day). `prefers-reduced-motion` keeps colour/opacity changes only (the spinner still turns);
+(fade + slight scale/slide, 160-360ms). Exits faster than entries. Page change: a 120ms cross-fade (`@view-transition`), nothing slides. `prefers-reduced-motion` keeps colour/opacity changes only (the spinner still turns);
 `prefers-reduced-transparency` makes the blurred tab bar solid.
 
 ## 3. App shell (`base.html`)
@@ -52,7 +51,7 @@ times a day). `prefers-reduced-motion` keeps colour/opacity changes only (the sp
 ```
 
 - Phone (<900px): `.mainnav` is a bottom tab bar (blurred, safe-area aware); `.addbill` is a raised pill above it on the right.
-- PC (900px+): the top bar is full width (`--appbar-h`); `.mainnav` is a left rail (`--rail-w`) under it, `.addbill` sits at its top. The top bar keeps brand + person menu.
+- PC (900px+): the top bar is full width (`--appbar-h`); `.mainnav` is a left rail (`--rail-w`) that hangs on the bar (`position: absolute; top: 100%`), so both always move together; never make it `fixed`. `.addbill` sits at its top. The top bar keeps brand + person menu.
 - Active item: `aria-current="page"` (no `active` class). `.addbill` is left out on `/bills/*` (it would cover the bill form).
 - Person menu (top right): name, Switch person, Settings (owner only). No footer, no version pill: release notes are in Settings (`release_notes_card()`).
 - Blocks: `title`, `content`, `toasts`. Context used: `shop_name`, `current_staff`, `is_owner`, `menus`, `drafts_count`, `active_path`, `static_version`.
@@ -101,19 +100,22 @@ Tone tints the tile only when something needs attention (due/overdue).
 </div>
 ```
 
-### Data table (table on PC, cards on phone)
+### Data table (table on PC, short rows on phone and tablet)
 ```html
 <div class="table-wrap">
   <table class="table cards-on-phone">
     <thead><tr><th>Supplier</th><th class="num">Total</th></tr></thead>
     <tbody><tr class="is-selected-row">
-      <td class="cell-main"><a href="…">Supplier</a></td>
-      <td class="num" data-label="Total">{{ money(m) }}</td>
+      <td class="cell-main"><a href="…">Supplier</a><span class="ph-sub">ZT-1 · 5 Dec</span></td>
+      <td class="pc-only">5 Dec</td>
+      <td class="num ph-amt">{{ money(m) }}<span class="ph-only">{{ chip }}</span></td>
+      <td class="row-end"><details class="menu row-menu">…actions…</details></td>
     </tr></tbody>
   </table>
 </div>
 ```
-Below 760px each row is a card; every `td` except `.cell-main` needs `data-label`. Whole row is the link
+Below 1024px a row is one line: `.cell-main` (name + grey `.ph-sub`), `.ph-amt` (amount + chip), `.row-end` (button or `.row-menu`, a "⋯" menu that is plain buttons on the PC).
+Hide the rest with `.pc-only`; a `td` that stays flows below as "label value" and needs `data-label`. Whole row is the link
 (put the link in `.cell-main`; no "View" buttons). Totals go above the list as stat tiles; on phones `.list-totals` puts them below it.
 
 ### Tabs (sub-pages of one menu item)

@@ -5,6 +5,18 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.28] - 2026-12-23
+
+### Changed
+- **Short lists on the phone and tablet:** a bill, payment, supplier or bank entry is now one row of two or three lines, not a big card. Change split, Void and Photo are behind the "⋯" of the row. The lists are about half as long.
+- **Check bill on the phone:** the photo box is only as high as the photo, and the form has two fields per line.
+- **Fits every screen:** sizes grow and shrink with the screen, and a wide PC screen shows more. Pages change with a soft fade; sections in Settings and medicine rows open smoothly.
+
+### Fixed
+- **Scrolling up past the top on the PC** no longer pushes the top bar over the menu.
+- **A photo turned sideways** stays inside its box.
+- **A wrong medicine name corrected on a bill** now leaves the Medicines list too, if no other bill and no MRP uses it. Old ones left from before are cleaned at the first start. The button to take a name off the list is now called "Remove from list".
+
 ## [0.1.0-beta.27] - 2026-12-23
 
 ### Added

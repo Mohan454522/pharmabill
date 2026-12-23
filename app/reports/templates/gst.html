@@ -74,7 +74,7 @@
         <tr>
           <td class="cell-main bl-wrap">{{ grp.label | dmy if params.group_by == "date" else grp.label }}</td>
           <td class="num" data-label="{{ t('register.col_bills') }}">{{ grp.count }}</td>
-          <td class="num" data-label="{{ t('gst.total') }}">{{ money(grp.billed_minor) }}</td>
+          <td class="num ph-amt">{{ money(grp.billed_minor) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -100,13 +100,15 @@
     <tbody>
       {% for e in data.entries %}
       <tr>
-        <td class="cell-main"><a class="bl-row-link" href="/bills/{{ e.bill.id }}">{{ e.supplier.name if e.supplier else "–" }}</a></td>
-        <td data-label="{{ t('register.col_date') }}">{{ (e.bill.bill_date or e.bill.created_at[:10]) | dmy }}</td>
-        <td data-label="{{ t('gst.gstin') }}">{{ e.supplier.gstin if e.supplier and e.supplier.gstin else "–" }}</td>
-        <td class="bl-wrap" data-label="{{ t('gst.bill_no') }}">{{ e.bill.bill_no or "–" }}</td>
-        <td class="num" data-label="{{ t('gst.taxable') }}">{{ money(e.bill.taxable_minor) }}</td>
-        <td class="num" data-label="{{ t('gst.gst') }}">{{ money(e.bill.tax_total_minor) }}</td>
-        <td class="num" data-label="{{ t('gst.total') }}"><strong>{{ money(e.bill.total_minor) }}</strong></td>
+        <td class="cell-main"><a class="bl-row-link" href="/bills/{{ e.bill.id }}">{{ e.supplier.name if e.supplier else "–" }}</a>
+          <span class="ph-sub">{{ e.bill.bill_no or "–" }} · {{ (e.bill.bill_date or e.bill.created_at[:10]) | dmy }}</span>
+          {% if e.supplier and e.supplier.gstin %}<span class="ph-sub">{{ e.supplier.gstin }}</span>{% endif %}</td>
+        <td class="pc-only">{{ (e.bill.bill_date or e.bill.created_at[:10]) | dmy }}</td>
+        <td class="pc-only">{{ e.supplier.gstin if e.supplier and e.supplier.gstin else "–" }}</td>
+        <td class="bl-wrap pc-only">{{ e.bill.bill_no or "–" }}</td>
+        <td class="num pc-only">{{ money(e.bill.taxable_minor) }}</td>
+        <td class="num pc-only">{{ money(e.bill.tax_total_minor) }}</td>
+        <td class="num ph-amt"><strong>{{ money(e.bill.total_minor) }}</strong><span class="ph-sub">{{ t("gst.gst") }} {{ money(e.bill.tax_total_minor) }}</span></td>
       </tr>
       {% endfor %}
     </tbody>
