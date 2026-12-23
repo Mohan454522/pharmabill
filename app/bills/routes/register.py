@@ -217,6 +217,7 @@ def old_batch_search(q: str = Query(default="")) -> Response:
 def medicines_page(
     request: Request,
     q: str = Query(default=""),
+    by: str = Query(default="all"),
     banner: str | None = Query(default=None),
     db: Session = Depends(get_db),
     staff=Depends(get_current_staff),
@@ -225,13 +226,13 @@ def medicines_page(
     guard = guard_staff(db, staff)
     if guard:
         return guard
-    return _medicines_page(request, db, staff, q.strip(), banner=banner_message(banner))
+    return _medicines_page(request, db, staff, q.strip(), by=by, banner=banner_message(banner))
 
 
-def _medicines_page(request: Request, db: Session, staff, query: str, *, status_code: int = 200, **extra) -> Response:
-    medicines, found = medicine_list(db, query)
+def _medicines_page(request: Request, db: Session, staff, query: str, *, by: str = "all", status_code: int = 200, **extra) -> Response:
+    medicines, found = medicine_list(db, query, by)
     ctx = build_base_context(request, db, staff)
-    ctx.update({"query": query, "medicines": medicines, "found": found, "hidden": hidden_medicines(db), "questions": mrp_questions(db), **extra})
+    ctx.update({"query": query, "by": by, "medicines": medicines, "found": found, "hidden": hidden_medicines(db), "questions": mrp_questions(db), **extra})
     return templates.TemplateResponse(request=request, name="medicines.html", context=ctx, status_code=status_code)
 
 

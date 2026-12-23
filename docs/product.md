@@ -17,7 +17,7 @@ About 10 suppliers, 10 to 20 or more bills a week, 3 people entering, bills in E
 - Supplier balance = opening balance + bills - payments - credit notes, and always agrees with the
   per-bill pending amounts. A negative opening balance is advance credit.
 - Voiding or shrinking a paid bill moves the money that no longer fits to the supplier's account.
-- Owner and Staff roles. The PIN guards owner actions; staff pick their name.
+- Owner and Staff roles. The PIN guards owner actions; staff pick their name and see the menus the owner ticked for them.
 - OCR runs on the PC, offline. The app is on the shop Wi-Fi only, never on the internet.
 
 ## Technical choices worth knowing

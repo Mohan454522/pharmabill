@@ -6,7 +6,6 @@
 {% call page_header(t("medicines.title"), t("medicines.subtitle")) %}
 <a class="btn btn-secondary" href="/medicines/export.csv" download>{{ icon("download") }}{{ t("medicines.export_btn") }}</a>
 {% endcall %}
-{% include "_bills_tabs.html" %}
 
 {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 {% if join %}
@@ -44,34 +43,40 @@
 {% endif %}
 
 <form method="get" action="/medicines" class="bl-filters no-print" role="search" data-live>
-  <div class="bl-filter-row">
+  <div class="bl-filter-row is-beside">
     <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('medicines.placeholder') }}"
            autocomplete="off" autocapitalize="characters" aria-label="{{ t('medicines.placeholder') }}">
+    <select name="by" aria-label="{{ t('medicines.by_label') }}">
+      {% for key in ("all", "name", "batch") %}<option value="{{ key }}"{% if by == key %} selected{% endif %}>{{ t("medicines.by_" ~ key) }}</option>{% endfor %}
+    </select>
   </div>
 </form>
 
 {% if not medicines %}
   {% if query %}
-  {{ empty_state(t("medicines.no_match", q=query), t("medicines.no_match_hint"), icon_name="bill") }}
+  {{ empty_state(t("medicines.no_match", q=query), t("medicines.no_match_hint"), icon_name="bills") }}
   {% else %}
-  {{ empty_state(t("medicines.empty"), icon_name="bill") }}
+  {{ empty_state(t("medicines.empty"), icon_name="bills") }}
   {% endif %}
 {% else %}
 <p class="muted no-print">{% if found > medicines | length %}{{ t("medicines.first_shown", shown=medicines | length, count=found) }}{% else %}{{ t("medicines.count", count=found) }}{% endif %} {{ t("medicines.hint") }}</p>
 <div class="list">
   {% for m in medicines %}
-  <details class="bl-med"{% if query and (m.batch_hit or found == 1) %} open{% endif %}>
-    <summary class="list-row">
-      <span class="list-main">
+  <details class="bl-med">
+    {# Left half: a link to the bill. Right half: opens the drop-down (the rest of the summary). #}
+    <summary>
+      <{{ "a" if m.main else "span" }} class="list-main"{% if m.main %} href="/bills/{{ m.main.bill.id }}"{% endif %}>
         <span class="list-title">{{ m.name or t("medicines.no_name") }}</span>
-        <span class="list-meta">{% if m.bill_count %}{{ m.supplier_names | join(", ") if m.supplier_names else "–" }} · {{ t("medicines.bill_count", count=m.bill_count) }}{% else %}{{ t("medicines.no_bills") }}{% endif %}</span>
-      </span>
+        <span class="list-meta">{% if m.bill_count %}{{ m.supplier_names | join(", ") if m.supplier_names else "–" }} · {{ t("medicines.bill_count", count=m.bill_count) }}{% if m.main.line.batch_no %} · {{ t("lines.batch") }} {{ m.main.line.batch_no }}{% endif %}{% else %}{{ t("medicines.no_bills") }}{% endif %}</span>
+      </{{ "a" if m.main else "span" }}>
+      <span class="bl-med-more">
       <span class="list-end">
         <span>{{ t("lines.mrp") }} {{ money(m.mrp_minor) }}</span>
         {% if m.previous_mrp_minor is not none %}<span class="badge badge-warn">{{ t("medicines.mrp_was", old=rupees(m.previous_mrp_minor)) }}</span>{% endif %}
         {% if m.bill_count %}<span class="list-meta">{{ t("lines.rate") }} {{ money(m.rate_minor) }}</span>{% endif %}
       </span>
       {{ icon("chevron") }}
+      </span>
     </summary>
     <div class="bl-med-body">
       <div class="list">

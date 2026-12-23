@@ -17,7 +17,7 @@
 {% if s.licence_no %}{% set _ = facts.append(t("suppliers.fact_dl", dl=s.licence_no)) %}{% endif %}
 {% if selected_aliases_csv %}{% set _ = facts.append(t("suppliers.fact_aliases", aliases=selected_aliases_csv)) %}{% endif %}
 {% call page_header(s.name, facts | join(" · ")) %}
-<a class="btn btn-primary" href="/payments/new?supplier_id={{ s.id }}">{{ icon("payment") }}{{ t("suppliers.pay_btn") }}</a>
+<a class="btn btn-primary" href="/payments/new?supplier_id={{ s.id }}">{{ icon("payments") }}{{ t("suppliers.pay_btn") }}</a>
 <a class="btn btn-secondary" href="/suppliers/{{ s.id }}/credit-notes/new">{{ t("suppliers.add_credit_note_btn") }}</a>
 <a class="btn btn-secondary" href="/suppliers/{{ s.id }}/statement">{{ t("suppliers.statement_btn") }}</a>
 {% if is_owner %}
@@ -68,7 +68,7 @@
 
     {% if tab == "bills" %}
     {% if not bills_rows %}
-    {{ empty_state(t("suppliers.no_bills"), icon_name="bill") }}
+    {{ empty_state(t("suppliers.no_bills"), icon_name="bills") }}
     {% else %}
     <div class="table-wrap">
       <table class="table cards-on-phone">
@@ -107,7 +107,7 @@
 
     {% elif tab == "payments" %}
     {% if not payments_rows %}
-    {{ empty_state(t("suppliers.no_payments"), action_url="/payments/new?supplier_id=" ~ s.id, action_label=t("suppliers.pay_btn"), icon_name="payment") }}
+    {{ empty_state(t("suppliers.no_payments"), action_url="/payments/new?supplier_id=" ~ s.id, action_label=t("suppliers.pay_btn"), icon_name="payments") }}
     {% else %}
     <div class="table-wrap">
       <table class="table cards-on-phone">
@@ -152,7 +152,7 @@
 
     {% else %}
     {% if not credit_notes_rows %}
-    {{ empty_state(t("suppliers.no_credit_notes"), action_url="/suppliers/" ~ s.id ~ "/credit-notes/new", action_label=t("suppliers.add_credit_note_btn"), icon_name="bill") }}
+    {{ empty_state(t("suppliers.no_credit_notes"), action_url="/suppliers/" ~ s.id ~ "/credit-notes/new", action_label=t("suppliers.add_credit_note_btn"), icon_name="bills") }}
     {% else %}
     <div class="table-wrap">
       <table class="table cards-on-phone">

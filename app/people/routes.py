@@ -19,7 +19,7 @@ from app.core.errors import InputError
 from app.core.i18n import t
 from app.core.ids import today_iso, utc_now_iso
 from app.core.money import fmt_rupees, to_paise
-from app.people.models import Staff
+from app.people.models import MENUS, Staff
 from app.people.service import (
     PIN_UNLOCK_MINUTES,
     check_pin,
@@ -34,9 +34,10 @@ from app.people.service import (
     pin_is_set,
     set_pin,
     set_setting,
+    set_staff_menus,
     valid_pin_format,
 )
-from app.reports.all_data import export_all_data_zip
+from app.reports.all_data import browse_table, export_all_data_zip
 from app.reports.fresh_start import start_fresh
 from app.suppliers.models import Supplier
 from app.web.access import PIN_COOKIE_NAME
@@ -135,6 +136,8 @@ def _settings_ctx(request: Request, db: Session, staff, **extra) -> dict:
             "pin_set": pin_is_set(db),
             "pin_for_staff_money": bool(get_setting(db, "pin_for_staff_money", True)),
             "staff_list": list_active_staff(db),
+            "all_menus": MENUS,
+            "section": request.query_params.get("section", ""),  # the one that is open
             "zero_credit_suppliers": _zero_credit_suppliers(db),
             "lan_url": lan_base_url(request),
             "local_url": f"http://localhost:{request.url.port or get_settings().port}",
@@ -165,7 +168,7 @@ def settings_page(
         return guard
     banner = t("settings.saved") if saved else None
     if staff_added:
-        banner = t("settings.staff_added")
+        banner = t("settings.staff_added" if staff_added == 1 else "settings.menus_saved")
     if credit_applied >= 0:
         banner = t("settings.credit_applied", count=credit_applied, bills=bills_moved)
     if fresh:
@@ -214,7 +217,8 @@ def settings_save(
     elif pin_txt and pin_txt != pin_again:
         error = t("settings.pin_mismatch")
     if error:
-        ctx = _settings_ctx(request, db, staff, error=error, shop_name_value=shop_name, credit_days_value=default_credit_days,
+        section = "pin" if pin_txt else "pay" if error == t("settings.bad_payment_modes") else "shop"
+        ctx = _settings_ctx(request, db, staff, error=error, section=section, shop_name_value=shop_name, credit_days_value=default_credit_days,
                             payment_modes_value=payment_modes or "", tolerance_value=total_tolerance_rupees or "")
         return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
 
@@ -260,6 +264,36 @@ def export_all_data(request: Request, db: Session = Depends(get_db), staff=Depen
     )
 
 
+@router.post("/settings/staff/{staff_id}/menus")
+def staff_menus_save(
+    staff_id: str,
+    request: Request,
+    menus: list[str] = Form(default=[]),
+    db: Session = Depends(get_db),
+    staff=Depends(get_current_staff),
+) -> Response:
+    """Owner only (OWNER_PATH_RE): which menus this person sees."""
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    set_staff_menus(db, staff_id=staff_id, menus=menus, actor_staff_id=staff.id, device_label=extract_device_label(request))
+    db.commit()
+    return RedirectResponse(url="/settings?staff_added=2&section=staff", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/settings/database", response_class=HTMLResponse)
+def database_page(
+    request: Request, table: str = "bills", q: str = "", page: int = 1, db: Session = Depends(get_db), staff=Depends(get_current_staff)
+) -> Response:
+    """Owner only (OWNER_PATH_RE): look at every table. Nothing can be changed here."""
+    guard = guard_staff(db, staff)
+    if guard:
+        return guard
+    ctx = build_base_context(request, db, staff)
+    ctx.update(browse_table(db, table, q.strip(), page))
+    return templates.TemplateResponse(request=request, name="database.html", context=ctx)
+
+
 @router.post("/settings/start-fresh")
 def start_fresh_route(
     request: Request,
@@ -284,7 +318,7 @@ def start_fresh_route(
             db.rollback()
             error = str(exc)
     if error:
-        ctx = _settings_ctx(request, db, staff, error=error)
+        ctx = _settings_ctx(request, db, staff, error=error, section="data")
         return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
     return RedirectResponse(url=f"/settings?fresh=1&photos_left={left}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -374,10 +408,10 @@ def add_staff_submit(
         create_staff(db, name=staff_name, actor_staff_id=staff.id, device_label=extract_device_label(request))
     except ValueError as exc:
         db.rollback()
-        ctx = _settings_ctx(request, db, staff, error=str(exc))
+        ctx = _settings_ctx(request, db, staff, error=str(exc), section="staff")
         return templates.TemplateResponse(request=request, name="settings.html", context=ctx, status_code=400)
     db.commit()
-    return RedirectResponse(url="/settings?staff_added=1", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/settings?staff_added=1&section=staff", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/bootstrap", response_class=HTMLResponse)

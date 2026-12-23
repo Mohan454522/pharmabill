@@ -69,6 +69,7 @@
   --page-max: 1200px;
   --tabbar-h: 64px;
   --rail-w: 96px;
+  --appbar-h: 64px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -451,18 +452,25 @@ body.has-nav {
     padding-left: var(--rail-w);
   }
 
+  /* full width: the rail starts under it */
   .appbar {
     position: sticky;
     top: 0;
+    height: var(--appbar-h);
+  }
+
+  body.has-nav .appbar {
+    margin-left: calc(-1 * var(--rail-w));
   }
 
   .appbar-inner {
-    min-height: 64px;
+    max-width: none;
+    height: 100%;
     padding: var(--s-2) var(--s-5);
   }
 
   .mainnav {
-    top: 0;
+    top: var(--appbar-h);
     right: auto;
     width: var(--rail-w);
     height: auto;
@@ -495,7 +503,7 @@ body.has-nav {
     left: calc(50% + 4px);
   }
 
-  .addbill {
+  .mainnav .addbill {
     position: static;
     flex-direction: column;
     gap: 2px;
@@ -508,7 +516,7 @@ body.has-nav {
     white-space: normal;
   }
 
-  .addbill .icon {
+  .mainnav .addbill .icon {
     width: 1.5rem;
     height: 1.5rem;
     stroke-width: 2.2;
@@ -1495,7 +1503,7 @@ input[type="file"]::file-selector-button {
   color: var(--text-2);
 }
 
-.empty .icon {
+.empty > .icon {
   width: 2.5rem;
   height: 2.5rem;
   stroke-width: 1.4;
@@ -2454,6 +2462,15 @@ html.bc-noscroll {
   max-width: 100%;
 }
 
+/* Search and one short drop-down, side by side on phones too */
+.bl-filter-row.is-beside {
+  flex-wrap: nowrap;
+}
+
+.bl-filter-row.is-beside select {
+  flex: 0 0 10.5rem;
+}
+
 .bl-search {
   flex: 2 1 240px;
   min-width: 0;
@@ -2571,22 +2588,45 @@ html.bc-noscroll {
   border-top: 1px solid var(--border);
 }
 
+/* Two halves: the bill (a link) | the drop-down */
 .bl-med > summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 60px;
   list-style: none;
   cursor: pointer;
+}
+
+.bl-med > summary > * {
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+  color: inherit;
+  text-decoration: none;
   transition: background-color var(--dur-fast) ease;
+}
+
+.bl-med > summary > .list-main {
+  justify-content: center;
+}
+
+.bl-med-more {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  border-left: 1px solid var(--border);
 }
 
 .bl-med > summary::-webkit-details-marker {
   display: none;
 }
 
-.bl-med > summary:active {
+.bl-med > summary > :active {
   background: var(--surface-2);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bl-med > summary:hover {
+  .bl-med > summary > :hover {
     background: var(--surface-2);
   }
 }
@@ -2599,12 +2639,12 @@ html.bc-noscroll {
   overflow-wrap: anywhere;
 }
 
-.bl-med > summary > .icon {
+.bl-med-more > .icon {
   color: var(--text-2);
   transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.bl-med[open] > summary > .icon {
+.bl-med[open] .bl-med-more > .icon {
   transform: rotate(180deg);
 }
 
@@ -3443,11 +3483,58 @@ a.bk-meta {
 
 .bk-people li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
   min-height: 52px;
   padding: var(--s-2) 0;
   border-top: 1px solid var(--border);
+}
+
+.bk-people .cluster {
+  flex: 1 1 100%;
+}
+
+.bk-database td {
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Settings: one line per section, only the tapped one is open (details name="settings") */
+.bk-section > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  list-style: none;
+  cursor: pointer;
+}
+
+.bk-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.bk-section > summary > .icon {
+  margin-left: auto;
+  color: var(--text-2);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.bk-section > summary > .badge + .icon {
+  margin-left: 0;
+}
+
+.bk-section > summary > .badge {
+  margin-left: auto;
+}
+
+.bk-section[open] > summary > .icon {
+  transform: rotate(180deg);
+}
+
+.bk-section > .stack {
+  margin-top: var(--s-4);
 }
 
 .bk-people li:first-child {

@@ -1,4 +1,4 @@
-"""Export all data: one ZIP with an Excel-ready CSV per table and a copy of the database.
+"""See and export all data (owner). Export: one ZIP with an Excel-ready CSV per table and a copy of the database.
 
 The owner can open the CSVs in Excel or hand them to an accountant, and open pharmabill.db in any
 SQLite tool. Money columns (*_minor, integer paise) are written as rupees (*_rupees, "1234.50").
@@ -14,12 +14,47 @@ import sqlite3
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.backup import copy_database
 from app.core.money import fmt_rupees
 from app.people.service import SECRET_SETTING_KEYS
 
 _SKIP_TABLES = {"alembic_version"}
+ROWS_PER_PAGE = 50
+
+
+def browse_table(db: Session, table: str, query: str = "", page: int = 1) -> dict[str, Any]:
+    """One page of one table, newest first, for the owner to look at. `query` is searched in every column."""
+    con = db.connection()
+    # Table and column names below come from the database itself, never from the address.
+    tables = [n for (n,) in con.execute(text("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"))
+              if n not in _SKIP_TABLES]
+    table = table if table in tables else "bills"
+    names = [row[1] for row in con.execute(text(f'PRAGMA table_info("{table}")'))]
+    names.sort(key=lambda n: n == "id" or n.endswith("_id"))  # the long id codes last
+    columns = ", ".join(f'"{n}"' for n in names)
+    params: dict[str, Any] = {"q": query.lower(), "money": query.replace(",", "").lstrip("₹")}
+    where = "1=1"
+    if table == "settings":
+        where = "key NOT IN ({})".format(",".join(f":s{i}" for i in range(len(SECRET_SETTING_KEYS))))
+        params |= {f"s{i}": key for i, key in enumerate(sorted(SECRET_SETTING_KEYS))}
+    if query:
+        where += " AND ({})".format(" OR ".join(
+            f"instr(printf('%.2f', \"{n}\" / 100.0), :money)" if n.endswith("_minor") else f'instr(lower("{n}"), :q)' for n in names))
+    count = con.execute(text(f'SELECT count(*) FROM "{table}" WHERE {where}'), params).scalar() or 0
+    pages = max(1, -(-count // ROWS_PER_PAGE))
+    page = min(max(page, 1), pages)
+    rows = con.execute(text(f'SELECT {columns} FROM "{table}" WHERE {where} ORDER BY rowid DESC LIMIT {ROWS_PER_PAGE} OFFSET {(page - 1) * ROWS_PER_PAGE}'), params)
+    return {
+        "tables": tables, "table": table, "query": query, "count": count, "page": page, "pages": pages,
+        "columns": [n.removesuffix("_minor") for n in names],
+        "rows": [[fmt_rupees(v, grouped=True, prefix="₹") if n.endswith("_minor") and isinstance(v, int) else "" if v is None else str(v)
+                  for n, v in zip(names, row, strict=True)] for row in rows],
+    }
 
 
 def export_all_data_zip() -> bytes:

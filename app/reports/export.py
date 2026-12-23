@@ -319,7 +319,7 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
             ("Date", 55, "left"),
             ("Account", 175, "left"),
             ("Details", 385, "left"),
-            ("Ref", 690, "left"),
+            ("Ref", 615, "left"),
             ("In (+)", 885, "right"),
             ("Out (-)", 1030, "right"),
             ("Balance", 1185, "right"),
@@ -328,7 +328,7 @@ def build_report_export_spec(report_type: str, data: dict[str, Any]) -> dict[str
             [
                 r["tx"].tx_date,
                 r["bank_name"][:18],
-                (r["supplier_name"] or r["tx"].kind.replace("_", " ").title())[:26],
+                ("" if r["tx"].status == "confirmed" else "VOID ") + (r["supplier_name"] or r["tx"].kind.replace("_", " ").title())[:21],
                 (r["tx"].reference or "-")[:16],
                 fmt_rs_pdf(r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor > 0 else "-",
                 fmt_rs_pdf(-r["tx"].signed_amount_minor) if r["tx"].signed_amount_minor < 0 else "-",

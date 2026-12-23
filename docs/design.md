@@ -52,11 +52,11 @@ times a day). `prefers-reduced-motion` keeps colour/opacity changes only (the sp
 ```
 
 - Phone (<900px): `.mainnav` is a bottom tab bar (blurred, safe-area aware); `.addbill` is a raised pill above it on the right.
-- PC (900px+): `.mainnav` is a left rail (`--rail-w`), `.addbill` sits at its top. The top bar keeps brand + person menu.
+- PC (900px+): the top bar is full width (`--appbar-h`); `.mainnav` is a left rail (`--rail-w`) under it, `.addbill` sits at its top. The top bar keeps brand + person menu.
 - Active item: `aria-current="page"` (no `active` class). `.addbill` is left out on `/bills/*` (it would cover the bill form).
 - Person menu (top right): name, Switch person, Settings (owner only). No footer, no version pill: release notes are in Settings (`release_notes_card()`).
-- Blocks: `title`, `content`, `toasts`. Context used: `shop_name`, `current_staff`, `is_owner`, `drafts_count`, `active_path`, `static_version`.
-- Icons: `{{ icon("name") }}` from `_ui.html`; sprite in `base.html`: `home bill supplier payment bank plus settings switch chevron download backup lock check alert`. Add new icons to the sprite (shell change).
+- Blocks: `title`, `content`, `toasts`. Context used: `shop_name`, `current_staff`, `is_owner`, `menus`, `drafts_count`, `active_path`, `static_version`.
+- Icons: `{{ icon("name") }}` from `_ui.html`; sprite in `base.html`: `home bills medicines suppliers payments bank plus settings switch chevron download backup lock check alert`. Add new icons to the sprite (shell change).
 
 ## 4. Components
 
@@ -81,7 +81,7 @@ Cards never sit inside cards. Use a section heading instead of an outer card.
 
 ### Stat tile
 ```html
-{{ stat_tile(label, money(minor), href="/suppliers", sub="₹2,000.00 overdue", tone="bad", icon_name="supplier") }}
+{{ stat_tile(label, money(minor), href="/suppliers", sub="₹2,000.00 overdue", tone="bad", icon_name="suppliers") }}
 ```
 Markup: `a.stat(.is-ok|.is-due|.is-bad)` > `.stat-label` (+ icon), `.stat-value` (big, tabular), `.stat-sub`.
 Tone tints the tile only when something needs attention (due/overdue).
@@ -169,7 +169,7 @@ Markup `.badge.badge-ok|warn|bad|info|muted`; labels in locale group `status`. N
 `.alert-info` (teal), `.alert-ok`, `.alert-warn`, `.alert-error`. One alert at the top for page errors; field errors go in `.field-error`.
 
 ### Empty state
-`{{ empty_state(t("drafts.empty"), text, action_url="/bills/new", action_label=t("nav.add_bill"), icon_name="bill") }}` → `.empty` > icon, `.empty-title`, `.empty-text`, one button.
+`{{ empty_state(t("drafts.empty"), text, action_url="/bills/new", action_label=t("nav.add_bill"), icon_name="bills") }}` → `.empty` > icon, `.empty-title`, `.empty-text`, one button.
 
 ### Export menu
 `{{ export_menu(pdf_url=…, csv_url=…, print=True) }}` → `details.menu` with `.menu-panel` > `.menu-item`s (PDF new tab, CSV download, Print via `data-print`). One per list, in the page header.

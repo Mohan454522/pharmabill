@@ -9,9 +9,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import AuditLog, record_audit
-from app.core.errors import VersionConflictError
+from app.core.errors import InputError, VersionConflictError
 from app.core.ids import new_id, utc_now_iso
-from app.people.models import Setting, Staff
+from app.people.models import MENUS, Setting, Staff
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "shop_name": "",
@@ -156,6 +156,19 @@ def unlock_token_ok(db: Session, token: str | None, now_ts: int) -> bool:
         return False
     good = hmac.new(secret.encode(), expires_txt.encode(), hashlib.sha256).hexdigest()
     return hmac.compare_digest(good, sig)
+
+
+def set_staff_menus(
+    db: Session, *, staff_id: str, menus: list[str], actor_staff_id: str | None = None, device_label: str = "unknown"
+) -> None:
+    """The menus a staff member sees. The owner always sees all."""
+    person = get_staff_by_id(db, staff_id)
+    if person is None or person.is_owner:
+        raise InputError("Pick a staff member.")
+    before, person.menus = person.menus, ",".join(m for m in MENUS if m in menus)
+    db.flush()
+    record_audit(db, action="staff.menus", entity="staff", entity_id=person.id, staff_id=actor_staff_id,
+                 device_label=device_label, before={"menus": before}, after={"menus": person.menus})
 
 
 def check_record_version(

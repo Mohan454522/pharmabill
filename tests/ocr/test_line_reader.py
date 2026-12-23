@@ -93,3 +93,17 @@ def test_two_photos_never_use_the_shared_reader_at_once(monkeypatch) -> None:
     for th in threads:
         th.join()
     assert not overlaps
+
+
+def test_hsn_code_glued_in_front_of_the_name_goes_to_its_own_field() -> None:
+    from app.core.keys import split_front_hsn
+
+    spans = [
+        _span("Sr", 0.03, 0.30, 0.05), _span("HSN", 0.10, 0.30), _span("Description", 0.18, 0.30, 0.26), _span("MRP", 0.45, 0.30), _span("Rate", 0.60, 0.30), _span("Qty", 0.75, 0.30),
+        _span("6", 0.03, 0.36, 0.04), _span("17023020 W BOLT ORG(250)", 0.10, 0.36, 0.30), _span("250.00", 0.45, 0.36), _span("204.16", 0.60, 0.36), _span("2", 0.75, 0.36, 0.76),
+    ]
+    [line] = extract_lines([PageOcrResult(page_no=1, text="", spans=spans, avg_confidence=0.95)], _group_spans_into_rows)
+    assert (line.description, line.hsn, line.mrp_minor) == ("W BOLT ORG(250)", "17023020", 25000)
+    assert split_front_hsn("3 3004 90 99 DOLO 650") == ("30049099", "DOLO 650")
+    for name in ("DOLO 650", "5 FLUOROURACIL 500", "1000 VITAMIN C", "12345678", "", None):  # no HSN in front: untouched
+        assert split_front_hsn(name) == (None, name or "")

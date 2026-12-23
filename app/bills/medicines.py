@@ -30,7 +30,7 @@ from app.core.config import get_settings
 from app.core.db import acquire_write_lock, db_session
 from app.core.errors import InputError
 from app.core.ids import today_iso
-from app.core.keys import batch_no_key, medicine_key
+from app.core.keys import batch_no_key, medicine_key, split_front_hsn
 from app.core.money import fmt_rupees
 from app.suppliers.models import Supplier
 
@@ -167,6 +167,11 @@ def fill_medicine_list(db: Session) -> None:
     if db.scalar(select(MedicinePrice.id).where(MedicinePrice.rate_minor.is_not(None)).limit(1)) is None:
         for bill in db.scalars(select(Bill).where(Bill.status == "confirmed").order_by(Bill.bill_date)).all():
             sync_bill_medicines(db, bill)
+    # Names read before the HSN fix ("17023020 W BOLT"). The bills keep their text; the old spelling still finds it.
+    for med in db.scalars(select(Medicine)).all():
+        hsn, name = split_front_hsn(med.name)
+        if hsn and medicine_key(name):
+            rename_medicine(db, medicine_id=med.id, name=name, join=True, device_label="startup")
 
 
 def mrp_questions(db: Session) -> list[dict[str, Any]]:
@@ -304,11 +309,12 @@ def _name_matches(name: str, words: list[str], squashed: str) -> bool:
     return bool(words) and all(f" {w}" in f" {up}" if len(w) == 1 else w in up for w in words)
 
 
-def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], int]:
-    """(medicines, how many matched), found by name or batch no., an exact batch first, then by name.
+def medicine_list(db: Session, query: str = "", by: str = "all") -> tuple[list[dict[str, Any]], int]:
+    """(medicines, how many matched), found by name and/or batch no. (`by`: all, name, batch), an exact batch
+    first, then by name.
 
-    Each has its MRP history, and its purchases, newest first. Found by its batch only: just the purchases
-    of that batch. A search also looks in bills still to check (last, marked).
+    Each has its MRP history, its purchases, newest first (`batch_hit`: has the batch searched for), and `main`:
+    the purchase the row itself shows and opens. A search also looks in bills still to check (last, marked).
 
     shortcut: reads every line's name and batch on each search (fine for one shop's few thousand lines a
     year); store key columns if searches get slow.
@@ -318,7 +324,8 @@ def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], i
     ids_by_key = {key: med_id for key, med_id in db.execute(select(MedicineName.key, MedicineName.medicine_id))}
     # A group is a medicine on the list, or (only in a bill still to check) a name that is not on it yet.
     line_ids: dict[str, list[str]] = {m.id: [] for m in meds.values() if not m.hidden}
-    by_name = {i for i in line_ids if not squashed or _name_matches(meds[i].name, words, squashed)}
+    in_names, in_batches = by != "batch" or not squashed, by != "name"
+    by_name = {i for i in line_ids if in_names and (not squashed or _name_matches(meds[i].name, words, squashed))}
     batch_hits: dict[str, set[str]] = {}
     exact: set[str] = set()
     for line_id, name, batch_no in db.execute(
@@ -332,9 +339,9 @@ def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], i
         if not group or (group in meds and meds[group].hidden):
             continue
         line_ids.setdefault(group, []).append(line_id)
-        if not squashed or _name_matches(name or "", words, squashed):
+        if in_names and (not squashed or _name_matches(name or "", words, squashed)):
             by_name.add(group)
-        if squashed and (batch.startswith(squashed) if len(squashed) == 1 else squashed in batch):
+        if squashed and in_batches and (batch.startswith(squashed) if len(squashed) == 1 else squashed in batch):
             batch_hits.setdefault(group, set()).add(line_id)
             if batch == squashed:
                 exact.add(group)
@@ -360,8 +367,8 @@ def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], i
         purchases = [
             {"line": ln, "bill": bill, "supplier": sup, "batch_hit": ln.id in hits}
             for ln, bill, sup in lines
-            if group in by_name or ln.id in hits
         ]
+        main = min(purchases, key=lambda p: (not p["batch_hit"], batch_no_key(p["line"].batch_no) != squashed), default=None)
         out.append(
             {
                 "id": med.id if med else "",
@@ -373,7 +380,7 @@ def medicine_list(db: Session, query: str = "") -> tuple[list[dict[str, Any]], i
                 "bill_count": len({p["bill"].id for p in purchases}),
                 "supplier_names": sorted({p["supplier"].name for p in purchases if p["supplier"]}),
                 "purchases": purchases,
-                "batch_hit": bool(hits),
+                "main": main,
             }
         )
     return out, len(found)

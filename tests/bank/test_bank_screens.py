@@ -30,7 +30,7 @@ def test_bank_setup_form_is_empty_and_staff_see_ask_the_owner(isolated_env) -> N
         assert re.search(rf'name="{field}" value=""', page), field
     assert "Baroda" not in page and "BARB" not in page
 
-    phone = staff_device(owner)
+    phone = staff_device(owner, menus="bank")
     page = phone.get("/bank").text
     assert "Ask the owner" in page and 'action="/bank/accounts"' not in page
 
@@ -56,7 +56,7 @@ def test_bank_entry_has_one_photo_input_and_no_void_for_staff(isolated_env) -> N
     assert page.count('type="file"') == 1
     assert "−₹1,000.00" in page  # 1,000 opening - 2,000 out: negative balance shown with a minus
     assert 'data-bk-void="/bank/tx/' in page and 'id="bk-void"' in page
-    staff_page = staff_device(owner).get(f"/bank?account_id={acc_id}&period=all").text
+    staff_page = staff_device(owner, menus="bank").get(f"/bank?account_id={acc_id}&period=all").text
     assert "data-bk-void" not in staff_page and "bk-edit" not in staff_page
 
 

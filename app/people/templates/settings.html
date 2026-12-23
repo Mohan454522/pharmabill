@@ -7,12 +7,13 @@
 {{ page_header(t("settings.title"), t("settings.subtitle")) }}
 {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 
-{# Sections 1-2 are one form (one Save); "Give them N days" posts its own form from inside it. #}
+{# Shop, Ways to pay and PIN are one form (each Save saves all three); "Give them N days" posts its own form from inside it. #}
 <form id="bk-credit-form" method="post" action="/settings/apply-credit-days" hidden></form>
 <form method="post" action="/settings">
   <button type="submit" class="default-submit" tabindex="-1" aria-hidden="true">{{ t("settings.save") }}</button>
-  <section class="card stack">
-    <h2 class="card-title">{{ t("settings.shop_title") }}</h2>
+<details class="card bk-section" name="settings" id="shop"{% if section == "shop" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.shop_title") }}</h2>{{ icon("chevron") }}</summary>
+  <div class="stack">
     <div class="form-grid">
       <label class="field span-all">
         <span>{{ t("settings.shop_name") }}</span>
@@ -29,6 +30,23 @@
         <input type="text" inputmode="decimal" name="total_tolerance_rupees" value="{{ tolerance_value }}" required autocomplete="off">
         <span class="field-hint">{{ t("settings.tolerance_hint") }}</span>
       </label>
+    </div>
+    {% if zero_credit_suppliers %}
+    <div class="alert alert-warn">
+      {{ t("settings.zero_credit_note", count=zero_credit_suppliers) }}
+      <div class="alert-actions">
+        <button type="submit" form="bk-credit-form" class="btn btn-secondary btn-sm">{{ t("settings.zero_credit_btn", days=credit_days_value) }}</button>
+      </div>
+    </div>
+    {% endif %}
+  <div><button type="submit" class="btn btn-primary">{{ t("settings.save") }}</button></div>
+  </div>
+</details>
+
+<details class="card bk-section" name="settings" id="pay"{% if section == "pay" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.pay_title") }}</h2>{{ icon("chevron") }}</summary>
+  <div class="stack">
+    <div class="form-grid">
       <label class="field">
         <span>{{ t("settings.default_mode") }}</span>
         <select name="default_mode">
@@ -42,21 +60,13 @@
         <span class="field-hint">{{ t("settings.payment_modes_hint") }}</span>
       </label>
     </div>
-    {% if zero_credit_suppliers %}
-    <div class="alert alert-warn">
-      {{ t("settings.zero_credit_note", count=zero_credit_suppliers) }}
-      <div class="alert-actions">
-        <button type="submit" form="bk-credit-form" class="btn btn-secondary btn-sm">{{ t("settings.zero_credit_btn", days=credit_days_value) }}</button>
-      </div>
-    </div>
-    {% endif %}
-  </section>
+  <div><button type="submit" class="btn btn-primary">{{ t("settings.save") }}</button></div>
+  </div>
+</details>
 
-  <section class="card stack">
-    <div class="cluster cluster-between">
-      <h2 class="card-title">{{ t("settings.pin_title") }}</h2>
-      <span class="badge {{ 'badge-ok' if pin_set else 'badge-warn' }}">{{ t("settings.pin_state_on") if pin_set else t("settings.pin_state_off") }}</span>
-    </div>
+<details class="card bk-section" name="settings" id="pin"{% if section == "pin" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.pin_title") }}</h2><span class="badge {{ 'badge-ok' if pin_set else 'badge-warn' }}">{{ t("settings.pin_state_on") if pin_set else t("settings.pin_state_off") }}</span>{{ icon("chevron") }}</summary>
+  <div class="stack">
     <p class="muted">{{ t("settings.pin_on") if pin_set else t("settings.pin_off") }}</p>
     <div class="form-grid">
       <label class="field">
@@ -80,19 +90,31 @@
       <span class="field-hint">{{ t("settings.pin_switch_needs_pin") }}</span>
     </div>
     {% endif %}
-  </section>
+  <div><button type="submit" class="btn btn-primary">{{ t("settings.save") }}</button></div>
+  </div>
+</details>
 
-  <div class="form-actions is-sticky"><button type="submit" class="btn btn-primary">{{ t("settings.save") }}</button></div>
 </form>
 
-<section class="card stack">
-  <h2 class="card-title">{{ t("settings.staff_title") }}</h2>
+<details class="card bk-section" name="settings" id="staff"{% if section == "staff" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.staff_title") }}</h2>{{ icon("chevron") }}</summary>
+  <div class="stack">
+  <p class="muted">{{ t("settings.menus_help") }}</p>
+  {% if not pin_set %}<div class="alert alert-warn">{{ t("settings.menus_need_pin") }}</div>{% endif %}
   <ul class="bk-people">
     {% for person in staff_list %}
     <li>
       <span class="staff-avatar" aria-hidden="true">{{ person.name[:1] }}</span>
       <span class="bk-name">{{ person.name }}</span>
-      {% if person.is_owner %}<span class="badge badge-info">{{ t("staff_picker.owner_tag") }}</span>{% endif %}
+      {% if person.is_owner %}<span class="badge badge-info">{{ t("staff_picker.owner_tag") }}</span><span class="muted">{{ t("settings.menus_all") }}</span>
+      {% else %}
+      <form method="post" action="/settings/staff/{{ person.id }}/menus" class="cluster" aria-label="{{ t('settings.menus_of', name=person.name) }}">
+        {% for menu in all_menus %}
+        <label class="check"><input type="checkbox" name="menus" value="{{ menu }}"{% if menu in person.menu_set %} checked{% endif %}> {{ t("nav." ~ menu) }}{% if menu == "bank" %} {{ t("settings.menus_bank") }}{% endif %}</label>
+        {% endfor %}
+        <button type="submit" class="btn btn-secondary btn-sm">{{ t("ui.save") }}</button>
+      </form>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -103,10 +125,12 @@
     </label>
     <button type="submit" class="btn btn-secondary">{{ t("settings.add_staff_btn") }}</button>
   </form>
-</section>
+  </div>
+</details>
 
-<section class="card stack">
-  <h2 class="card-title">{{ t("start.connect_phone_title") }}</h2>
+<details class="card bk-section" name="settings" id="phone"{% if section == "phone" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.phone_title") }}</h2>{{ icon("chevron") }}</summary>
+  <div class="stack">
   <p class="muted">{{ t("start.connect_phone_help") }}</p>
   <div class="bk-qr">
     <img src="/qr.png" alt="QR code for {{ lan_url }}" width="180" height="180">
@@ -115,16 +139,25 @@
       <dt>{{ t("start.local_url_label") }}</dt><dd><code>{{ local_url }}</code></dd>
     </dl>
   </div>
-</section>
+  </div>
+</details>
 
-<section class="card stack">
-  <h2 class="card-title">{{ t("settings.export_title") }}</h2>
+<details class="card bk-section" name="settings" id="data"{% if section == "data" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.data_title") }}</h2>{{ icon("chevron") }}</summary>
+  <div class="stack">
+  <h3 class="card-title">{{ t("settings.export_title") }}</h3>
   <p class="muted">{{ t("settings.export_help") }}</p>
   <div><a class="btn btn-secondary" href="/settings/export.zip" download>{{ icon("download") }}{{ t("settings.export_btn") }}</a></div>
-</section>
-
-<section class="card stack" id="start-fresh">
-  <h2 class="card-title">{{ t("settings.fresh_title") }}</h2>
+  <h3 class="card-title">{{ t("settings.browse_title") }}</h3>
+  <p class="muted">{{ t("settings.browse_help") }}</p>
+  <div><a class="btn btn-secondary" href="/settings/database">{{ t("settings.browse_btn") }}</a></div>
+  <h3 class="card-title">{{ t("settings.dataset_title") }}</h3>
+  <p class="muted">{{ t("settings.dataset_help") }}</p>
+  <div><a class="btn btn-secondary" href="/medicines/export.csv" download>{{ icon("download") }}{{ t("medicines.export_btn") }}</a></div>
+  <h3 class="card-title">{{ t("settings.backup_title") }}</h3>
+  <p class="muted">{{ t("settings.backup_help") }}</p>
+  <form method="post" action="/backup"><button type="submit" class="btn btn-secondary">{{ icon("backup") }}{{ t("start.backup_now_btn") }}</button></form>
+  <h3 class="card-title">{{ t("settings.fresh_title") }}</h3>
   <p class="muted">{{ t("settings.fresh_help") }}</p>
   <p class="muted">{{ t("settings.fresh_keeps") }}</p>
   <form method="post" action="/settings/start-fresh" class="stack">
@@ -146,18 +179,21 @@
     <button type="submit" class="btn btn-danger" data-confirm="{{ t('settings.fresh_confirm') }}" data-confirm-ok="{{ t('settings.fresh_btn') }}">{{ t("settings.fresh_btn") }}</button>
     </div>
   </form>
-</section>
+  </div>
+</details>
 
-<section class="card stack">
-  <h2 class="card-title">{{ t("settings.about_title") }}</h2>
+<details class="card bk-section" name="settings" id="about"{% if section == "about" %} open{% endif %}>
+  <summary><h2 class="card-title">{{ t("settings.about_title") }}</h2>{{ icon("chevron") }}</summary>
+  <div class="stack">
   <dl class="bk-facts">
     <dt>{{ t("start.app_version_label") }}</dt><dd>v{{ app_version }}</dd>
     <dt>{{ t("start.ocr_status") }}</dt><dd>{% if tesseract_found %}{{ t("start.ocr_ready") }} + Tesseract{% else %}{{ t("start.tesseract_missing") }}{% endif %}</dd>
     <dt>{{ t("start.server_started_label") }}</dt><dd>{{ server_started_at }}</dd>
   </dl>
-</section>
+  {{ release_notes_card() }}
+  </div>
+</details>
 
-{{ release_notes_card() }}
 </div>
 {% endblock %}
 

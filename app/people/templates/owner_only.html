@@ -6,8 +6,8 @@
 <div class="bk-page bk-auth">
 <section class="card empty">
   {{ icon("lock") }}
-  <h1 class="empty-title">{{ t("owner_only.title") }}</h1>
-  <p class="empty-text">{{ t("owner_only.body") }}</p>
+  <h1 class="empty-title">{{ t("owner_only.menu_title") if menu_hidden else t("owner_only.title") }}</h1>
+  <p class="empty-text">{{ t("owner_only.menu_body") if menu_hidden else t("owner_only.body") }}</p>
   <div class="cluster">
     <a class="btn btn-primary" href="/staff/pick">{{ icon("switch") }}{{ t("nav.switch_staff") }}</a>
     <a class="btn btn-secondary" href="/">{{ t("nav.home") }}</a>

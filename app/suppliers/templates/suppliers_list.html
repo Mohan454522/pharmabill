@@ -39,16 +39,16 @@
 </form>
 
 <div class="grid grid-stats section list-totals">
-  {{ stat_tile(t("suppliers.title") if status == "all" else t("dues.t_suppliers"), tot.supplier_count, icon_name="supplier") }}
-  {{ stat_tile(t("dues.t_open_bills"), tot.open_bills_count, icon_name="bill") }}
+  {{ stat_tile(t("suppliers.title") if status == "all" else t("dues.t_suppliers"), tot.supplier_count, icon_name="suppliers") }}
+  {{ stat_tile(t("dues.t_open_bills"), tot.open_bills_count, icon_name="bills") }}
   {{ stat_tile(t("dues.t_overdue"), money(tot.overdue_minor), tone="bad" if tot.overdue_minor > 0 else "", icon_name="alert") }}
   {{ stat_tile(t("dues.t_net"), money(tot.net_pending_minor),
                sub=t("dues.t_advance", amount=rupees(tot.on_account_minor)) if tot.on_account_minor > 0 else "") }}
 </div>
 
 {% if not data.rows %}
-{% if not suppliers_count %}{{ empty_state(t("suppliers.empty"), t("suppliers.empty_text"), icon_name="supplier") }}
-{% elif params.q or params.min_amount %}{{ empty_state(t("suppliers.search_empty"), icon_name="supplier") }}
+{% if not suppliers_count %}{{ empty_state(t("suppliers.empty"), t("suppliers.empty_text"), icon_name="suppliers") }}
+{% elif params.q or params.min_amount %}{{ empty_state(t("suppliers.search_empty"), icon_name="suppliers") }}
 {% else %}{{ empty_state(t("dues.empty_overdue") if status == "overdue" else t("dues.empty"), icon_name="check") }}{% endif %}
 {% else %}
 <section class="section">

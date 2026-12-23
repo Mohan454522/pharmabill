@@ -129,9 +129,9 @@
 
 {% if not data.rows %}
 {% if is_cn %}
-{{ empty_state(t("payments_list.empty_cn"), icon_name="bill") }}
+{{ empty_state(t("payments_list.empty_cn"), icon_name="bills") }}
 {% else %}
-{{ empty_state(t("payments_list.empty"), action_url="/payments/new", action_label=t("payments_list.pay_btn"), icon_name="payment") }}
+{{ empty_state(t("payments_list.empty"), action_url="/payments/new", action_label=t("payments_list.pay_btn"), icon_name="payments") }}
 {% endif %}
 {% elif is_cn %}
 <div class="table-wrap">

@@ -7,8 +7,10 @@ not rendered for staff (the server also blocks them: `OWNER_PATH_RE` in `app/web
 "PIN" below means: the server may send the person to `/unlock` first (owner actions once a PIN is set;
 staff money entries only while the owner's switch is ON). Screens never ask for the PIN themselves.
 
-Menu (phone: bottom tab bar; PC: left rail): **Home, Bills, Suppliers, Payments, Bank** + a raised
+Menu (phone: bottom tab bar; PC: left rail): **Home, Bills, Medicines, Suppliers, Payments, Bank** + a raised
 **+ Add bill** button. Settings is in the person menu (top right: name, "Switch person", Settings for owner).
+Staff see the menus the owner ticked for them (`Staff.menus`; the bank and its balance on Home are off until ticked);
+`_menus_of` in `app/web/access.py` blocks the pages and exports of the others.
 
 ---
 
@@ -85,8 +87,7 @@ second "Add bill" button inside screens (the menu has it).
 
 ## 2. Bills
 
-Bills top tabs (all five are one menu item; keep `_bills_tabs.html` idea, To check shows its count):
-**To check · All bills · Medicines · GST register**.
+Bills top tabs (`_bills_tabs.html`, To check shows its count): **To check · All bills · GST register**.
 
 ### 2.1 Add bill
 **Purpose:** get bill photos/PDFs in fast; reading happens in the background. **Who:** everyone.
@@ -172,15 +173,16 @@ date, total, pending, status chip, "Already entered" warning; PC adds entered da
 ### 2.6 Medicines
 **Purpose:** "which medicines do we buy, from whom, at what MRP/rate" and "which bill had batch X" (recalls, expiry,
 supplier disputes), from the bills (no new table). **Who:** everyone.
-**Shows:** one search box for name or batch no.; rows: medicine name, latest MRP (+ "was ₹X" when it changed), latest
-rate, suppliers, bills count. Expand a row: purchases (supplier, bill no + date, batch, expiry, MRP, rate, qty).
-A batch search opens the medicine and shows only that batch's purchases. A search also finds bills still to check (chip).
+**Shows:** one search box with a drop-down (All / Medicine name / Batch no., `by`), live; rows, never open by themselves: medicine name, latest MRP (+ "was ₹X" when it changed), latest
+rate, and in grey: suppliers, bills count, batch of the newest bill (or the batch searched for). Left half: a link to that
+bill. Right half: opens every purchase (supplier, bill no + date, batch, expiry, MRP, rate, qty; the batch searched for in
+another colour) and the form for name and MRP. A tax code (HSN) in front of a name is not part of it. A search also finds bills still to check (chip).
 **States:** nothing found; no bills yet; first 200 of many, type to find the others.
 **Actions:** Save name (an existing name asks "same medicine?" and joins the two); Not a medicine / Put back; Download data set
 (CSV: medicine, date, MRP, rate, old MRP, old rate; a row per change; also kept as `data/dataset/medicine_prices.csv`). Confirmed bills are not rewritten. On the bill, "New MRP, update my list" under an MRP that
 differs; not ticked, the **MRP changed?** card asks Yes (into the history) or No (another batch, misread; not asked again).
-Home and the tab show how many wait. In the medicine: MRP now, and Remove per MRP in the history.
-**Routes:** `GET /medicines` → `medicines.html`; `GET /medicines/export.csv`; `POST /medicines/{id}/name` (name and MRP now), `/remove-mrp`, `/hidden`; `POST /medicines/mrp/{price_id}`. Context: `query`, `medicines[]`, `found`, `hidden[]`, `questions[]`, `join`. `/batch-search` redirects here.
+Home and the menu button show how many wait. In the medicine: MRP now, and Remove per MRP in the history.
+**Routes:** `GET /medicines` → `medicines.html`; `GET /medicines/export.csv`; `POST /medicines/{id}/name` (name and MRP now), `/remove-mrp`, `/hidden`; `POST /medicines/mrp/{price_id}`. Context: `query`, `by`, `medicines[]`, `found`, `hidden[]`, `questions[]`, `join`. `/batch-search` redirects here.
 
 ### 2.7 GST register
 **Purpose:** purchase register for the accountant: confirmed bills by invoice date. **Who:** everyone.
@@ -323,22 +325,24 @@ bank name, account no, IFSC, opening balance (₹) + date, "Default for UPI/cheq
 
 ## 6. Settings (owner only)
 **Purpose:** the few owner switches, people and phone connection. **Who:** owner (PIN once set).
-**Sections (one page, cards in this order):**
-1. **Shop**: shop name (+hint), credit days for new suppliers; if `zero_credit_suppliers`: "N suppliers have 0
+**Sections (`<details name="settings">`: one line each, only the tapped one is open; `?section=staff` opens one), in this order:**
+1. **Shop**: shop name (+hint), credit days for new suppliers, allowed difference. **Ways to pay**: first choice, all ways. If `zero_credit_suppliers`: "N suppliers have 0
    credit days" + "Give them N days" (POST `/settings/apply-credit-days`).
 2. **Owner PIN**: status line (`pin_set`); New PIN + again (4 digits, numeric keypad); Remove PIN (dialog).
    Switch **"Ask PIN for payments, bank entries and credit notes"** (`pin_for_staff_money`); disabled with
    hint "Set a PIN first" when `pin_set` is false.
-3. **People**: list (Owner chip); "Add staff member" (POST `/staff/add`).
+3. **Staff and their menus**: list (Owner chip); per person tick boxes for the menus, "Bank (with balance)" off at first
+   (POST `/settings/staff/{id}/menus`); "Add staff member" (POST `/staff/add`).
 4. **Connect a phone**: QR (`/qr.png`), shop Wi-Fi address (`lan_url`), this PC address (`local_url`).
-5. **Start fresh**: type START FRESH; copies the database to `data/before-fresh-start-<date>/`, then empties bills, payments,
+5. **Data**: Export all data (`/settings/export.zip`); See the full database (`/settings/database` → `database.html`: pick a table,
+   search, newest first, read only, no PIN values); price data set; backup. **Start fresh**: type START FRESH; copies the database to `data/before-fresh-start-<date>/`, then empties bills, payments,
    credit notes and bank entries; photos are moved to that folder or deleted, suppliers and bank accounts go if ticked,
    the medicine list never (POST `/settings/start-fresh`). Going back: `app/reports/fresh_start.py`.
 6. **About**: version, what's new (`release_notes`, moved from the header pill), bill reading status
    (`tesseract_found`), server started (`server_started_at`).
-**Actions:** **Save settings** (one form for sections 1-2, POST `/settings`, sticky on phone); section 3/4 own buttons.
+**Actions:** **Save settings** (Shop, Ways to pay and PIN are one form, POST `/settings`); the others have own buttons.
 **States:** `banner` (saved / staff added / credit applied) toast; `error` alert at the field.
-**Routes:** `GET/POST /settings` → `settings.html`. Context: `shop_name_value`, `credit_days_value`, `pin_set`, `pin_for_staff_money`, `staff_list`, `zero_credit_suppliers`, `lan_url`, `local_url`, `tesseract_found`, `server_started_at`, `release_notes`, `app_version`.
+**Routes:** `GET/POST /settings` → `settings.html`. Context: `shop_name_value`, `credit_days_value`, `pin_set`, `pin_for_staff_money`, `staff_list`, `all_menus`, `section`, `zero_credit_suppliers`, `lan_url`, `local_url`, `tesseract_found`, `server_started_at`, `release_notes`, `app_version`.
 
 ---
 

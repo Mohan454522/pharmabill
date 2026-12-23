@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 
 from app.core.ids import EXPIRY_RE, parse_expiry
+from app.core.keys import split_front_hsn
 from app.core.money import to_paise
 from app.ocr.engine import PageOcrResult, TextSpan
 
@@ -290,7 +291,8 @@ def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, sta
                 continue
             cells = _assign(row, cols)
             line = ParsedLine(line_no=start_no + len(out), raw_text=txt)
-            line.description = _clean_desc(cells.get("desc"))
+            front_hsn, name = split_front_hsn(" ".join(cells.get("desc", [])))
+            line.description = _clean_desc([name])
             line.batch_no = _clean_batch(cells.get("batch"))
             exp_iso, exp_raw = parse_expiry(" ".join(cells.get("expiry", [])))
             line.expiry_date, line.expiry_raw = exp_iso, exp_raw
@@ -298,7 +300,7 @@ def _extract_page(page: PageOcrResult, spans: list[TextSpan], group_rows, *, sta
             line.rate_minor = to_paise(_money_number(cells.get("rate")), allow_negative=False)
             line.amount_minor = to_paise(_first_number(list(reversed(cells.get("amount", [])))))
             hsn = _first_number(cells.get("hsn"))
-            line.hsn = hsn.replace(",", "") if hsn and len(hsn.replace(",", "")) >= 4 else None
+            line.hsn = hsn.replace(",", "") if hsn and len(hsn.replace(",", "")) >= 4 else front_hsn
             qty = _first_number(cells.get("qty"))
             free = _first_number(cells.get("free"))
             try:

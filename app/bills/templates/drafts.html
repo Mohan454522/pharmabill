@@ -19,7 +19,7 @@
     <div class="list-row bc-draft" data-bill-id="{{ item.bill.id }}">
       <span class="bc-thumb">
         {% if item.first_preview_url %}<img src="{{ item.first_preview_url }}" alt="" loading="lazy">
-        {% else %}{{ icon("bill") }}{% endif %}
+        {% else %}{{ icon("bills") }}{% endif %}
       </span>
       <span class="list-main">
         <a class="list-title bc-draft-link" href="/bills/{{ item.bill.id }}" data-role="supplier-name">{{ item.supplier.name if item.supplier else t("drafts.unknown_supplier") }}</a>

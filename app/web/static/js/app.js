@@ -838,6 +838,12 @@
 (function () {
   "use strict";
 
+  // A wrong box inside a closed section (Settings): open it, so the browser can show the message there.
+  document.addEventListener("invalid", function (e) {
+    var closed = e.target.closest("details:not([open])");
+    if (closed) { closed.open = true; }
+  }, true);
+
   // Search boxes (form[data-live]): the page around the form refreshes with every letter. The form itself is
   // never touched, so the cursor stays. The address bar keeps the search, so Back and Export follow it.
   var form = document.querySelector("#main > form[data-live]");
@@ -877,6 +883,8 @@
     window.clearTimeout(timer);
     timer = window.setTimeout(refresh, 150);
   });
+  var by = form.querySelector("select[name='by'], select[name='table']");  // Medicines: names or batch no.; Database: table
+  if (by) { by.addEventListener("change", refresh); }
 })();
 // == end P2 ==
 

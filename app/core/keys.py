@@ -31,6 +31,16 @@ def medicine_key(name: str | None) -> str:
     return " ".join(w for w in _WORD_RE.findall(text) if w not in _FORM_WORDS)
 
 
+_FRONT_HSN_RE = re.compile(r"^\s*(?:\d{1,3}[.)]?\s+)*(\d{4}\s?\d{2}\s?\d{2})\s*(?=[A-Za-z])")
+
+
+def split_front_hsn(name: str | None) -> tuple[str | None, str]:
+    """The tax code (HSN, 8 digits) some bills print before the name: "17023020 W BOLT" -> ("17023020", "W BOLT")."""
+    name = name or ""
+    m = _FRONT_HSN_RE.match(name)
+    return (re.sub(r"\s", "", m.group(1)), name[m.end():]) if m else (None, name)
+
+
 def gstin_check_char(prefix14: str) -> str:
     """Compute the 15th Mod-36 GSTIN check character from its first 14 characters."""
     total = 0

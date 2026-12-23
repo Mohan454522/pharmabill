@@ -1,4 +1,4 @@
-"""Who may do what: owner-only pages and the PIN for owner actions and (switch on) staff money entries."""
+"""Who may do what: owner-only pages, the menus each staff member sees, and the PIN for owner actions and (switch on) staff money entries."""
 
 from __future__ import annotations
 
@@ -33,6 +33,25 @@ STAFF_MONEY_PATH_RE = re.compile(
 )
 
 
+# Pages of a menu (first match). Photos (/documents/...) belong to several menus and need their unguessable id.
+_MENU_PATHS = [
+    (re.compile(r"^/(payments|credit-notes|suppliers/[^/]+/(credit-notes|apply-credit)|api/suppliers)(/|$)"), "payments"),
+    (re.compile(r"^/(suppliers|dues)(/|$)"), "suppliers"),
+    (re.compile(r"^/(medicines|batch-search)(/|$)"), "medicines"),
+    (re.compile(r"^/(bills|drafts|gst)(/|$)"), "bills"),
+    (re.compile(r"^/bank(/|$)"), "bank"),
+]
+_REPORT_MENUS = {"bank": {"bank"}, "payments": {"payments"}, "credit_notes": {"payments"}, "bills": {"bills"}, "dues": {"suppliers"}}
+
+
+def _menus_of(request: Request) -> set[str]:
+    """The menus a page belongs to; a person needs all of them."""
+    path = request.url.path
+    if path.startswith("/reports/export."):  # any other report is the summary: bills and payments
+        return _REPORT_MENUS.get(request.query_params.get("report", ""), {"bills", "payments"})
+    return next(({menu} for pattern, menu in _MENU_PATHS if pattern.match(path)), set())
+
+
 async def _sets_opening_balance(request: Request) -> bool:
     """A new supplier with an opening balance: owner only (staff may still add the supplier itself)."""
     if request.method != "POST" or request.url.path != "/suppliers":
@@ -43,19 +62,22 @@ async def _sets_opening_balance(request: Request) -> bool:
 
 
 async def pin_middleware(request: Request, call_next):
-    """Owner-only actions need the owner; owner actions and (switch on) staff money entries need the PIN."""
+    """Owner-only actions need the owner, a page needs its menu; owner actions and (switch on) staff money entries need the PIN."""
     path = request.url.path
     owner_only = bool(OWNER_PATH_RE.match(path)) or await _sets_opening_balance(request)
-    if not owner_only and not STAFF_MONEY_PATH_RE.match(path):
+    staff_money = bool(STAFF_MONEY_PATH_RE.match(path))
+    menus = _menus_of(request)
+    if not (owner_only or staff_money or menus):
         return await call_next(request)
     db = get_session_factory()()
     try:
         staff = get_staff_by_id(db, request.cookies.get(STAFF_COOKIE_NAME))
-        if staff is not None and owner_only and not staff.is_owner:
-            ctx = build_base_context(request, db, staff)
+        if staff is not None and ((owner_only and not staff.is_owner) or not menus <= staff.menu_set):
+            ctx = build_base_context(request, db, staff) | {"menu_hidden": not menus <= staff.menu_set}
             return templates.TemplateResponse(request=request, name="owner_only.html", context=ctx, status_code=403)
         needed = (
             staff is not None
+            and (owner_only or staff_money)
             and pin_is_set(db)
             and (owner_only or bool(get_setting(db, "pin_for_staff_money", True)))
             and not unlock_token_ok(db, request.cookies.get(PIN_COOKIE_NAME), int(time.time()))

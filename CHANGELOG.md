@@ -5,6 +5,23 @@ All notable changes to PharmaBill are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.0-beta.27] - 2026-12-23
+
+### Added
+- **Menus per person** (Settings, Staff and their menus): tick what each staff member sees. A menu without a tick is also blocked by its address. **The bank and its balance are only for you** until you tick "Bank (with balance)" for a person.
+- **See the full database** (Settings, Data): the owner can look at every table and search in it. Nothing can be changed there.
+- **Medicines, search in:** All, Medicine name or Batch no. It works while you type.
+
+### Changed
+- **Medicines has its own button in the main menu.**
+- **Medicines rows stay closed.** Tap the left half to open the bill, the right half to see every bill and correct the name or MRP. The grey line shows the batch. After a batch search it shows that batch, and its bill has another colour.
+- **Top bar over the full width** on the PC; the menu starts under it.
+- **Settings is short:** one line per section, only the one you tap opens. Export, database, price data set, backup and Start fresh are together under Data.
+
+### Fixed
+- **Tax code in the medicine name:** "17023020 W BOLT ORG(250)" is now "W BOLT ORG(250)". The number is the HSN tax code; it goes to its own field. Names already in the list are cleaned at the first start. Old bills keep their text.
+- **Bank passbook PDF:** a voided entry now says VOID, and a long reference no longer runs into the amount.
+
 ## [0.1.0-beta.26] - 2026-12-22
 
 ### Added

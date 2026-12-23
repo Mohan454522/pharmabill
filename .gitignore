@@ -24,6 +24,7 @@ Thumbs.db
 .DS_Store
 
 # Test & build artifacts
+test-results/
 dist/
 build/
 *.egg-info/

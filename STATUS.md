@@ -1,11 +1,11 @@
 # STATUS (short: what is now and next; history is in CHANGELOG.md and git)
 
-**Version:** 0.1.0-beta.26 (2026-12-22). Alembic head `20261222_0013` (0001-0008 squashed into one baseline with the 0008 id).
+**Version:** 0.1.0-beta.27 (2026-12-23). Alembic head `20261223_0014` (0001-0008 squashed into one baseline with the 0008 id).
 Last pushed: `43e2525` (the GitHub repo is public since 2026-12-22, the owner's choice).
 
 ## Now
-- beta.26 ready: medicine list with MRP history (asks before an MRP changes, corrects photo names), the medicine price data set file, Start fresh with choices, one Suppliers page.
-- Owner: open the Control Panel and press 1 (migrates the live database to 0013 and fills the medicine list from the confirmed bills), then try it on phone and PC.
+- beta.27 ready: menus per staff member (bank off until ticked), read-only database page, Medicines in the main menu with closed rows in two halves, HSN code out of the names, short Settings.
+- Owner: close and start `Start-PharmaBill.bat` once (migrates the live database to 0014 and cleans the names), then set the owner PIN and tick the menus.
 
 ## Next
 - Before publishing the data set: clean names; maybe own columns for pack and human/animal.

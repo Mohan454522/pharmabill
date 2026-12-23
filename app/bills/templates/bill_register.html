@@ -103,9 +103,9 @@
 
 {% if not entries %}
   {% if has_active_filters %}
-  {{ empty_state(t("register.empty"), action_url="/bills", action_label=t("register.clear_filters"), icon_name="bill") }}
+  {{ empty_state(t("register.empty"), action_url="/bills", action_label=t("register.clear_filters"), icon_name="bills") }}
   {% else %}
-  {{ empty_state(t("register.empty_none"), action_url="/bills/new", action_label=t("nav.add_bill"), icon_name="bill") }}
+  {{ empty_state(t("register.empty_none"), action_url="/bills/new", action_label=t("nav.add_bill"), icon_name="bills") }}
   {% endif %}
 {% else %}
 <div class="table-wrap">

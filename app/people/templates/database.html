@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_ui.html" import page_header, empty_state with context %}
+{% block title %}{{ t("database.title") }} - {{ shop_name or t("app.name") }}{% endblock %}
+
+{% block content %}
+{% call page_header(t("database.title"), t("database.subtitle")) %}
+<a class="btn btn-secondary" href="/settings?section=data">{{ t("nav.settings") }}</a>
+{% endcall %}
+<form method="get" action="/settings/database" class="bl-filters" role="search" data-live>
+  <div class="bl-filter-row is-beside">
+    <input type="search" name="q" value="{{ query }}" class="bl-search" placeholder="{{ t('database.search') }}" aria-label="{{ t('database.search') }}" autocomplete="off">
+    <select name="table" aria-label="{{ t('database.table') }}">
+      {% for name in tables %}<option value="{{ name }}"{% if name == table %} selected{% endif %}>{{ name | replace("_", " ") | capitalize }}</option>{% endfor %}
+    </select>
+  </div>
+</form>
+<p class="muted">{{ t("database.count", count=count, page=page, pages=pages) }}</p>
+{% if rows %}
+<div class="table-wrap">
+  <table class="table bk-database">
+    <thead><tr>{% for c in columns %}<th>{{ c | replace("_", " ") }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in rows %}<tr>{% for v in row %}<td>{{ v | truncate(120) }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pages > 1 %}
+<nav class="cluster" aria-label="{{ t('database.pages') }}">
+  {% if page > 1 %}<a class="btn btn-secondary btn-sm" href="?{{ {"table": table, "q": query, "page": page - 1} | urlencode }}">{{ t("database.newer") }}</a>{% endif %}
+  {% if page < pages %}<a class="btn btn-secondary btn-sm" href="?{{ {"table": table, "q": query, "page": page + 1} | urlencode }}">{{ t("database.older") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+{{ empty_state(t("database.empty")) }}
+{% endif %}
+{% endblock %}

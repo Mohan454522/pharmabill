@@ -71,7 +71,7 @@ def test_first_run_staff_pick_and_home(isolated_env) -> None:
     r_add = fresh_client.post("/staff/add", data={"staff_name": "Ramesh"}, follow_redirects=False)
     assert r_add.headers["location"] == "/staff/pick"
     r_add = client.post("/staff/add", data={"staff_name": "Ramesh"}, follow_redirects=False)
-    assert r_add.headers["location"] == "/settings?staff_added=1"
+    assert r_add.headers["location"] == "/settings?staff_added=1&section=staff"
     pick = fresh_client.get("/staff/pick").text
     ramesh_id = pick.split('value="')[-1].split('"')[0]
     fresh_client.post("/staff/select", data={"staff_id": ramesh_id})

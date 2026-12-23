@@ -6,7 +6,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.bills.lines import LineInput, list_bill_lines, replace_ocr_lines, save_bill_lines
 from app.bills.medicines import (
@@ -59,16 +59,16 @@ def test_medicines_found_by_name_or_batch(isolated_env) -> None:
         b = create_supplier(db, name="Beta Distributors", gstin=None)
         db.commit()
         a_id, b_id = a.id, b.id
-    _confirm(client, a_id, "A1", "2026-11-01", [("PARACETAMOL 500MG TAB", "PCM-500", "20.00"), ("DOLO 650 TAB", "D650X", "30.00")])
+    a_bill = _confirm(client, a_id, "A1", "2026-11-01", [("PARACETAMOL 500MG TAB", "PCM-500", "20.00"), ("DOLO 650 TAB", "D650X", "30.00")])
     _confirm(client, b_id, "B1", "2026-12-01", [("Paracetamol 500mg tab.", "PCM-501", "22.00")])
 
     assert medicine_key("Paracetamol 500mg tab.") == medicine_key("PARACETAMOL  500MG-TAB") == "PARACETAMOL 500"
     # OCR and suppliers drop spaces and form words: these are one medicine.
     assert medicine_key("DOLO650") == medicine_key("Dolo 650 Tablet") == medicine_key("DOLO-650 TAB") == "DOLO 650"
 
-    def found(query):
+    def found(query, by="all"):
         with db_session() as db:
-            meds, total = medicine_list(db, query)
+            meds, total = medicine_list(db, query, by)
             assert total == len(meds)
             return {medicine_key(m["name"]): [p["line"].batch_no for p in m["purchases"]] for m in meds}
 
@@ -76,7 +76,9 @@ def test_medicines_found_by_name_or_batch(isolated_env) -> None:
     assert found("") == {**both, "DOLO 650": ["D650X"]}
     assert found("500 para") == found("PARA") == both  # words in any order, partial words
     assert found("dolo650") == found("dolo 6") == {"DOLO 650": ["D650X"]}  # with or without the space
-    assert found("pcm50") == both and found("PCM 500") == {"PARACETAMOL 500": ["PCM-500"]}  # a batch: only its purchases
+    assert found("pcm50") == both and found("PCM 500") == both  # a batch: the medicine with all its purchases
+    assert found("pcm500", "batch") == both and found("pcm500", "name") == found("para", "batch") == {}  # the drop-down
+    assert found("para", "name") == both and found("", "batch") == found("")
     assert found("d") == {"DOLO 650": ["D650X"]}  # one letter: the start of a word or batch
     assert found("x") == found("zz") == {}  # X is inside D650X, not at the start
 
@@ -87,7 +89,8 @@ def test_medicines_found_by_name_or_batch(isolated_env) -> None:
         assert pcm["mrp_minor"] == 2200 and pcm["previous_mrp_minor"] == 2000
         assert pcm["bill_count"] == 2 and pcm["supplier_names"] == ["Alpha Pharma", "Beta Distributors"]
         [by_batch] = medicine_list(db, "PCM-500")[0]
-        assert by_batch["mrp_minor"] == 2200 and by_batch["supplier_names"] == ["Alpha Pharma"]  # the price stays the latest
+        assert by_batch["mrp_minor"] == 2200 and [p["batch_hit"] for p in by_batch["purchases"]] == [False, True]  # the price stays the latest
+        assert pcm["main"]["line"].batch_no == "PCM-501" and by_batch["main"]["line"].batch_no == "PCM-500"  # the row opens that bill
         # A bill still to check is found by a search, but its price is not the latest one.
         draft = create_draft_bill(db)
         save_bill_lines(db, bill_id=draft.id, rows=[
@@ -100,7 +103,8 @@ def test_medicines_found_by_name_or_batch(isolated_env) -> None:
     page = client.get("/medicines").text
     assert "2 medicine(s)" in page and "Alpha Pharma, Beta Distributors" in page and "was ₹20.00" in page
     page = client.get("/medicines", params={"q": "d650x"}).text
-    assert "DOLO 650 TAB" in page and "is-selected-row" in page and '<details class="bl-med" open>' in page
+    assert "DOLO 650 TAB" in page and "is-selected-row" in page and '<details class="bl-med">' in page  # never open by itself
+    assert "2 bill(s) · Batch D650X" in page and f'<a class="list-main" href="/bills/{a_bill}">' in page
     assert "Nothing found" in client.get("/medicines", params={"q": "zz"}).text
 
 
@@ -418,3 +422,17 @@ def test_joining_keeps_the_mrp_and_fixing_the_only_bill_asks_nothing(isolated_en
     client.post(f"/medicines/{ids['CILACOR 10']}/name", data={"name": "CILACAR 10", "join": "true"})
     with db_session() as db:
         assert medicine_list(db)[0][0]["mrp_minor"] == 24000 and mrp_questions(db) == []
+
+
+def test_hsn_code_in_front_of_a_name_is_taken_off_the_list_once(isolated_env) -> None:
+    """Bills read before the fix have "17023020 W BOLT ORG(250)". The bill keeps its text and still finds the medicine."""
+    _, [bill_id] = _shop(("A1", "2026-11-01", [("17023020 W BOLT ORG(250)", "B1", "250.00"), ("33049910 GAL MV 9 GM", "B2", "110.00"),
+                                              ("GAL MV 9 GM", "B3", "110.00")]))
+    with db_session() as db:
+        for _ in range(2):  # every start: the second time there is nothing to do
+            fill_medicine_list(db)
+            db.commit()
+            assert sorted(m.name for m in db.scalars(select(Medicine))) == ["GAL MV 9 GM", "W BOLT ORG(250)"]
+        meds, _ = medicine_list(db)
+        assert [(m["name"], len(m["purchases"]), m["mrp_minor"]) for m in meds] == [("GAL MV 9 GM", 2, 11000), ("W BOLT ORG(250)", 1, 25000)]
+        assert db.scalars(select(BillLine.description).where(BillLine.batch_no == "B1")).one() == "17023020 W BOLT ORG(250)"

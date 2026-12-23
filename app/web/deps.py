@@ -94,9 +94,6 @@ def get_current_staff(request: Request, db: Session = Depends(get_db)) -> Staff 
     return get_staff_by_id(db, staff_id)
 
 
-MRP_QUESTION_PAGES = ("/", "/drafts", "/bills", "/medicines", "/gst")  # Home and the pages with the Bills tabs
-
-
 def build_base_context(
     request: Request,
     db: Session,
@@ -104,7 +101,7 @@ def build_base_context(
 ) -> dict[str, object]:
     """Build common Jinja2 template context."""
     settings = get_settings()
-    drafts_count = count_drafts(db) if staff is not None else 0
+    menus = staff.menu_set if staff is not None else frozenset()
     return {
         "request": request,
         "active_path": request.url.path,
@@ -112,8 +109,9 @@ def build_base_context(
         "current_staff": staff,
         "is_owner": bool(staff is not None and staff.is_owner),
         "has_staff": has_any_staff(db),
-        "drafts_count": drafts_count,
-        "mrp_question_count": len(mrp_questions(db)) if request.url.path in MRP_QUESTION_PAGES else 0,
+        "menus": menus,
+        "drafts_count": count_drafts(db) if "bills" in menus else 0,
+        "mrp_question_count": len(mrp_questions(db)) if "medicines" in menus else 0,
         "default_credit_days": int(get_setting(db, "default_credit_days", 21) or 0),
         "app_version": settings.app_version,
         "static_version": get_static_version(settings.app_version),

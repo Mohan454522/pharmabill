@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
-from app.bank.service import create_bank_account, record_bank_transaction
+from app.bank.service import create_bank_account, record_bank_transaction, void_bank_transaction
 from app.bills.register import search_bill_register
 from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
 from app.core.db import db_session
@@ -14,6 +14,7 @@ from app.core.ids import today_iso
 from app.main import create_app
 from app.payments.credit_notes import create_credit_note
 from app.payments.service import record_payment
+from app.reports.export import build_report_export_spec
 from app.reports.service import build_bank_report, build_dues_aging_report
 from app.suppliers.service import create_supplier
 from app.web.home import get_dashboard_summary
@@ -245,3 +246,12 @@ def test_dues_sorted_by_earliest_due_puts_that_supplier_first(isolated_env) -> N
         confirmed_bill(db, soon.id, "S1", 1000, "2026-11-02")
         rows = build_dues_aging_report(db, sort_by="due_asc")["rows"]
         assert [r["supplier"].name for r in rows] == ["Small Soon", "Big Late"]
+
+
+def test_passbook_pdf_marks_a_voided_entry(isolated_env) -> None:
+    with db_session() as db:
+        bank = create_bank_account(db, bank_name="Test Bank", name="A", opening_balance_minor=100000, opening_balance_date="2026-01-01")
+        tx = record_bank_transaction(db, bank_account_id=bank.id, tx_date="2026-02-10", kind="deposit", signed_amount_minor=50000)
+        void_bank_transaction(db, tx_id=tx.id, reason="typed twice")
+        spec = build_report_export_spec("bank", build_bank_report(db, bank_account_id=bank.id))
+        assert [row[2] for row in spec["pdf_rows"]] == ["VOID Deposit"]

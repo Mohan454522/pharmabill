@@ -11,6 +11,7 @@ from app.bills.service import BillUpdateInput, confirm_bill, create_draft_bill
 from app.core.db import db_session
 from app.main import create_app
 from app.payments.settlement import get_bill_settlement_map, get_supplier_balance_summary
+from app.people.models import STAFF_MENUS
 from app.people.service import create_staff
 from app.suppliers.service import create_supplier
 
@@ -28,10 +29,11 @@ def owner_client() -> TestClient:
     return client
 
 
-def staff_device(owner: TestClient, name: str = "Ramesh") -> TestClient:
+def staff_device(owner: TestClient, name: str = "Ramesh", menus: str = STAFF_MENUS) -> TestClient:
     """A second device where a (non-owner) staff member is picked."""
     with db_session() as db:
-        staff_id = create_staff(db, name=name).id
+        person = create_staff(db, name=name)
+        person.menus, staff_id = menus, person.id
         db.commit()
     phone = TestClient(owner.app)
     phone.post("/staff/select", data={"staff_id": staff_id})

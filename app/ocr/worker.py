@@ -248,7 +248,7 @@ def _collect_bill_pages(db: Session, bill_id: str) -> tuple[list[PageOcrResult],
 
 
 # Bump when app/ocr/lines.py reads lines better, so stored bills get their lines re-read once.
-LINES_PARSER_VERSION = 3  # 3: MRP/rate column fix (Dec 14)
+LINES_PARSER_VERSION = 4  # 4: the HSN code in front of a name goes to its own field (Dec 23)
 
 
 def reparse_stored_lines(db: Session) -> int:
